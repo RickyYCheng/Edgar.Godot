@@ -1,0 +1,8 @@
+@tool
+extends RefCounted
+
+const ID := &"gdscript"
+
+
+static func factory() -> Callable:
+	return EdgarGodot._script_factory("res://addons/edgar.godot/kernel/edgar_gdscript_generator.gd")

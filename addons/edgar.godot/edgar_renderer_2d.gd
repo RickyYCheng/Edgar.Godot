@@ -55,9 +55,7 @@ var generator: EdgarGodotGenerator
 		
 		if EdgarGodotGenerator.resource_valid(v):
 			level = v
-			generator = EdgarGodotGenerator.from_resource(level)
-			if generator:
-				generator.inject_seed(seed)
+			_on_level_changed()
 			# Connect to new resource's changed signal
 			level.changed.connect(_on_level_changed)
 		else:
@@ -79,7 +77,15 @@ func _init() -> void:
 	clear_tiles.connect(func(renderer, tml): _clear_tiles(tml))
 
 func _on_level_changed() -> void:
+	# Defer during cold class registration. Generate Layout retries and reports a missing kernel.
+	if Engine.is_editor_hint() and not generator and not EdgarGodot.Binding.factory().is_valid():
+		return
+	_rebuild_generator()
+
+func _rebuild_generator() -> void:
 	generator = EdgarGodotGenerator.from_resource(level)
+	if generator:
+		generator.inject_seed(seed)
 
 func generate_layout() -> void:
 	if not level:
@@ -87,10 +93,15 @@ func generate_layout() -> void:
 		return
 	
 	if not generator:
-		push_error("[EdgarGodot] Cannot generate layout: generator is null. Make sure level resource is valid.")
-		return
+		_rebuild_generator()
+		if not generator:
+			return
 
-	layout = generator.generate_layout()
+	var generated := generator.generate_layout()
+	if generated.is_empty():
+		push_error("[EdgarGodot] Layout generation failed.")
+		return
+	layout = generated
 	for room in layout.rooms:
 		room["edgar_layer"] = level.get_meta("nodes")[room.room].edgar_layer
 		room["is_pivot"] = level.get_meta("nodes")[room.room].is_pivot

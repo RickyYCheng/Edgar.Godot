@@ -1,0 +1,15 @@
+class_name DefaultDoorSocketResolver
+extends RefCounted
+
+var error := ""
+
+func are_compatible(first: DoorSocket, second: DoorSocket) -> bool:
+	if first == null:
+		return second == null or second.is_compatible_with(null)
+	if second == null:
+		return first.is_compatible_with(null)
+	var forward := first.is_compatible_with(second)
+	if forward != second.is_compatible_with(first):
+		error = "Door socket compatibility must be symmetric."
+		return false
+	return forward

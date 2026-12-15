@@ -1,0 +1,19 @@
+class_name ConfigurationSpaceSourceGrid2D
+extends RefCounted
+
+var configuration_space_line: OrthogonalLineGrid2D
+var door_line: DoorLineGrid2D
+var other_door_line: DoorLineGrid2D
+
+func _init(line: OrthogonalLineGrid2D, fixed: DoorLineGrid2D, moving: DoorLineGrid2D) -> void:
+	configuration_space_line = line
+	door_line = fixed
+	other_door_line = moving
+
+func get_door_starts(position: Vector2i) -> OrthogonalLineGrid2D:
+	var index := configuration_space_line.contains(position)
+	if index < 0:
+		return null
+	var low := maxi(0, index - other_door_line.line.length)
+	var high := mini(door_line.line.length, index)
+	return door_line.line.shrink(low, door_line.line.length - high)

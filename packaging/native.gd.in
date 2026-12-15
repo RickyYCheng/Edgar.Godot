@@ -1,0 +1,17 @@
+@tool
+extends RefCounted
+
+const ID := &"native"
+const GENERATOR := &"EdgarNativeGenerator"
+
+
+static func factory() -> Callable:
+	if ClassDB.class_exists(&"EdgarNativeKernel") and ClassDB.class_exists(GENERATOR) \
+			and ClassDB.is_parent_class(GENERATOR, &"RefCounted") \
+			and EdgarGodot._has_contract(ClassDB.class_get_method_list(GENERATOR, true), GENERATOR):
+		return _cons
+	return Callable()
+
+
+static func _cons(nodes: Dictionary, edges: Array, layers: Array, distance: int, default_mode: int, override_mode: int) -> Variant:
+	return ClassDB.class_call_static(GENERATOR, &"cons", nodes, edges, layers, distance, default_mode, override_mode)

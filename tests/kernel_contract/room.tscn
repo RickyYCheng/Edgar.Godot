@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[node name="ContractFixture" type="Node"]
+metadata/lnk = {
+"boundary": PackedVector2Array(0, 0, 3, 0, 3, 3, 0, 3),
+"doors": [PackedVector2Array(0, 0, 1, 0)],
+"transformations": PackedInt32Array(0, 3)
+}

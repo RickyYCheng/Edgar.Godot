@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="edgar.godot"
 config/tags=PackedStringArray("addon")
-run/main_scene="uid://c8nqeebmyvxrb"
+run/main_scene="res://examples/minimap/minimap-test.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 config/icon="uid://b6kb4p63e5m6t"
 

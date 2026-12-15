@@ -26,6 +26,7 @@ extends EditorPlugin
 
 var importer = null
 var main_view: Control
+var _main_dock
 var _room_template_2d_file_dialog: EditorFileDialog
 
 
@@ -39,8 +40,19 @@ func _enter_tree() -> void:
 	add_import_plugin(importer)
 
 	main_view = preload("res://addons/edgar.godot/views/main_view.tscn").instantiate()
-	EditorInterface.get_editor_main_screen().add_child(main_view)
-	_make_visible(false)
+	if _has_main_screen():
+		EditorInterface.get_editor_main_screen().add_child(main_view)
+		_make_visible(false)
+	else:
+		# Own the main-screen dock instead of relying on the legacy screen wrapper.
+		_main_dock = ClassDB.instantiate(&"EditorDock")
+		_main_dock.title = _get_plugin_name()
+		_main_dock.dock_icon = _get_plugin_icon()
+		_main_dock.closable = false
+		_main_dock.default_slot = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN")
+		_main_dock.available_layouts = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_LAYOUT_MAIN_SCREEN")
+		_main_dock.add_child(main_view)
+		call(&"add_dock", _main_dock)
 
 	if not ProjectSettings.has_setting(KERNEL_PROXY_SETTING):
 		ProjectSettings.set_setting(KERNEL_PROXY_SETTING, EDGAR_YATI_PROXY_PATH)
@@ -68,16 +80,24 @@ func _exit_tree() -> void:
 	if is_instance_valid(_room_template_2d_file_dialog):
 		_room_template_2d_file_dialog.queue_free()
 
-	if is_instance_valid(main_view):
+	if is_instance_valid(_main_dock):
+		call(&"remove_dock", _main_dock)
+		_main_dock.queue_free()
+		_main_dock = null
+	elif is_instance_valid(main_view):
 		main_view.queue_free()
 
 
 func _has_main_screen() -> bool:
-	return true
+	# Only older editors need the legacy main-screen registration.
+	return not (ClassDB.class_exists(&"EditorDock") and ClassDB.class_has_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN"))
 
 
 func _make_visible(next_visible: bool) -> void:
-	if is_instance_valid(main_view):
+	if is_instance_valid(_main_dock):
+		if next_visible:
+			_main_dock.make_visible()
+	elif is_instance_valid(main_view):
 		main_view.visible = next_visible
 
 

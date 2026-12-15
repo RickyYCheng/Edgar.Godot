@@ -1,0 +1,93 @@
+class_name PolygonOverlap
+extends RefCounted
+
+static func overlap_area(first: PolygonGrid2D, position: Vector2i, second: PolygonGrid2D, other: Vector2i) -> int:
+	var delta := other - position
+	var size := first.bounding_rectangle.b.min(second.bounding_rectangle.b + delta) - first.bounding_rectangle.a.max(second.bounding_rectangle.a + delta)
+	if size.x <= 0 or size.y <= 0:
+		return 0
+	if first.get_points().size() == 4 and second.get_points().size() == 4:
+		return size.x * size.y
+	var area := 0
+	for a in first.get_rectangles():
+		for b in second.get_rectangles():
+			size = a.b.min(b.b + delta) - a.a.max(b.a + delta)
+			area += maxi(0, size.x) * maxi(0, size.y)
+	return area
+
+static func do_overlap(first: PolygonGrid2D, position: Vector2i, second: PolygonGrid2D, other: Vector2i) -> bool:
+	return overlap_area(first, position, second, other) > 0
+
+static func do_touch(first: PolygonGrid2D, position: Vector2i, second: PolygonGrid2D,
+		other: Vector2i, minimum_length: int = 0) -> bool:
+	if minimum_length < 0:
+		return false
+	var delta := other - position
+	for a in first.get_rectangles():
+		for b in second.get_rectangles():
+			var size := a.b.min(b.b + delta) - a.a.max(b.a + delta)
+			if (size.x == 0 and size.y >= minimum_length) or (size.y == 0 and size.x >= minimum_length):
+				return true
+	return false
+
+static func overlap_along_line(moving: PolygonGrid2D, fixed: PolygonGrid2D, line: OrthogonalLineGrid2D) -> Array[Array]:
+	var intervals := _overlap_intervals(moving, fixed, line)
+	var result: Array[Array] = []
+	for span in intervals:
+		result.append([line.get_nth_point(span[0]), true])
+		if span[1] < line.length:
+			result.append([line.get_nth_point(span[1] + 1), false])
+	return result
+
+static func do_have_minimum_distance(first: PolygonGrid2D, position: Vector2i,
+		second: PolygonGrid2D, other: Vector2i, minimum_distance: int) -> bool:
+	if minimum_distance < 0:
+		return false
+	var delta := other - position
+	for a in first.get_rectangles():
+		for b in second.get_rectangles():
+			var gap := (b.a + delta - a.b).max(a.a - b.b - delta)
+			if maxi(gap.x, gap.y) < minimum_distance:
+				return false
+	return true
+
+## For each pair of rectangles the forbidden translations form an open box.
+static func remove_overlapping(moving: PolygonGrid2D, fixed: PolygonGrid2D,
+		positions: Array[OrthogonalLineGrid2D]) -> Array[OrthogonalLineGrid2D]:
+	var result: Array[OrthogonalLineGrid2D] = []
+	for line in positions:
+		var start := 0
+		for span in _overlap_intervals(moving, fixed, line):
+			if span[0] > start:
+				result.append(line.shrink(start, line.length - span[0] + 1))
+			start = span[1] + 1
+		if start == 0:
+			result.append(line)
+		elif start <= line.length:
+			result.append(line.shrink(start, 0))
+	return result
+
+# Inclusive [start, end] indices can reach 2^32 - 1 even when both endpoints fit Vector2i.
+static func _overlap_intervals(moving: PolygonGrid2D, fixed: PolygonGrid2D, line: OrthogonalLineGrid2D) -> Array[Array]:
+	var intervals: Array[Array] = []
+	for a in moving.get_rectangles():
+		for b in fixed.get_rectangles():
+			var low := line.from.min(line.to).max(b.a - a.b + Vector2i.ONE)
+			var high := line.from.max(line.to).min(b.b - a.a - Vector2i.ONE)
+			if low.x > high.x or low.y > high.y:
+				continue
+			var first := line.contains(low)
+			var last := line.contains(high)
+			var start := mini(first, last)
+			var end := maxi(first, last)
+			# Edgar's swept-rectangle events absorb a lone touching endpoint
+			# when the very next (or previous) translation overlaps this pair.
+			intervals.append([0 if start == 1 else start, line.length if end == line.length - 1 else end])
+	intervals.sort()
+	var result: Array[Array] = []
+	for span in intervals:
+		if result.is_empty() or result[-1][1] + 1 < span[0]:
+			result.append(span)
+		else:
+			result[-1][1] = maxi(result[-1][1], span[1])
+	return result

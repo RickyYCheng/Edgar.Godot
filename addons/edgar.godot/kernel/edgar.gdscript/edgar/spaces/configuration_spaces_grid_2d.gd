@@ -1,0 +1,81 @@
+class_name ConfigurationSpacesGrid2D
+extends RefCounted
+
+var error := ""
+var generator := ConfigurationSpacesGenerator.new()
+var _rng := RandomNumberGenerator.new()
+var _cache: Dictionary[Array, ConfigurationSpaceGrid2D] = {}
+var _corridors: Dictionary[Array, Variant] = {}
+var _graph: UndirectedAdjacencyListGraph
+var _collapsed: UndirectedAdjacencyListGraph
+var _shapes: Dictionary[Variant, Array]
+
+func _init(level: LevelDescriptionGrid2D, shapes: Dictionary[Variant, Array], directed: bool) -> void:
+	_shapes = shapes
+	_graph = level.get_graph(false, directed)
+	_collapsed = level.get_graph(true, directed)
+	if not _graph or not _collapsed:
+		error = level.error
+		return
+	for room: Variant in _graph.vertices:
+		if level.get_room_description(room).is_corridor:
+			var ends := _graph.get_neighbors(room)
+			_corridors[ends] = room
+			_corridors[[ends[1], ends[0]]] = room
+
+func inject_random_generator(rng: RandomNumberGenerator) -> void:
+	_rng = rng
+
+func get_configuration_space(a: ConfigurationGrid2D, b: ConfigurationGrid2D) -> ConfigurationSpaceGrid2D:
+	var corridor: Variant = _corridors.get([a.room, b.room])
+	var graph := _graph if corridor == null else _collapsed
+	var direction := ConfigurationSpaceDirection.FROM_FIXED_TO_MOVING
+	if graph.is_directed and graph.has_edge(a.room, b.room):
+		direction = ConfigurationSpaceDirection.FROM_MOVING_TO_FIXED
+	# Different corridor IDs with identical template instances have the same sweep.
+	var key := [a.room_shape, b.room_shape, _shapes[corridor] if corridor != null else null, direction]
+	if not _cache.has(key):
+		var space: ConfigurationSpaceGrid2D
+		if corridor == null:
+			space = generator.get_space(a.room_shape, b.room_shape, direction)
+		else:
+			space = generator.get_configuration_space_over_corridors(a.room_shape, b.room_shape, _shapes[corridor], direction)
+		if not space:
+			error = generator.error
+			return null
+		_cache[key] = space
+	return _cache[key]
+
+func have_valid_position(a: ConfigurationGrid2D, b: ConfigurationGrid2D) -> bool:
+	var space := get_configuration_space(a, b)
+	return space != null and space.contains(a.position - b.position)
+
+func get_maximum_intersection(main: ConfigurationGrid2D, neighbors: Array[ConfigurationGrid2D]) -> ConfigurationSpaceGrid2D:
+	var spaces: Array[Array] = []
+	for neighbor in neighbors:
+		var space := get_configuration_space(main, neighbor)
+		if not space:
+			return null
+		var moved: Array[OrthogonalLineGrid2D] = []
+		for line in space.lines:
+			moved.append(line.translated(neighbor.position))
+		if not moved.is_empty():
+			spaces.append(moved)
+	EdgarRandom.shuffle(spaces, _rng)
+	return _intersect(spaces, 0, [], 0, null)
+
+## Branch and bound over subsets; a tie keeps the first shuffled subset.
+func _intersect(spaces: Array[Array], start: int, current: Array[OrthogonalLineGrid2D],
+		count: int, best: ConfigurationSpaceGrid2D) -> ConfigurationSpaceGrid2D:
+	for i in range(start, spaces.size()):
+		if best and count + spaces.size() - i <= best.configurations_satisfied:
+			break
+		var lines: Array[OrthogonalLineGrid2D] = spaces[i]
+		if count:
+			lines = OrthogonalLineIntersection.get_intersections(current, lines)
+		if lines.is_empty():
+			continue
+		if not best or count + 1 > best.configurations_satisfied:
+			best = ConfigurationSpaceGrid2D.new(lines, [], count + 1)
+		best = _intersect(spaces, i + 1, lines, count + 1, best)
+	return best

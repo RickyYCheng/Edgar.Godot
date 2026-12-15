@@ -4,7 +4,14 @@
 # Only include the addons folder when downloading from the Asset Library.
 /** export-ignore
 /addons !export-ignore
-/addons/edgar.godot/ !export-ignore
+/addons/edgar.godot !export-ignore
 /addons/edgar.godot/** !export-ignore
 
-/addons/YATI/ export-ignore
+/addons/YATI export-ignore
+
+# The development tree exports the GDScript edition. Managed is assembled separately.
+/addons/edgar.godot/kernel/edgar.aot export-ignore
+/addons/edgar.godot/kernel/edgar.aot/** export-ignore
+/addons/edgar.godot/**/*.cs export-ignore
+/addons/edgar.godot/**/*.cs.uid export-ignore
+/addons/edgar.godot/fog_of_war/fog_of_war_subviewport_container.gd.uid export-ignore

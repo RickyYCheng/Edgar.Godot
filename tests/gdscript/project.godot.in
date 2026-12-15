@@ -1,0 +1,11 @@
+config_version=5
+
+[application]
+config/name="Edgar GDScript Tests"
+config/features=PackedStringArray("4.8")
+
+[debug]
+file_logging/enable_file_logging=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

@@ -19,7 +19,7 @@ A proxy script must expose these static methods:
 
 ### Configuration
 
-Set via **Project Settings** → `Edgar/kernel/edgar_kernel_proxy` (a file path to a `.gd` script).
+Set via **Project Settings** → `Edgar/kernel/edgar_kernel_proxy` (a file path to a `.gd` script). This only controls room loading. The [installed package](#renderer-backend) supplies the generator.
 
 Default: `res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd`
 
@@ -178,7 +178,7 @@ Dictionary mapping room names to their properties:
 | Property | Type | Description |
 |---|---|---|
 | `edgar_layer` | `int` | Index into `layer_names` for this room's type |
-| `is_corridor_room` | `int` | Room type category (0 = normal, 1+ = corridor variants) |
+| `is_corridor_room` | `bool` or `0`/`1` | `false` or `0` = normal room; `true` or `1` = corridor |
 | `is_pivot` | `bool` | Whether this room serves as the pivot for coordinate offsets |
 | `position_offset` | `Object(x, y)` | Position in the graph editor |
 
@@ -198,6 +198,27 @@ The plugin provides a visual graph editor for creating and editing `.edgar-graph
 ## Renderer
 
 A renderer converts an Edgar.Godot layout into Godot nodes (typically `TileMapLayer`). It supports tile and room filtering via metadata and emits signals for post‑processing.
+
+### Renderer Backend
+
+`EdgarRenderer2D` and `LoadableEdgarRenderer2D` use the installed kernel. The default package uses GDScript, including in Godot .NET. The Managed package requires Godot .NET and a built project assembly. Neither renderer stores a kernel choice. If the installed kernel is unavailable, generation reports an error and `renderer.generator` stays null.
+
+To switch editions or migrate from the old C# plugin, close Godot and **replace only `addons/edgar.godot/`**. Never merge the two directories. Keep your graphs, scenes and other addons. Clean and rebuild any affected .NET project, reopen and wait for import.
+
+With **Level** assigned, select **Generate Layout** to compute a layout and **Rerender Layout** to draw it. The equivalent script calls for a configured renderer are:
+
+```gdscript
+var previous := renderer.layout
+renderer.generate_layout()
+if renderer.generator != null:
+	print("Bound kernel: ", renderer.generator.get_backend())
+if not is_same(previous, renderer.layout):
+	renderer.render()
+```
+
+Changing **Seed** keeps the instance. A graph change rebuilds it with the current seed.
+
+`generate_layout()` returns `void`. Success replaces the layout dictionary, even when replaying the same seed. Failure preserves the previous layout, anchor offset and tiles. The example checks dictionary identity so it won't redraw an old layout after a failed request.
 
 ### col
 The `col` layer is the brick layer of the map. Obviously, there should be multiple `col` layers if the map has multiple tilemaps.  

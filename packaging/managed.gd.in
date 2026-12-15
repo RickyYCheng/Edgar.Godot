@@ -1,0 +1,10 @@
+@tool
+extends RefCounted
+
+const ID := &"managed"
+
+
+static func factory() -> Callable:
+	if EdgarGodot._script("res://addons/edgar.godot/kernel/EdgarManagedKernel.cs") == null:
+		return Callable()
+	return EdgarGodot._script_factory("res://addons/edgar.godot/kernel/EdgarManagedGenerator.cs")

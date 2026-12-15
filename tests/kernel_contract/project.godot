@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="Edgar API contract"
+config/features=PackedStringArray("4.6")
+
+[debug]
+file_logging/enable_file_logging=false

@@ -1,0 +1,108 @@
+class_name RecursiveGraphBasedGeneratorGrid2D
+extends GraphBasedGeneratorGrid2D
+
+## Cluster boundaries reserve space for the next cluster with the same
+## 140 x 140 placeholder as Edgar.Aot. Placeholders never reach the result.
+var _reserve := RoomTemplateGrid2D.new(PolygonGrid2D.get_square(140), SimpleDoorModeGrid2D.new(1, 20), "Cluster boundary")
+var _membership: Dictionary[Variant, int] = {}
+var _inner_start: int
+
+func _check_clock() -> bool:
+	return true
+
+func _make_chains() -> Array[EdgarChain]:
+	var result: Array[EdgarChain] = []
+	_membership.clear()
+	for i in _level.clusters.size():
+		var nodes := _level.clusters[i]
+		if nodes.is_empty():
+			_data.error = "Clusters cannot be empty."
+			return []
+		for node: Variant in nodes:
+			if not _data.graph.has_vertex(node) or _membership.has(node):
+				_data.error = "Cluster contains an unknown or duplicate room."
+				return []
+			_membership[node] = i
+		result.append(EdgarChain.new(nodes, i))
+	if _membership.size() != _data.graph.vertices_count:
+		_data.error = "Clusters must partition all rooms."
+		return []
+	var attached: Dictionary = {}
+	for edge in _data.graph.edges:
+		var first := _membership[edge.from]
+		var second := _membership[edge.to]
+		if first == second:
+			continue
+		if not _data.collapsed.has_vertex(edge.from) or not _data.collapsed.has_vertex(edge.to):
+			_data.error = "Corridors and their endpoints must belong to the same cluster."
+			return []
+		attached[maxi(first,second)] = true
+	for i in range(1, result.size()):
+		if not attached.has(i):
+			_data.error = "Each cluster after the first must attach to an earlier one."
+			return []
+	return result
+
+func _inner_cancelled() -> bool:
+	return _stopped() or Time.get_ticks_msec() - _inner_start > 3500
+
+func _evolve(initial: Dictionary, depth: int) -> Dictionary:
+	var inner_level := LevelDescriptionGrid2D.new()
+	inner_level.minimum_room_distance = _level.minimum_room_distance
+	inner_level.room_template_repeat_mode_default = _level.room_template_repeat_mode_default
+	inner_level.room_template_repeat_mode_override = _level.room_template_repeat_mode_override
+	var included: Dictionary = {}
+	var boundary := RoomDescriptionGrid2D.new(false, [_reserve])
+	for id: Variant in _data.graph.vertices:
+		var cluster := _membership[id]
+		if cluster > depth and not _data.graph.get_neighbors(id).any(func(n: Variant) -> bool: return _membership[n] <= depth):
+			continue
+		included[id] = true
+		inner_level.add_room(id, boundary if cluster > depth else _level.get_room_description(id))
+		if cluster == depth:
+			for constraint in _level.constraints:
+				if is_same(constraint.room, id):
+					inner_level.constraints.append(constraint)
+		elif initial.has(id) and (cluster < depth or initial[id].room_shape.room_template == _reserve):
+			var placed: ConfigurationGrid2D = initial[id]
+			var template := placed.room_shape.room_template
+			var operation: int = _data.operations.get(id, placed.room_shape.transformations[0])
+			var offset := placed.position - template.outline.transform(operation).bounding_rectangle.a
+			inner_level.constraints.append(FixedConfigurationConstraint.new(id, template, offset, operation))
+	for edge in _data.graph.edges:
+		if included.has(edge.from) and included.has(edge.to):
+			inner_level.add_connection(edge.from, edge.to)
+	var visible: Dictionary = {}
+	for id: Variant in initial:
+		if _membership[id] < depth:
+			visible[id] = initial[id]
+	if _perturbed(visible):
+		return {}
+	var inner := GraphBasedGeneratorGrid2D.new(inner_level)
+	inner.inject_random_generator(_rng)
+	inner.set_cancellation_token(_inner_cancelled)
+	_inner_start = Time.get_ticks_msec()
+	var solved := inner.generate_layout()
+	if not solved:
+		if inner.error != "Cancelled." and depth == 0:
+			error = inner.error
+		return {}
+	var next: Dictionary = {}
+	for room in solved.rooms:
+		var shape: RoomTemplateInstanceGrid2D
+		if room.room_template == _reserve:
+			shape = RoomTemplateInstanceGrid2D.new(_reserve, room.outline, _reserve.doors.get_doors(room.outline), [0])
+		else:
+			for actual: RoomTemplateInstanceGrid2D in _data.shapes[room.room]:
+				if actual.room_template == room.room_template and actual.transformations.has(room.transformation):
+					shape = actual
+					break
+		if not shape:
+			error = "Inner generator returned an unknown shape."
+			return {}
+		next[room.room] = ConfigurationGrid2D.new(room.room, shape, room.position + room.outline.bounding_rectangle.a)
+	var result := _descend(next, depth)
+	# The outer evolver resumes after its yield only on backtracking.
+	if result.is_empty() and not _stopped():
+		_perturbed(visible)
+	return result
