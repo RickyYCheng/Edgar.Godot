@@ -24,6 +24,10 @@ func _ready() -> void:
 	max_polyphony = 4
 
 
+func _exit_tree() -> void:
+	stop()
+
+
 func ping() -> void:
 	_note(0.75, -27)
 

@@ -1,13 +1,13 @@
 @tool
 extends EdgarRenderer2D
-## Preserve the template tiles on the survey layer. On the illustrated layer,
+## Style the template walls on the survey layer. On the illustrated layer,
 ## scatter grass, blossoms and shells along the edges of the original platforms.
 
 func _post_process(layer: TileMapLayer, _source: String) -> void:
-	if not layer.get_meta("decorate", false):
+	if layer.get_meta("decorate", false):
+		decorate_layer(layer, layout.rooms)
+	elif layer.get_meta("style_shore", false):
 		_style_shore(layer)
-		return
-	decorate_layer(layer, layout.rooms)
 
 
 func decorate_layer(layer: TileMapLayer, rooms: Array) -> void:
@@ -36,8 +36,6 @@ func decorate_layer(layer: TileMapLayer, rooms: Array) -> void:
 
 
 func _style_shore(layer: TileMapLayer) -> void:
-	if not layer.tile_set or layer.tile_set.resource_name != "new_tile_set":
-		return
 	var walls := layer.get_used_cells_by_id(0, Vector2i.ZERO)
 	var solid := {}
 	for cell in walls:

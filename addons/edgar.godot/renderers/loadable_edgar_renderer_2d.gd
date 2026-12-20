@@ -38,9 +38,10 @@ signal load_failed(reason: String)
 	set(value):
 		if payload_scene == value:
 			return
-		unload_content()
 		payload_scene = value
 		_failed = false
+		# An unload listener may immediately mount the replacement.
+		unload_content()
 		update_configuration_warnings()
 @export var payload_name := "Payload"
 @export_group("Streaming")
@@ -165,6 +166,8 @@ func load_content() -> bool:
 	if is_loaded():
 		return true
 	unload_content()
+	if is_loaded():
+		return true
 	if not payload_scene or not payload_scene.can_instantiate():
 		return _fail("Assign a non-empty payload scene.")
 	var instance := payload_scene.instantiate()
@@ -175,6 +178,10 @@ func load_content() -> bool:
 		instance.free()
 		return _fail("Expected TileMapLayer descendants or unique, relative tile_map_layers paths.")
 	_changing = true
+	# Mount names (including names assigned by add_child on collision) must
+	# not change which source layer a root TileMapLayer reads.
+	if instance is TileMapLayer and not instance.has_meta("tiled_layer"):
+		instance.set_meta("tiled_layer", String(instance.name))
 	var clean_name := payload_name.strip_edges().validate_node_name()
 	if not clean_name.is_empty():
 		instance.name = clean_name

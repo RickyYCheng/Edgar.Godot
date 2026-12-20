@@ -189,7 +189,7 @@ func _set_survey(enabled: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_LEFT: _aim(stage.get_local_mouse_position())
+			MOUSE_BUTTON_LEFT: _aim(stage.get_global_transform_with_canvas().affine_inverse() * event.position)
 			MOUSE_BUTTON_WHEEL_UP: chart.zoom *= 1.2
 			MOUSE_BUTTON_WHEEL_DOWN: chart.zoom /= 1.2
 	if not event is InputEventKey or not event.pressed or event.echo:

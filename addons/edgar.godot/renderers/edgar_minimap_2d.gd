@@ -80,7 +80,10 @@ func _ready() -> void:
 
 
 func _update_tracking() -> void:
-	set_process(not Engine.is_editor_hint() and is_instance_valid(target) and is_instance_valid(source_layer))
+	var tracking := not Engine.is_editor_hint() and is_instance_valid(target) and is_instance_valid(source_layer)
+	if is_processing() and not tracking:
+		marker = Vector2.INF
+	set_process(tracking)
 
 
 func _process(_delta: float) -> void:
@@ -88,12 +91,14 @@ func _process(_delta: float) -> void:
 		marker = Vector2.INF
 		set_process(false)
 		return
-	if source_layer.tile_set and target.is_inside_tree() and source_layer.is_inside_tree():
-		var local := source_layer.to_local(target.global_position)
-		if source_layer.tile_set.tile_shape == TileSet.TILE_SHAPE_SQUARE:
-			marker = local / Vector2(source_layer.tile_set.tile_size)
-		else:
-			marker = Vector2(source_layer.local_to_map(local)) + Vector2(0.5, 0.5)
+	if not source_layer.tile_set or not target.is_inside_tree() or not source_layer.is_inside_tree():
+		marker = Vector2.INF
+		return
+	var local := source_layer.to_local(target.global_position)
+	if source_layer.tile_set.tile_shape == TileSet.TILE_SHAPE_SQUARE:
+		marker = local / Vector2(source_layer.tile_set.tile_size)
+	else:
+		marker = Vector2(source_layer.local_to_map(local)) + Vector2(0.5, 0.5)
 
 
 func refresh() -> void:

@@ -119,4 +119,13 @@ func test_minimap_uses_room_local_door_lines_and_transformed_layer() -> void:
 	target.global_position = map.source_layer.to_global(Vector2(40, -12))
 	map._process(0)
 	expect(map.marker.is_equal_approx(Vector2(2.5, -0.75)))
+	host.remove_child(target)
+	map._process(0)
+	expect_equal(map.marker, Vector2.INF)
+	host.add_child(target)
+	map._process(0)
+	expect(map.marker.is_finite())
+	map.target = null
+	expect_equal(map.marker, Vector2.INF)
+	expect_not(map.is_processing())
 	host.free()

@@ -110,6 +110,29 @@ func test_external_payload_removal_and_recovery() -> void:
 	host.free()
 
 
+func test_root_layer_keeps_source_name_after_mount_and_replacement() -> void:
+	var root := TileMapLayer.new()
+	root.name = "col"
+	root.tile_set = preload("res://examples/shared/old_tile_set.tres")
+	var scene := PackedScene.new()
+	expect_equal(scene.pack(root), OK)
+	root.free()
+	var host := LoadableEdgarRenderer2D.new()
+	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
+	host.payload_scene = _scene()
+	Vest.get_tree().root.add_child(host)
+	expect(host.load_content())
+	# A listener may immediately refresh a still-visible chunk.
+	host.content_unloaded.connect(host.refresh_streaming, CONNECT_ONE_SHOT)
+	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.VIEWPORT
+	host.payload_scene = scene
+	expect(host.generate_and_render())
+	expect_equal(host.tile_map_layers, [host.payload])
+	expect_equal(String(host.payload.name), host.payload_name)
+	expect_not(host.tile_map_layers[0].get_used_cells().is_empty())
+	host.free()
+
+
 func test_viewport_activation_and_deferred_generation() -> void:
 	var host := LoadableEdgarRenderer2D.new()
 	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
