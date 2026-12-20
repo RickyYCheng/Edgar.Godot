@@ -4,13 +4,15 @@
 [ext_resource type="Script" uid="uid://cs5q0q73ulxsy" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_boundary_2d.gd" id="2_mou25"]
 [ext_resource type="Script" uid="uid://com1gcxrxar8p" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_anchor_2d.gd" id="4_t7v2r"]
 
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_door_2d.gd" id="4"]
+
 [node name="RoomScene2D" type="Node2D" unique_id=1980751444]
 metadata/lnk = {
-"boundary": PackedVector2Array(),
-"doors": Array[PackedVector2Array]([]),
+"boundary": PackedVector2Array(0, 0, 16, 0, 16, 12, 0, 12),
+"doors": Array[PackedVector2Array]([PackedVector2Array(6, 0, 10, 0), PackedVector2Array(16, 4, 16, 8), PackedVector2Array(10, 12, 6, 12), PackedVector2Array(0, 8, 0, 4)]),
 "transformations": PackedInt32Array(0)
 }
-metadata/anchor = Vector2(0, 0)
+metadata/anchor = Vector2(8, 6)
 metadata/tile_size = Vector2(16, 16)
 
 [node name="col" type="TileMapLayer" parent="." unique_id=1499028804]
@@ -27,11 +29,37 @@ metadata/_custom_type_script = "uid://batc36ftx6pvx"
 
 [node name="EdgarBoundary2D" type="Polygon2D" parent="lnk" unique_id=1501102166]
 process_mode = 4
-color = Color(1, 0.8, 0.6, 0.3137255)
+polygon = PackedVector2Array(0, 0, 256, 0, 256, 192, 0, 192)
+color = Color(0.32, 0.86, 0.74, 0.16)
 script = ExtResource("2_mou25")
 metadata/_custom_type_script = "uid://cs5q0q73ulxsy"
 
 [node name="EdgarAnchor2D" type="Marker2D" parent="lnk" unique_id=2132346434]
 process_mode = 4
+position = Vector2(128, 96)
 script = ExtResource("4_t7v2r")
 metadata/_custom_type_script = "uid://com1gcxrxar8p"
+
+[node name="North" type="Line2D" parent="lnk"]
+points = PackedVector2Array(96, 0, 160, 0)
+width = 6.0
+default_color = Color(1, 0.76, 0.29, 0.8)
+script = ExtResource("4")
+
+[node name="East" type="Line2D" parent="lnk"]
+points = PackedVector2Array(256, 64, 256, 128)
+width = 6.0
+default_color = Color(1, 0.76, 0.29, 0.8)
+script = ExtResource("4")
+
+[node name="South" type="Line2D" parent="lnk"]
+points = PackedVector2Array(160, 192, 96, 192)
+width = 6.0
+default_color = Color(1, 0.76, 0.29, 0.8)
+script = ExtResource("4")
+
+[node name="West" type="Line2D" parent="lnk"]
+points = PackedVector2Array(0, 128, 0, 64)
+width = 6.0
+default_color = Color(1, 0.76, 0.29, 0.8)
+script = ExtResource("4")

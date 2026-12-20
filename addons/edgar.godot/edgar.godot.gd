@@ -106,7 +106,7 @@ func _get_plugin_name() -> String:
 
 
 func _get_plugin_icon() -> Texture2D:
-	return EditorInterface.get_editor_theme().get_icon("RandomNumberGenerator", "EditorIcons")
+	return preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 
 
 func _handles(object: Object) -> bool:
@@ -154,7 +154,7 @@ func _on_room_template_2d_path_selected(target_path: String) -> void:
 	# Strip uid to avoid resource UID conflicts — Godot regenerates on import
 	var regex := RegEx.new()
 	regex.compile(' uid="[^"]*"')
-	content = regex.sub(content, "", true)
+	content = regex.sub(content, "", false)
 
 	var target := FileAccess.open(target_path, FileAccess.WRITE)
 	if target == null:
@@ -163,4 +163,5 @@ func _on_room_template_2d_path_selected(target_path: String) -> void:
 	target.store_string(content)
 	target.close()
 
-	EditorInterface.get_resource_filesystem().scan_sources()
+	EditorInterface.get_resource_filesystem().update_file(target_path)
+	EditorInterface.open_scene_from_path(target_path)

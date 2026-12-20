@@ -78,9 +78,14 @@ static func _read_json(source_file: String) -> Dictionary:
 	var json_obj := JSON.new()
 	var err := json_obj.parse(text)
 	if err != Error.OK:
-		return {"edges": [], "layers": [], "nodes": {}, "layer_names": []}
-
-	return json_obj.data
+		push_error("Edgar: %s line %d: %s" % [source_file, json_obj.get_error_line(), json_obj.get_error_message()])
+		return {}
+	var data: Variant = json_obj.data
+	if not data is Dictionary or not data.get("nodes") is Dictionary or not data.get("edges") is Array \
+			or not data.get("layers") is Array or not data.get("layer_names", []) is Array:
+		push_error("Edgar: expected nodes, edges and layers in " + source_file)
+		return {}
+	return data
 
 static func _create_resource(source_file: String, json: Dictionary) -> EdgarGraphResource:
 	var res := EdgarGraphResource.new()

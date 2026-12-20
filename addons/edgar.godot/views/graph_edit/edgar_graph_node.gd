@@ -24,7 +24,7 @@
 class_name EdgarGraphNode
 extends GraphNode
 
-signal change_name(old_name:String, new_name: String)
+signal change_name(old_name: String, new_name: String)
 
 @onready var room_type_button: OptionButton = $RoomTypeButton
 @onready var edgar_layer_button: OptionButton = $EdgarLayerButton
@@ -33,54 +33,121 @@ signal change_name(old_name:String, new_name: String)
 @onready var line_edit: LineEdit = $LineEdit
 
 var room_name: String:
-	set(v):
-		var old_name := name
-		name = v
+	set(value):
+		var previous := String(name)
+		var candidate := value.strip_edges().validate_node_name()
+		if candidate.is_empty() or _has_sibling(candidate):
+			line_edit.text = previous
+			return
+		name = candidate
 		room_name = name
 		line_edit.text = room_name
 		title = room_name
-		change_name.emit(old_name, room_name)
+		if previous != room_name:
+			change_name.emit(previous, room_name)
+
+
+func _has_sibling(candidate: String) -> bool:
+	for sibling in get_parent().get_children():
+		if sibling != self and sibling.name == candidate:
+			return true
+	return false
+
 
 func _ready() -> void:
-	pass  # Layer options are set by refresh_layer_options() from EdgarGraphEdit
+	var rename := Button.new()
+	rename.flat = true
+	rename.tooltip_text = "Rename room"
+	if has_theme_icon("Edit", "EditorIcons"):
+		rename.icon = get_theme_icon("Edit", "EditorIcons")
+	else:
+		rename.text = "✎"
+	rename.pressed.connect(_edit_name)
+	get_titlebar_hbox().add_child(rename)
+	line_edit.focus_exited.connect(_finish_edit)
+	line_edit.gui_input.connect(_name_input)
+	is_pivot_button.toggled.connect(_style.unbind(1))
+	room_type_button.item_selected.connect(_style.unbind(1))
+	_style()
+
+
+func _style() -> void:
+	var accent := Color("6eceb8") if room_type_button.selected == 0 else Color("94acff")
+	if is_pivot_button.button_pressed:
+		accent = Color("ffc46b")
+	var base := get_theme_color("base_color", "Editor") if has_theme_color("base_color", "Editor") else Color("30344a")
+	var text_color := get_theme_color("font_color", "Label")
+	for box_name in ["panel", "panel_selected", "titlebar", "titlebar_selected"]:
+		var box := StyleBoxFlat.new()
+		var header: bool = box_name.begins_with("titlebar")
+		var selected_box: bool = box_name.ends_with("_selected")
+		box.bg_color = base.lerp(accent, 0.24 if header else 0.04)
+		box.border_color = accent if selected_box else base.lerp(accent, 0.48)
+		box.set_border_width_all(2 if selected_box else 1)
+		box.set_content_margin_all(7)
+		if header:
+			box.corner_radius_top_left = 8
+			box.corner_radius_top_right = 8
+			box.border_width_bottom = 0
+			box.border_width_top = 3
+		else:
+			box.corner_radius_bottom_left = 8
+			box.corner_radius_bottom_right = 8
+			box.border_width_top = 0
+		add_theme_stylebox_override(box_name, box)
+	add_theme_color_override("title_color", text_color)
+	set_slot_color_left(0, accent)
+	set_slot_color_right(0, accent)
+
+
+func _edit_name() -> void:
+	line_edit.show()
+	line_edit.grab_focus()
+	line_edit.select_all()
+
+
+func _name_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		line_edit.text = room_name
+		line_edit.release_focus()
+		line_edit.accept_event()
+
+
+func _finish_edit() -> void:
+	room_name = line_edit.text
+	line_edit.hide()
+	reset_size()
 
 
 func refresh_layer_options(layer_names: Array) -> void:
-	var current_selected := edgar_layer_button.selected
+	var previous := edgar_layer_button.selected
 	edgar_layer_button.clear()
 	for layer_name in layer_names:
 		edgar_layer_button.add_item(str(layer_name))
-	if current_selected >= 0 and current_selected < layer_names.size():
-		edgar_layer_button.select(current_selected)
-	elif layer_names.size() > 0:
-		edgar_layer_button.select(0)
+	if not layer_names.is_empty():
+		edgar_layer_button.select(clampi(previous, 0, layer_names.size() - 1))
 
-func get_data():
+
+func get_data() -> Dictionary:
 	return {
 		"position_offset": {"x": position_offset.x, "y": position_offset.y},
-		"is_corridor_room": room_type_button.selected if room_type_button.selected >= 0 else 0,
-		"edgar_layer": edgar_layer_button.selected if edgar_layer_button.selected >= 0 else 0,
+		"is_corridor_room": maxi(0, room_type_button.selected),
+		"edgar_layer": maxi(0, edgar_layer_button.selected),
 		"is_pivot": is_pivot_button.button_pressed,
-		"repeat_mode": _option_to_repeat_mode(repeat_mode_button.selected),
+		"repeat_mode": repeat_mode_button.selected - 1,
 	}
 
-func set_data(data):
-	position_offset = Vector2(data.position_offset.x, data.position_offset.y)
-	room_type_button.select(data.is_corridor_room)
-	edgar_layer_button.select(data.edgar_layer)
-	is_pivot_button.button_pressed = data.is_pivot
-	repeat_mode_button.select(_repeat_mode_to_option(data.get("repeat_mode", -1)))
 
-func _option_to_repeat_mode(index: int) -> int:
-	match index:
-		0: return -1
-		1: return 0
-		2: return 1
-		3: return 2
-	return -1
+func set_data(data: Dictionary) -> void:
+	var pos: Dictionary = data.get("position_offset", {})
+	position_offset = Vector2(pos.get("x", 0), pos.get("y", 0))
+	room_type_button.select(clampi(int(data.get("is_corridor_room", 0)), 0, 1))
+	if edgar_layer_button.item_count > 0:
+		edgar_layer_button.select(clampi(int(data.get("edgar_layer", 0)), 0, edgar_layer_button.item_count - 1))
+	is_pivot_button.button_pressed = data.get("is_pivot", false)
+	repeat_mode_button.select(clampi(int(data.get("repeat_mode", -1)) + 1, 0, 3))
+	_style()
 
-func _repeat_mode_to_option(value: int) -> int:
-	return value + 1
 
-func _on_line_edit_text_submitted(new_text: String) -> void:
-	room_name = new_text
+func _on_line_edit_text_submitted(_new_text: String) -> void:
+	line_edit.release_focus()

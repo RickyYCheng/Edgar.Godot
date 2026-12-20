@@ -12,19 +12,23 @@ signal changed(cells: Rect2i)
 var size: Vector2i:
 	get: return _size
 
-var _size: Vector2i
+## Uniform grids can be rendered as one solid rectangle without a texture.
+## -1 means that the field may contain a mixture of states.
+var uniform_state := -1
+
+var _size := Vector2i.ZERO
 var _explored := PackedByteArray()
 var _visible := PackedByteArray()
 var _sight_bounds := Rect2i()
 
 
 func _init(dimensions := Vector2i.ONE) -> void:
-	resize(dimensions)
+	resize(dimensions.clampi(1, 16384))
 
 
 ## Changing dimensions clears both masks. Reapplying the same size preserves them.
 func resize(dimensions: Vector2i) -> void:
-	if dimensions == _size or dimensions.x <= 0 or dimensions.y <= 0:
+	if dimensions == _size or dimensions != dimensions.clampi(1, 16384):
 		return
 	_size = dimensions
 	# Preserve the original 32-bit aligned, row-major save format.
@@ -49,6 +53,7 @@ func state_at(cell: Vector2i) -> State:
 
 
 func reset(revealed := false) -> void:
+	uniform_state = State.VISIBLE if revealed else State.HIDDEN
 	var value := 255 if revealed else 0
 	_explored.fill(value)
 	_visible.fill(value)
@@ -64,6 +69,7 @@ func snapshot() -> PackedByteArray:
 func restore(data: PackedByteArray, visible := true) -> bool:
 	if data.size() != _explored.size():
 		return false
+	uniform_state = -1
 	_explored = data.duplicate()
 	_visible = data.duplicate() if visible else PackedByteArray()
 	_visible.resize(data.size())
@@ -75,6 +81,8 @@ func restore(data: PackedByteArray, visible := true) -> bool:
 func begin_visibility_pass() -> void:
 	if not _sight_bounds.has_area():
 		return
+	if uniform_state == State.VISIBLE:
+		uniform_state = State.EXPLORED
 	var previous := _sight_bounds
 	_sight_bounds = Rect2i()
 	_visible.fill(0)
@@ -84,6 +92,8 @@ func begin_visibility_pass() -> void:
 func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 	if radius < 0:
 		return
+	# Avoid overflowing a signed 64-bit sum for coordinates near Vector2i.MIN.
+	var squared := float(radius) * radius
 	var bounds := Rect2i(
 		clampi(center.x - radius, 0, size.x), clampi(center.y - radius, 0, size.y), 0, 0)
 	bounds.end = Vector2i(clampi(center.x + radius + 1, 0, size.x),
@@ -93,7 +103,7 @@ func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 		var dy := y - center.y
 		for x in range(bounds.position.x, bounds.end.x):
 			var dx := x - center.x
-			if dx * dx + dy * dy <= radius * radius:
+			if dx * dx <= squared - dy * dy:
 				dirty = _paint(y * size.x + x, reveal) or dirty
 	if dirty:
 		_notify(bounds, reveal)
@@ -123,6 +133,7 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:
+	uniform_state = -1
 	if reveal:
 		_sight_bounds = _sight_bounds.merge(bounds) if _sight_bounds.has_area() else bounds
 	changed.emit(bounds)

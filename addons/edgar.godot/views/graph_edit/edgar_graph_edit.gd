@@ -42,7 +42,8 @@ var _graph_resource : Resource
 
 var graph_nodes : Dictionary[String, GraphNode] = {}
 var _skip_save := false
-var _original_file_path := ""  # Store the original .edgar-graph file path
+var _saved := ""
+var _pivots := ButtonGroup.new()
 
 func get_minimum_room_distance() -> int:
 	if graph_resource == null:
@@ -75,59 +76,52 @@ func set_repeat_mode_override(value: int) -> void:
 	graph_resource.set_meta("room_template_repeat_mode_override", value)
 
 func _ready() -> void:
+	_pivots.allow_unpress = true
 	_update_visibility()
 
 func set_skip_save(value: bool) -> void:
 	_skip_save = value
 
-func _save_graph_resource() -> bool:
-	if graph_resource == null: return true
+func _document() -> Dictionary:
+	var nodes := {}
+	for key in graph_nodes:
+		nodes[key] = graph_nodes[key].get_data()
+	var edges := []
+	for connection in graph_edit.get_connection_list():
+		edges.append({"from_node": connection.from_node, "to_node": connection.to_node})
+	return {
+		"nodes": nodes,
+		"edges": edges,
+		"layers": get_layers(),
+		"layer_names": get_layer_names(),
+		"minimum_room_distance": get_minimum_room_distance(),
+		"room_template_repeat_mode_default": get_repeat_mode_default(),
+		"room_template_repeat_mode_override": get_repeat_mode_override(),
+	}
 
-	var layers_data := graph_resource.get_meta("layers", [])
-	# Strip empty trailing layers to keep JSON clean
-	while not layers_data.is_empty() and layers_data[layers_data.size() - 1].is_empty():
-		layers_data.pop_back()
-
-	var layer_names: Array = graph_resource.get_meta("layer_names", [])
-
-	var file := FileAccess.open(graph_resource.resource_path, FileAccess.WRITE)
-	if file == null: return false
-	return file.store_string(JSON.stringify({
-		"nodes": graph_resource.get_meta("nodes"),
-		"edges": graph_resource.get_meta("edges"),
-		"layers": layers_data,
-		"layer_names": layer_names,
-		"minimum_room_distance": graph_resource.get_meta("minimum_room_distance", 0),
-		"room_template_repeat_mode_default": graph_resource.get_meta("room_template_repeat_mode_default", 2),
-		"room_template_repeat_mode_override": graph_resource.get_meta("room_template_repeat_mode_override", -1),
-	}))
 
 func save_current_graph() -> void:
-	# Explicit save method called by plugin
-	if graph_resource == null: return
+	if graph_resource == null:
+		return
+	var document := _document()
+	var serialized := JSON.stringify(document)
+	if serialized == _saved:
+		return
+	var path := graph_resource.resource_path
+	if not path.is_empty():
+		if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
+			push_warning("Edgar: cannot save missing graph " + path)
+			return
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if not file or not file.store_string(serialized):
+			push_error("Edgar: could not save " + path)
+			return
+		file.close()
+	_saved = serialized
+	graph_resource.set_meta("nodes", document.nodes)
+	graph_resource.set_meta("edges", document.edges)
+	graph_resource.emit_changed()
 
-	var nodes_data := {}
-	for node_name in graph_nodes:
-		nodes_data[node_name] = graph_nodes[node_name].get_data()
-
-	# Safely get connections - use get_connection_list() to avoid internal errors
-	var edges_data := []
-	var all_conns := graph_edit.get_connection_list()
-	for conn in all_conns:
-		edges_data.append({"from_node": conn.from_node, "to_node": conn.to_node})
-
-	# Check if data actually changed
-	var old_nodes = graph_resource.get_meta("nodes", {})
-	var old_edges = graph_resource.get_meta("edges", [])
-	var has_changes: bool = not (nodes_data.hash() == old_nodes.hash() and edges_data.hash() == old_edges.hash())
-
-	graph_resource.set_meta("nodes", nodes_data)
-	graph_resource.set_meta("edges", edges_data)
-	_save_graph_resource()
-
-	# Only emit changed if data actually changed
-	if has_changes:
-		graph_resource.emit_changed()
 
 func get_layers() -> Array:
 	if graph_resource == null:
@@ -169,67 +163,25 @@ func refresh_node_layer_options() -> void:
 		node.refresh_layer_options(layer_names)
 
 func _unload_graph_resource() -> void:
-	# Save current data if resource is still valid and not skipped
-	if graph_resource != null and not _skip_save:
-		var nodes_data := {}
-		for node_name in graph_nodes:
-			nodes_data[node_name] = graph_nodes[node_name].get_data()
-
-		# Safely get connections - use get_connection_list() to avoid internal errors
-		var edges_data := []
-		var all_conns := graph_edit.get_connection_list()
-		for conn in all_conns:
-			edges_data.append({"from_node": conn.from_node, "to_node": conn.to_node})
-
-		# Check if data actually changed
-		var old_nodes = graph_resource.get_meta("nodes", {})
-		var old_edges = graph_resource.get_meta("edges", [])
-		var has_changes: bool = not (nodes_data.hash() == old_nodes.hash() and edges_data.hash() == old_edges.hash())
-
-		graph_resource.set_meta("nodes", nodes_data)
-		graph_resource.set_meta("edges", edges_data)
-		_save_graph_resource()
-
-		# Only emit changed if data actually changed
-		if has_changes:
-			graph_resource.emit_changed()
-
-	# Always clear nodes when unloading, even if resource was already null
+	if not _skip_save:
+		save_current_graph()
+	graph_edit.clear_connections()
 	_remove_all_nodes(graph_nodes.keys())
+	_saved = ""
+
 
 func _load_graph_resource() -> void:
-	if graph_resource == null: return
-
-	# Try to get the original source file path from metadata
-	if graph_resource.has_meta("source_file"):
-		_original_file_path = graph_resource.get_meta("source_file")
-	else:
-		# Fallback: use resource_path directly if it's already an .edgar-graph file
-		var resource_path := graph_resource.resource_path
-		if resource_path.ends_with(".edgar-graph"):
-			_original_file_path = resource_path
-		else:
-			# Try to parse from .import path
-			var original_path := _get_original_source_path(resource_path)
-			_original_file_path = original_path if original_path != "" else resource_path
-
-	var nodes = graph_resource.get_meta("nodes")
-	var edges = graph_resource.get_meta("edges")
-	var layer_names := get_layer_names()
-
-	# First, create all nodes
+	if not graph_resource:
+		return
+	var nodes: Dictionary = graph_resource.get_meta("nodes", {})
 	for node_name in nodes:
 		var node := _add_new_node(node_name)
-		node.set_data(graph_resource.get_meta("nodes")[node_name])
-		node.refresh_layer_options(layer_names)
+		node.set_data(nodes[node_name])
+	for edge in graph_resource.get_meta("edges", []):
+		if graph_nodes.has(edge.from_node) and graph_nodes.has(edge.to_node):
+			graph_edit.connect_node(edge.from_node, 0, edge.to_node, 0)
+	_saved = JSON.stringify(_document())
 
-	# Then, create connections - defer to next frame to ensure nodes are ready
-	_connect_edges_deferred.call_deferred(edges)
-
-func _connect_edges_deferred(edges: Array) -> void:
-	for connection in edges:
-		if graph_nodes.has(connection.from_node) and graph_nodes.has(connection.to_node):
-			graph_edit.connect_node(connection.from_node, 0, connection.to_node, 0)
 
 func _on_menu_button_id_pressed(id: int) -> void:
 	match id:
@@ -264,34 +216,27 @@ func _on_graph_edit_popup_request(at_position: Vector2) -> void:
 func _on_graph_edit_delete_nodes_request(nodes: Array[StringName]) -> void:
 	_remove_all_nodes(nodes)
 
-func _add_new_node(node_name:String="") -> GraphNode:
-	var node : GraphNode = edgar_graph_node_scene.instantiate()
-	node.change_name.connect(
-		func(old, new):
-			# Defer to avoid accessing GraphEdit during node operations
-			_rename_node_deferred.call_deferred(old, new, node)
-	)
+func _add_new_node(node_name := "") -> EdgarGraphNode:
+	var node: EdgarGraphNode = edgar_graph_node_scene.instantiate()
+	if node_name.is_empty():
+		var number := graph_nodes.size() + 1
+		while graph_nodes.has("Room %d" % number):
+			number += 1
+		node_name = "Room %d" % number
+	node.name = node_name
 	graph_edit.add_child(node, true)
-
-	# Use provided name or let Godot generate a unique name
-	if not node_name.is_empty():
-		node.room_name = node_name
-	else:
-		# Godot already assigned a unique name like @GraphNode@123
-		# Just use it as the room name
-		node.room_name = node.name
-
+	node.is_pivot_button.button_group = _pivots
+	node.room_name = node.name
+	node.change_name.connect(_rename_node.bind(node))
 	node.position_offset = (menu_button.position + graph_edit.scroll_offset) / graph_edit.zoom
 	if graph_edit.snapping_enabled:
-		node.position_offset = Vector2i(node.position_offset / graph_edit.snapping_distance) * graph_edit.snapping_distance
-	graph_nodes[node.name] = node;
-
-	# Set layer options for new node
+		node.position_offset = node.position_offset.snapped(Vector2.ONE * graph_edit.snapping_distance)
+	graph_nodes[node.name] = node
 	node.refresh_layer_options(get_layer_names())
-
 	return node
 
-func _rename_node_deferred(old: String, new: String, node: GraphNode) -> void:
+
+func _rename_node(old: String, new: String, node: GraphNode) -> void:
 	# Safely update connections when node name changes
 	# Get all connections and filter for those involving the old node name
 	var all_conns := graph_edit.get_connection_list()
@@ -317,14 +262,21 @@ func _rename_node_deferred(old: String, new: String, node: GraphNode) -> void:
 func _remove_node(node_name:String) -> void:
 	if not graph_nodes.has(node_name): return
 	var node : Node = graph_nodes[node_name]
+	for edge in graph_edit.get_connection_list():
+		if edge.from_node == node_name or edge.to_node == node_name:
+			graph_edit.disconnect_node(edge.from_node, edge.from_port, edge.to_node, edge.to_port)
 	graph_nodes.erase(node_name)
+	graph_edit.remove_child(node)
 	node.queue_free()
 
 func _remove_all_nodes(nodes:Array) -> void:
 	for node_name in nodes: _remove_node(node_name)
 
 func _on_graph_edit_connection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
-	graph_edit.connect_node(from_node, from_port, to_node, to_port)
+	if from_node == to_node or graph_edit.is_node_connected(to_node, to_port, from_node, from_port):
+		return
+	if not graph_edit.is_node_connected(from_node, from_port, to_node, to_port):
+		graph_edit.connect_node(from_node, from_port, to_node, to_port)
 
 func _on_graph_edit_disconnection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
 	graph_edit.disconnect_node(from_node, from_port, to_node, to_port)
@@ -334,43 +286,3 @@ func _update_visibility() -> void:
 
 	graph_edit.visible = has_resource
 	menu_button.visible = has_resource
-
-func _get_original_source_path(import_path: String) -> String:
-	# Convert imported .tres path back to original .edgar-graph path
-	# Import path format: res://path/.import/file.edgar-graph-xxxxx.tres
-	# Original path: res://path/file.edgar-graph
-
-	if ".import/" not in import_path:
-		return ""  # Not an imported file
-
-	var parts := import_path.split("/")
-
-	# Find the .import directory index
-	var import_index := parts.find(".import")
-	if import_index == -1 or import_index == 0:
-		return ""
-
-	# Extract the filename part (after .import/)
-	if import_index + 1 >= parts.size():
-		return ""
-
-	var filename_part := parts[import_index + 1]  # file.edgar-graph-xxxxx.tres
-
-	# Parse filename: file.edgar-graph-xxxxx.tres
-	var dot_split := filename_part.split(".")
-	if dot_split.size() < 3:
-		return ""
-
-	var original_filename := dot_split[0]  # file
-	var extension_with_hash := dot_split[1]  # edgar-graph-xxxxx
-
-	# Remove the hash part (everything after the last dash)
-	var extension := extension_with_hash.split("-")[0]  # edgar-graph
-
-	# Reconstruct directory path without .import/
-	var dir_parts := parts.slice(0, import_index)
-	var result_dir := "/".join(dir_parts)
-	if not result_dir.ends_with("/"):
-		result_dir += "/"
-
-	return result_dir + original_filename + "." + extension

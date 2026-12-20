@@ -136,7 +136,6 @@ func _on_add_layer() -> void:
 	layer_names.append("Layer " + str(layer_names.size() + 1))
 	_set_layer_names(layer_names)
 	var layers := _get_layers_from_resource()
-	layers.append([])
 	_set_layers_to_resource(layers)
 	refresh(_graph_resource)
 	layer_structure_changed.emit()
@@ -146,14 +145,14 @@ func _on_delete_pressed(layer_index: int) -> void:
 	if _graph_resource == null:
 		return
 	var layer_names := _get_layer_names()
-	if layer_names.size() <= 1:
+	if layer_names.size() <= 1 or layer_index < 0 or layer_index >= layer_names.size():
 		return
 	layer_names.remove_at(layer_index)
 	_set_layer_names(layer_names)
 	var layers := _get_layers_from_resource()
 	if layer_index < layers.size():
 		layers.remove_at(layer_index)
-	_set_layers_to_resource(layers)
+	_graph_resource.set_meta("layers", layers)
 	layer_deleted.emit(layer_index)
 	refresh(_graph_resource)
 	layer_structure_changed.emit()
@@ -163,8 +162,8 @@ func _on_rename_pressed(layer_index: int, new_name: String) -> void:
 	if _graph_resource == null:
 		return
 	var layer_names := _get_layer_names()
-	if layer_index < layer_names.size():
-		layer_names[layer_index] = new_name
+	if layer_index >= 0 and layer_index < layer_names.size() and not new_name.strip_edges().is_empty():
+		layer_names[layer_index] = new_name.strip_edges()
 	_set_layer_names(layer_names)
 	layer_structure_changed.emit()
 

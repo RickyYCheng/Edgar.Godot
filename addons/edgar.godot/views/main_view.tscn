@@ -4,6 +4,8 @@
 [ext_resource type="PackedScene" uid="uid://bgvssxmr2slqt" path="res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn" id="2_edit"]
 [ext_resource type="Script" uid="uid://bfuk5g54kj6ib" path="res://addons/edgar.godot/views/layers_panel.gd" id="3_layers"]
 
+[ext_resource type="Texture2D" path="res://addons/edgar.godot/icons/sketch.svg" id="4_sketch"]
+
 [sub_resource type="DPITexture" id="DPITexture_5s6bw"]
 _source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path fill=\"#ff5d5d\" d=\"M2 1v8.586l1.293-1.293a1 1 0 0 1 1.414 0L7 10.587l2.293-2.293a1 1 0 0 1 1.414 0L13 10.586l1-1V6H9V1H2zm8 0v4h4zm-6 9.414-2 2V15h12v-2.586l-.293.293a1 1 0 0 1-1.414 0L10 10.414l-2.293 2.293a1 1 0 0 1-1.414 0L4 10.414z\"/></svg>
 "
@@ -65,14 +67,16 @@ layout_mode = 2
 [node name="CreateButton" type="Button" parent="Margin/MainVBox/TopBar" unique_id=1698436109]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "Create a new file"
+text = "New"
+tooltip_text = "Create a new graph"
 icon = SubResource("DPITexture_5s6bw")
 flat = true
 
 [node name="OpenButton" type="MenuButton" parent="Margin/MainVBox/TopBar" unique_id=617649748]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "Open a file"
+text = "Open"
+tooltip_text = "Open a graph"
 icon = SubResource("DPITexture_5s6bw")
 item_count = 2
 popup/item_0/text = "Open..."
@@ -85,7 +89,7 @@ unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Save all files"
 disabled = true
-text = "All"
+text = "Save"
 icon = SubResource("DPITexture_5s6bw")
 flat = true
 
@@ -97,7 +101,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.49)
 layout_mode = 2
-text = "v0.5.7"
+text = ""
 vertical_alignment = 1
 
 [node name="Content" type="HSplitContainer" parent="Margin/MainVBox" unique_id=127335377]
@@ -294,16 +298,21 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="Sketch" type="TextureRect" parent="Banner/BannerVBox"]
+layout_mode = 2
+texture = ExtResource("4_sketch")
+stretch_mode = 3
+
 [node name="BannerTitle" type="Label" parent="Banner/BannerVBox" unique_id=892912553]
 layout_mode = 2
-theme_override_font_sizes/font_size = 64
+theme_override_font_sizes/font_size = 38
 text = "Edgar.Godot"
 horizontal_alignment = 1
 
 [node name="BannerDesc" type="Label" parent="Banner/BannerVBox" unique_id=1594555223]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "A roguelike map / level generation addon. "
+theme_override_font_sizes/font_size = 16
+text = "Connect rooms, assign templates and generate a layout."
 horizontal_alignment = 1
 
 [node name="BannerButtons" type="HBoxContainer" parent="Banner/BannerVBox" unique_id=1224758441]
@@ -341,8 +350,8 @@ filters = PackedStringArray("*.edgar-graph ; Edgar Graph")
 [node name="QuickOpenDialog" type="ConfirmationDialog" parent="." unique_id=464955836]
 oversampling_override = 1.0
 title = "Quick Open"
-size = Vector2i(600, 900)
-min_size = Vector2i(400, 600)
+size = Vector2i(600, 510)
+min_size = Vector2i(320, 260)
 ok_button_text = "Open"
 
 [node name="VBox" type="VBoxContainer" parent="QuickOpenDialog" unique_id=455228288]
@@ -372,7 +381,6 @@ allow_rmb_select = true
 [connection signal="id_pressed" from="Margin/MainVBox/Content/SidePanel/LayersSplit/FilesPanel/ItemList/FilesPopupMenu" to="." method="_on_files_popup_menu_id_pressed"]
 [connection signal="pressed" from="Banner/BannerVBox/BannerButtons/BannerNewButton" to="." method="_on_banner_new_pressed"]
 [connection signal="pressed" from="Banner/BannerVBox/BannerButtons/BannerOpenButton" to="." method="_on_banner_open_pressed"]
-[connection signal="confirmed" from="NewDialog" to="." method="_on_new_dialog_confirmed"]
 [connection signal="file_selected" from="NewDialog" to="." method="_on_new_dialog_file_selected"]
 [connection signal="file_selected" from="OpenDialog" to="." method="_on_open_dialog_file_selected"]
 [connection signal="confirmed" from="QuickOpenDialog" to="." method="_on_quick_open_confirmed"]

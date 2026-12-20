@@ -42,6 +42,7 @@ signal room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoom
 signal render_completed
 
 var generator: EdgarGodotGenerator
+var _translated_layers: Dictionary = {}
 
 @export_tool_button("Generate Layout") var _generate_layout_btn : Callable = generate_layout
 @export_tool_button("Rerender Layout") var _renderer_layout_btn : Callable = render
@@ -62,8 +63,9 @@ var generator: EdgarGodotGenerator
 		if EdgarGodotGenerator.resource_valid(v):
 			level = v
 			_on_level_changed()
-			# Connect to new resource's changed signal
-			level.changed.connect(_on_level_changed)
+			# An inherited scene may rebind its script while restoring the level.
+			if not level.changed.is_connected(_on_level_changed):
+				level.changed.connect(_on_level_changed)
 		else:
 			level = null
 			generator = null
@@ -170,8 +172,15 @@ func _render_layer(layer: TileMapLayer, proxy: GDScript) -> void:
 	clear(layer)
 	var source_name: String = layer.get_meta("tiled_layer", layer.name)
 	var tile_size := Vector2(layer.tile_set.tile_size) if layer.tile_set else Vector2.ONE
+	var id := layer.get_instance_id()
 	if anchor_offset_mode == AnchorOffsetMode.OFFSET_TILEMAP:
-		layer.position = anchor_offset * tile_size
+		if not _translated_layers.has(id):
+			_translated_layers[id] = layer.position
+			if not layer.tree_exiting.is_connected(_restore_position):
+				layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
+		layer.position = _translated_layers[id] + anchor_offset * tile_size
+	else:
+		_restore_position(layer)
 	var include_tiles: Dictionary = layer.get_meta("tile_inclusions", {})
 	var exclude_tiles: Dictionary = layer.get_meta("tile_exceptions", {})
 	for room in layout.rooms:
@@ -198,6 +207,13 @@ func _render_layer(layer: TileMapLayer, proxy: GDScript) -> void:
 		room_rendered.emit(layer, room, placement)
 		template.queue_free()
 	post_process.emit(self, layer, source_name)
+
+
+func _restore_position(layer: TileMapLayer) -> void:
+	var id := layer.get_instance_id()
+	if _translated_layers.has(id):
+		layer.position = _translated_layers[id]
+		_translated_layers.erase(id)
 
 
 ## Override for dynamic culling. Metadata inclusion lists take precedence.

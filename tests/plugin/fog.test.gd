@@ -56,6 +56,7 @@ func test_brush_clipping_and_noop_notifications() -> void:
 
 func test_transformed_partial_edge_cells_and_shared_map() -> void:
 	var fog := FogOfWarSprite2D.new()
+	fog.soft_edges = false
 	fog.width = 31
 	fog.height = 25
 	fog.tile_size = 10
@@ -77,8 +78,48 @@ func test_transformed_partial_edge_cells_and_shared_map() -> void:
 		fog.unfog(last)
 		expect_equal(map.field.state_at(last), State.VISIBLE)
 		fog.update_shader_grid_data()
-		expect_equal(fog._mask.get_pixelv(last).a, 0.0)
+		expect_equal(fog._patches[Vector2i.ZERO].image.get_pixelv(last + Vector2i.ONE).a, 0.0)
 	map.width = 2
 	expect_equal(fog.field.size, Vector2i(4, 3))
 	map.free()
+	fog.free()
+
+
+func test_patch_boundary_shares_samples_and_resets_without_textures() -> void:
+	var fog := FogOfWarSprite2D.new()
+	fog.tile_size = 1
+	fog.width = 10000
+	fog.height = 1000
+	fog.refog_all()
+	fog.unfog(Vector2i(127, 22), 2)
+	fog.update_shader_grid_data()
+	expect_equal(fog._patches.size(), 2)
+	var left: Image = fog._patches[Vector2i.ZERO].image
+	var right: Image = fog._patches[Vector2i.RIGHT].image
+	expect_equal(left.get_pixel(129, 23), right.get_pixel(1, 23))
+	expect_equal(left.get_pixel(128, 23), right.get_pixel(0, 23))
+	expect(left.get_pixel(129, 23).a < 1)
+	expect(left.get_pixel(129, 23).a > 0)
+	fog.unfog_all()
+	fog.update_shader_grid_data()
+	expect_empty(fog._patches)
+	fog.field.begin_visibility_pass()
+	expect_equal(fog.field.state_at(Vector2i(500, 800)), State.EXPLORED)
+	fog.free()
+
+
+func test_resize_and_extreme_coordinates() -> void:
+	var fog := FogOfWarSprite2D.new()
+	fog.width = 12
+	fog.height = 13
+	fog.tile_size = 32
+	fog.field.paint_circle(Vector2i.MIN, 1)
+	expect_equal(fog.field.state_at(Vector2i.ZERO), State.HIDDEN)
+	fog.unfog(Vector2i.ZERO)
+	expect_equal(fog.field.size, Vector2i.ONE)
+	expect_equal(fog.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	fog.field.resize(Vector2i(7, 8))
+	expect_equal(fog.grid_cols, 7)
+	expect_equal(fog.grid_rows, 8)
+	expect_equal(fog.field.state_at(Vector2i.ZERO), State.HIDDEN)
 	fog.free()

@@ -4,7 +4,7 @@ extends Control
 
 const OPEN_OPEN = 100
 const OPEN_QUICK = 101
-const OPEN_CLEAR = 102
+
 
 const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 
@@ -46,7 +46,7 @@ const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 
 # Open files tracking
 var open_files: Array[String] = []
-var file_map: Dictionary = {}
+var _quick_paths: PackedStringArray = []
 var _applying_theme := false
 
 
@@ -84,8 +84,8 @@ func _apply_theme() -> void:
 	open_button.tooltip_text = "Open a file"
 
 	save_all_button.icon = get_theme_icon("Save", "EditorIcons")
-	save_all_button.text = "All"
-	save_all_button.tooltip_text = "Save all files"
+	save_all_button.text = "Save"
+	save_all_button.tooltip_text = "Save the current graph"
 
 	banner_new_button.icon = get_theme_icon("New", "EditorIcons")
 	banner_open_button.icon = get_theme_icon("Load", "EditorIcons")
@@ -119,7 +119,6 @@ func open_resource(resource: Resource) -> void:
 	var path: String = resource.resource_path
 	if not path in open_files:
 		open_files.append(path)
-		file_map[path] = path.get_file()
 	edgar_graph_edit.graph_resource = resource
 	layers_panel.refresh(resource)
 	minimum_room_distance_spinbox.set_value_no_signal(edgar_graph_edit.get_minimum_room_distance())
@@ -138,16 +137,15 @@ func _update_visibility() -> void:
 
 func _refresh_files_list() -> void:
 	item_list.clear()
+	var query := filter_edit.text.strip_edges().to_lower()
 	for path: String in open_files:
-		var name: String = file_map.get(path, path.get_file())
-		var idx: int = item_list.add_item(name)
-		item_list.set_item_icon(idx, EdgarIcon)
-
-	if edgar_graph_edit.graph_resource != null:
-		var current_path: String = edgar_graph_edit.graph_resource.resource_path
-		var idx: int = open_files.find(current_path)
-		if idx >= 0:
-			item_list.select(idx)
+		if not query.is_empty() and query not in path.to_lower():
+			continue
+		var index := item_list.add_item(path.get_file(), EdgarIcon)
+		item_list.set_item_metadata(index, path)
+		item_list.set_item_tooltip(index, path)
+		if edgar_graph_edit.graph_resource and path == edgar_graph_edit.graph_resource.resource_path:
+			item_list.select(index)
 
 
 func _on_layers_changed(_layers: Array) -> void:
@@ -202,10 +200,9 @@ func _on_property_collapse_toggle() -> void:
 		property_collapse_button.icon = get_theme_icon("GuiTreeArrowRight", "EditorIcons")
 
 func save_all() -> void:
-	# Save all open files
-	for path: String in open_files:
-		if path == edgar_graph_edit.graph_resource.resource_path:
-			edgar_graph_edit.save_current_graph()
+	# Inactive graphs have already been saved when switching files.
+	if edgar_graph_edit.graph_resource:
+		edgar_graph_edit.save_current_graph()
 	# After saving all, refresh
 	_refresh_files_list()
 
@@ -215,7 +212,6 @@ func close_file(path: String) -> void:
 		return
 	var index := open_files.find(path)
 	open_files.erase(path)
-	file_map.erase(path)
 
 	var file_deleted := not FileAccess.file_exists(path)
 
@@ -240,8 +236,7 @@ func close_file(path: String) -> void:
 			var next_path: String = open_files[next_index]
 			var resource := load(next_path)
 			if resource and resource.has_meta("is_edgar_graph"):
-				edgar_graph_edit.graph_resource = resource
-				layers_panel.refresh(resource)
+				open_resource(resource)
 		else:
 			edgar_graph_edit.graph_resource = null
 			layers_panel.refresh(null)
@@ -267,8 +262,7 @@ func _on_filesystem_changed() -> void:
 		var next_path: String = open_files[0]
 		var resource := load(next_path)
 		if resource and resource.has_meta("is_edgar_graph"):
-			edgar_graph_edit.graph_resource = resource
-			layers_panel.refresh(resource)
+			open_resource(resource)
 			_refresh_files_list()
 			_update_visibility()
 
@@ -281,6 +275,9 @@ func _create_empty_file(path: String) -> void:
 		"layer_names": ["Layer 1"]
 	}
 	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		push_error("Edgar: cannot create graph at " + path)
+		return
 	file.store_string(JSON.stringify(empty_graph, "\t"))
 	file.close()
 	EditorInterface.get_resource_filesystem().scan()
@@ -313,8 +310,7 @@ func _on_open_menu_id_pressed(id: int) -> void:
 		OPEN_QUICK:
 			_build_quick_open()
 			quick_open_dialog.popup_centered()
-		OPEN_CLEAR:
-			pass
+
 
 
 func _build_open_menu() -> void:
@@ -322,67 +318,39 @@ func _build_open_menu() -> void:
 	menu.clear()
 	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Open...", OPEN_OPEN)
 	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Quick Open...", OPEN_QUICK)
-	menu.add_separator()
-	menu.add_item("Clear recent files", OPEN_CLEAR)
-	menu.set_item_disabled(menu.item_count - 1, true)
+
 
 
 func _build_quick_open() -> void:
 	quick_open_filter.text = ""
 	quick_open_filter.right_icon = get_theme_icon("Search", "EditorIcons")
 	quick_open_list.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "Panel"))
-	quick_open_list.clear()
-	var dir := DirAccess.open("res://")
-	if dir:
-		_scan_dir_for_graphs(dir, "res://")
+	_quick_paths.clear()
+	_collect_graphs(EditorInterface.get_resource_filesystem().get_filesystem())
+	_quick_paths.sort()
+	_on_quick_open_filter_changed("")
+	quick_open_filter.grab_focus.call_deferred()
 
 
-func _scan_dir_for_graphs(dir: DirAccess, base: String) -> void:
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	while file_name != "":
-		if file_name.begins_with("."):
-			file_name = dir.get_next()
-			continue
-		var full_path := base.path_join(file_name)
-		if dir.current_is_dir():
-			var sub_dir := DirAccess.open(full_path)
-			if sub_dir:
-				_scan_dir_for_graphs(sub_dir, full_path)
-		elif file_name.ends_with(".edgar-graph"):
-			var nice := full_path.replace("res://", "").replace(".edgar-graph", "")
-			quick_open_list.add_item(nice, EdgarIcon)
-			quick_open_list.set_item_metadata(quick_open_list.item_count - 1, full_path)
-		file_name = dir.get_next()
-	dir.list_dir_end()
+func _collect_graphs(directory: EditorFileSystemDirectory) -> void:
+	for i in directory.get_file_count():
+		var path := directory.get_file_path(i)
+		if path.ends_with(".edgar-graph"):
+			_quick_paths.append(path)
+	for i in directory.get_subdir_count():
+		_collect_graphs(directory.get_subdir(i))
 
 
 func _on_quick_open_filter_changed(new_text: String) -> void:
 	quick_open_list.clear()
-	var dir := DirAccess.open("res://")
-	if dir:
-		_scan_dir_for_graphs_filtered(dir, "res://", new_text)
-
-
-func _scan_dir_for_graphs_filtered(dir: DirAccess, base: String, filter: String) -> void:
-	dir.list_dir_begin()
-	var file_name := dir.get_next()
-	while file_name != "":
-		if file_name.begins_with("."):
-			file_name = dir.get_next()
-			continue
-		var full_path := base.path_join(file_name)
-		if dir.current_is_dir():
-			var sub_dir := DirAccess.open(full_path)
-			if sub_dir:
-				_scan_dir_for_graphs_filtered(sub_dir, full_path, filter)
-		elif file_name.ends_with(".edgar-graph"):
-			var nice := full_path.replace("res://", "").replace(".edgar-graph", "")
-			if filter.is_empty() or filter.to_lower() in nice.to_lower():
-				quick_open_list.add_item(nice, EdgarIcon)
-				quick_open_list.set_item_metadata(quick_open_list.item_count - 1, full_path)
-		file_name = dir.get_next()
-	dir.list_dir_end()
+	var query := new_text.strip_edges().to_lower()
+	for path in _quick_paths:
+		var caption := path.trim_prefix("res://").trim_suffix(".edgar-graph")
+		if query.is_empty() or query in caption.to_lower():
+			var index := quick_open_list.add_item(caption, EdgarIcon)
+			quick_open_list.set_item_metadata(index, path)
+	if quick_open_list.item_count > 0:
+		quick_open_list.select(0)
 
 
 func _on_quick_open_confirmed() -> void:
@@ -424,14 +392,12 @@ func _on_banner_open_pressed() -> void:
 #region New dialog (Create)
 
 
-func _on_new_dialog_confirmed() -> void:
-	var path: String = new_dialog.current_path
-	if path.get_extension() != "edgar-graph":
-		path = path + ".edgar-graph" if not path.ends_with(".") else path + "edgar-graph"
-	_create_empty_file(path)
-
-
 func _on_new_dialog_file_selected(path: String) -> void:
+	if path.get_extension() != "edgar-graph":
+		path = path.trim_suffix(".") + ".edgar-graph"
+		if FileAccess.file_exists(path):
+			push_warning("Edgar: the graph already exists. Choose a different name.")
+			return
 	_create_empty_file(path)
 
 
@@ -454,10 +420,10 @@ func _on_open_dialog_file_selected(path: String) -> void:
 
 
 func _on_files_list_item_clicked(index: int, _at_position: Vector2, mouse_button: int) -> void:
-	if index < 0 or index >= open_files.size():
+	if index < 0 or index >= item_list.item_count:
 		return
 
-	var path: String = open_files[index]
+	var path: String = item_list.get_item_metadata(index)
 
 	if mouse_button == MOUSE_BUTTON_LEFT or mouse_button == MOUSE_BUTTON_RIGHT:
 		var resource := load(path)
@@ -473,20 +439,15 @@ func _on_files_list_item_clicked(index: int, _at_position: Vector2, mouse_button
 
 
 func _on_files_list_item_activated(index: int) -> void:
-	if index >= 0 and index < open_files.size():
-		var path: String = open_files[index]
+	if index >= 0 and index < item_list.item_count:
+		var path: String = item_list.get_item_metadata(index)
 		var resource := load(path)
 		if resource and resource.has_meta("is_edgar_graph"):
 			EditorInterface.edit_resource(resource)
 
 
-func _on_filter_edit_text_changed(new_text: String) -> void:
-	item_list.clear()
-	for path: String in open_files:
-		var name: String = file_map.get(path, path.get_file())
-		if new_text.is_empty() or new_text.to_lower() in name.to_lower():
-			var idx: int = item_list.add_item(name)
-			item_list.set_item_icon(idx, EdgarIcon)
+func _on_filter_edit_text_changed(_new_text: String) -> void:
+	_refresh_files_list()
 
 
 #endregion

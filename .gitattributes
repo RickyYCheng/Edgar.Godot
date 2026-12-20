@@ -16,4 +16,3 @@
 /addons/edgar.godot/kernel/edgar.aot/** export-ignore
 /addons/edgar.godot/**/*.cs export-ignore
 /addons/edgar.godot/**/*.cs.uid export-ignore
-/addons/edgar.godot/fog_of_war/fog_of_war_subviewport_container.gd.uid export-ignore

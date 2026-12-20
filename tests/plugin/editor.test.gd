@@ -1,0 +1,88 @@
+extends VestTest
+
+const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn")
+const ROOM := preload("res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn")
+
+
+func _level() -> EdgarGraphResource:
+	var level := EdgarGraphResource.new()
+	level.set_meta("is_edgar_graph", true)
+	level.set_meta("nodes", {
+		"A": {"edgar_layer": 2, "is_corridor_room": 0, "is_pivot": false},
+		"B": {"edgar_layer": 1, "is_corridor_room": 0, "is_pivot": true},
+	})
+	level.set_meta("edges", [{"from_node": "A", "to_node": "B"}])
+	level.set_meta("layer_names", ["Shore", "Cave", "Tower"])
+	level.set_meta("layers", [[], [], []])
+	return level
+
+
+func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
+	var editor: EdgarGraphEdit = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var first := _level()
+	editor.graph_resource = first
+	var a: EdgarGraphNode = editor.graph_nodes["A"]
+	expect_equal(a.edgar_layer_button.selected, 2)
+	a.room_name = "B"
+	expect_equal(a.room_name, "A")
+	a.room_name = "Landing"
+	expect(editor.graph_edit.is_node_connected(&"Landing", 0, &"B", 0))
+	editor._on_graph_edit_connection_request(&"B", 0, &"Landing", 0)
+	editor._on_graph_edit_connection_request(&"B", 0, &"B", 0)
+	expect_equal(editor.graph_edit.get_connection_list().size(), 1)
+	editor.graph_resource = _level()
+	expect(first.get_meta("nodes").has("Landing"))
+	expect_equal(first.get_meta("edges").size(), 1)
+	expect_equal(editor.graph_nodes.size(), 2)
+	expect(editor.graph_edit.is_node_connected(&"A", 0, &"B", 0))
+	editor._remove_node("B")
+	editor.save_current_graph()
+	expect_empty(editor.graph_resource.get_meta("edges"))
+	editor.free()
+
+
+func test_pivots_are_scoped_to_each_graph_and_changes_are_idempotent() -> void:
+	var first: EdgarGraphEdit = GRAPH.instantiate()
+	var second: EdgarGraphEdit = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(first)
+	Vest.get_tree().root.add_child(second)
+	first.graph_resource = _level()
+	second.graph_resource = _level()
+	first.graph_nodes.A.is_pivot_button.button_pressed = true
+	expect_not(first.graph_nodes.B.is_pivot_button.button_pressed)
+	expect(second.graph_nodes.B.is_pivot_button.button_pressed)
+	var updates := []
+	first.graph_resource.changed.connect(func(): updates.append(true))
+	first.save_current_graph()
+	first.save_current_graph()
+	expect_equal(updates.size(), 1)
+	first.set_minimum_room_distance(2)
+	first.save_current_graph()
+	expect_equal(updates.size(), 2)
+	first.free()
+	second.free()
+
+
+func test_template_bakes_in_room_coordinates_and_generates() -> void:
+	var room := ROOM.instantiate() as Node2D
+	room.position = Vector2(100, -80)
+	room.scale = Vector2(2, 2)
+	Vest.get_tree().root.add_child(room)
+	var designer: EdgarDesigner2D = room.get_node("lnk")
+	var previous: Dictionary = room.get_meta("lnk")
+	designer.bake()
+	expect_equal(room.get_meta("lnk"), previous)
+	expect_equal(room.get_meta("anchor"), Vector2(8, 6))
+	designer.position = Vector2(-16, 32)
+	designer.bake()
+	expect_equal(room.get_meta("anchor"), Vector2(7, 8))
+	expect_equal(room.get_meta("lnk").boundary[0], Vector2(-1, 2))
+	expect_equal(room.get_meta("lnk").doors[0][0], Vector2(5, 2))
+	room.free()
+	var level := _level()
+	level.set_meta("layers", [[], [ROOM.resource_path], [ROOM.resource_path]])
+	var gen := EdgarGodotGenerator.from_resource(level)
+	expect(gen != null)
+	if gen:
+		expect_equal(gen.generate_layout_with_seed_injection(42).get("rooms", []).size(), 2)

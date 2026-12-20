@@ -26,17 +26,21 @@ extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
+const Patch := preload("edgar_fog_mask.gd")
+
 @export_range(1, 16384) var tile_size := 24:
 	set(value):
 		tile_size = clampi(value, 1, 16384)
+		width = mini(width, tile_size * 16384)
+		height = mini(height, tile_size * 16384)
 		_resize()
 @export_range(1, 16384) var width := 1152:
 	set(value):
-		width = clampi(value, 1, 16384)
+		width = clampi(value, 1, tile_size * 16384)
 		_resize()
 @export_range(1, 16384) var height := 648:
 	set(value):
-		height = clampi(value, 1, 16384)
+		height = clampi(value, 1, tile_size * 16384)
 		_resize()
 
 @export_group("Ink")
@@ -52,6 +56,7 @@ extends Sprite2D
 	set(value):
 		soft_edges = value
 		_apply_filter()
+		_invalidate()
 @export var editor_preview := false:
 	set(value):
 		editor_preview = value
@@ -79,14 +84,14 @@ var grid: PackedByteArray:
 	set(value): field.restore(value)
 
 var _field: EdgarFogGrid
-var _mask: Image
-var _mask_texture: ImageTexture
-var _dirty := Rect2i()
+var _patches := {}
+var _dirty := {}
+var _base := EdgarFogGrid.State.HIDDEN
 
 
 func _ready() -> void:
 	_apply_filter()
-	_invalidate()
+	queue_redraw()
 
 
 func _apply_filter() -> void:
@@ -105,7 +110,8 @@ func _resize() -> void:
 	var dimensions := Vector2i(grid_cols, grid_rows)
 	if _field and _field.size != dimensions:
 		_bind(EdgarFogGrid.new(dimensions))
-	_invalidate()
+		_invalidate()
+	queue_redraw()
 
 
 func _match_size() -> void:
@@ -119,41 +125,65 @@ func _match_size() -> void:
 
 
 func _invalidate() -> void:
-	_dirty = Rect2i(Vector2i.ZERO, Vector2i(grid_cols, grid_rows))
-	queue_redraw()
+	_patches.clear()
+	_dirty.clear()
+	if _field:
+		_on_changed(Rect2i(Vector2i.ZERO, _field.size))
 
 
 func _on_changed(cells: Rect2i) -> void:
 	_match_size()
-	_dirty = _dirty.merge(cells) if _dirty.has_area() else cells
 	queue_redraw()
+	if _field.uniform_state >= 0:
+		_base = _field.uniform_state
+		_patches.clear()
+		_dirty.clear()
+		return
+	var area := cells.grow(3 if soft_edges else 1).intersection(Rect2i(Vector2i.ZERO, _field.size))
+	if not area.has_area():
+		return
+	var first := area.position / Patch.SIDE
+	var last := (area.end - Vector2i.ONE) / Patch.SIDE
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var key := Vector2i(x, y)
+			_dirty[key] = area.merge(_dirty[key]) if _dirty.has(key) else area
 
 
 func _draw() -> void:
 	if Engine.is_editor_hint() and not editor_preview:
 		return
-	if _dirty.has_area() or not _mask_texture:
-		update_shader_grid_data()
-	var source := Rect2(Vector2.ZERO, Vector2(width, height) / tile_size)
-	draw_texture_rect_region(_mask_texture, fog_rect(), source, fog_color)
+	update_shader_grid_data()
+	var area := fog_rect()
+	var solid := fog_color
+	if _base == EdgarFogGrid.State.EXPLORED:
+		solid.a *= explored_opacity
+	elif _base == EdgarFogGrid.State.VISIBLE:
+		solid.a = 0
+	if _patches.is_empty():
+		draw_rect(area, solid)
+		return
+	for y in range(0, grid_rows, Patch.SIDE):
+		for x in range(0, grid_cols, Patch.SIDE):
+			var key := Vector2i(x, y) / Patch.SIDE
+			var start := area.position + Vector2(x, y) * tile_size
+			var extent := (area.end - start).min(Vector2.ONE * Patch.SIDE * tile_size)
+			var target := Rect2(start, extent)
+			var patch: Patch = _patches.get(key)
+			if patch:
+				draw_texture_rect_region(patch.texture, target, Rect2(Vector2.ONE, extent / tile_size), fog_color)
+			elif solid.a > 0:
+				draw_rect(target, solid)
 
 
-## One luminance/alpha texel per cell. Changes are coalesced until the next draw.
+## Legacy explicit flush. Normally changes are coalesced until the next draw.
 func update_shader_grid_data() -> void:
-	var dimensions := field.size
-	var recreate := not _mask or _mask.get_size() != dimensions
-	if recreate:
-		_mask = Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_LA8)
-		_dirty = Rect2i(Vector2i.ZERO, dimensions)
-	var palette := [Color.WHITE, Color(1, 1, 1, explored_opacity), Color(1, 1, 1, 0)]
-	for y in range(_dirty.position.y, _dirty.end.y):
-		for x in range(_dirty.position.x, _dirty.end.x):
-			_mask.set_pixel(x, y, palette[field.state_at(Vector2i(x, y))])
-	_dirty = Rect2i()
-	if recreate:
-		_mask_texture = ImageTexture.create_from_image(_mask)
-	else:
-		_mask_texture.update(_mask)
+	for key: Vector2i in _dirty:
+		if not _patches.has(key):
+			var region := Rect2i(key * Patch.SIDE, Vector2i.ONE * Patch.SIDE)
+			_patches[key] = Patch.new(region.intersection(Rect2i(Vector2i.ZERO, field.size)))
+		_patches[key].update(field, _dirty[key], explored_opacity, soft_edges)
+	_dirty.clear()
 
 
 func fog_rect() -> Rect2:
