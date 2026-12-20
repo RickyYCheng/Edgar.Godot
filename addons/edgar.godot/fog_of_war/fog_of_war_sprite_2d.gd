@@ -23,307 +23,181 @@
 @tool @icon("res://addons/edgar.godot/icons/fog_of_war_sprite_2d.svg")
 class_name FogOfWarSprite2D
 extends Sprite2D
+## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
+## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
 @export_range(1, 16384) var tile_size := 24:
-	set(v):
-		tile_size = v
-		if _is_runtime_ready():
-			_update_tile_set()
-			_should_realloc_grid_data = true  # Mark grid as needing reallocation
+	set(value):
+		tile_size = clampi(value, 1, 16384)
+		_resize()
 @export_range(1, 16384) var width := 1152:
-	set(v):
-		width = v
-		if _is_runtime_ready():
-			_update_dimensions()
-			_should_realloc_grid_data = true  # Mark grid as needing reallocation
+	set(value):
+		width = clampi(value, 1, 16384)
+		_resize()
 @export_range(1, 16384) var height := 648:
-	set(v):
-		height = v
-		if _is_runtime_ready():
-			_update_dimensions()
-			_should_realloc_grid_data = true  # Mark grid as needing reallocation
-func _update_dimensions() -> void:
-	if not _is_runtime_ready():
-		return
+	set(value):
+		height = clampi(value, 1, 16384)
+		_resize()
 
-	# Update viewport size
-	_viewport.size = Vector2i(width, height)
+@export_group("Ink")
+@export var fog_color := Color("172035"):
+	set(value):
+		fog_color = value
+		queue_redraw()
+@export_range(0, 1) var explored_opacity := 0.48:
+	set(value):
+		explored_opacity = clampf(value, 0, 1)
+		_invalidate()
+@export var soft_edges := true:
+	set(value):
+		soft_edges = value
+		_apply_filter()
+@export var editor_preview := false:
+	set(value):
+		editor_preview = value
+		queue_redraw()
 
-	# Create and assign new texture with updated dimensions
-	_sprite.texture = _create_base_texture()
+var field: EdgarFogGrid:
+	get:
+		if not _field:
+			_bind(EdgarFogGrid.new(Vector2i(grid_cols, grid_rows)))
+		return _field
+	set(value):
+		if value == null or value == _field:
+			return
+		_bind(value)
+		_match_size()
+		_invalidate()
 
-	# Update grid dimensions
-	grid_cols = width / tile_size
-	grid_rows = height / tile_size
-func _update_tile_set() -> void:
-	if width != 0 and height != 0:
-		grid_rows = height / tile_size
-		grid_cols = width / tile_size
-	if _sprite and _sprite.material:
-		var brush := _sprite.material.get_shader_parameter("add_texture") as GradientTexture2D
-		brush.width = tile_size
-		brush.height = tile_size
-
-# Create the base gradient texture for the sprite
-func _create_base_texture() -> GradientTexture2D:
-	var base_gradient := Gradient.new()
-	base_gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	base_gradient.add_point(0, Color(1, 1, 1, 0))
-	var base_texture := GradientTexture2D.new()
-	base_texture.gradient = base_gradient
-	base_texture.width = width
-	base_texture.height = height
-	return base_texture
-
-@export_group("Resources")
-@export var fog_show_shader: Shader:
-	get():
-		if not fog_show_shader:
-			fog_show_shader = preload("res://addons/edgar.godot/fog_of_war/fow_show.gdshader")
-		return fog_show_shader
-@export var fog_blur_shader: Shader:
-	get():
-		if not fog_blur_shader:
-			fog_blur_shader = preload("res://addons/edgar.godot/fog_of_war/fow_blur.gdshader")
-		if not material:
-			material = ShaderMaterial.new()
-			material.shader = fog_blur_shader
-		return fog_blur_shader
-
-var _should_render_grid_data: bool = false
-var _should_realloc_grid_data: bool = false
-var grid: PackedByteArray:
-	set(v):
-		grid = v
-		_should_render_grid_data = true
 var grid_cols: int:
-	set(v):
-		grid_cols = v
-		if _sprite and _sprite.material:
-			_sprite.material.set_shader_parameter(&"cols", grid_cols)
+	get: return ceili(float(width) / tile_size)
 var grid_rows: int:
-	set(v):
-		grid_rows = v
-		if _sprite and _sprite.material:
-			_sprite.material.set_shader_parameter(&"rows", grid_rows)
+	get: return ceili(float(height) / tile_size)
+## Legacy bit mask. For incremental edits use field.paint_circle or unfog.
+var grid: PackedByteArray:
+	get: return field.snapshot()
+	set(value): field.restore(value)
 
-var _sprite: Sprite2D
-var _viewport: SubViewport
+var _field: EdgarFogGrid
+var _mask: Image
+var _mask_texture: ImageTexture
+var _dirty := Rect2i()
 
-# Check if the node is ready for runtime updates
-func _is_runtime_ready() -> bool:
-	return is_node_ready() and _sprite != null and _viewport != null
-
-func _setup() -> void:
-	_update_tile_set()
-	_create_viewport()
-	texture = _viewport.get_texture()
-	_create_sprite_content()
-	if not Engine.is_editor_hint():
-		_update_grid_data()
-
-func _create_viewport() -> void:
-	_viewport = SubViewport.new()
-	_viewport.transparent_bg = true
-	_viewport.handle_input_locally = false
-	_viewport.size = Vector2i(width, height)
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(_viewport)
-
-func _create_sprite_content() -> void:
-	# Create base gradient texture using helper function
-	var base_texture := _create_base_texture()
-
-	# Create brush gradient texture
-	var brush_gradient := Gradient.new()
-	brush_gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-	brush_gradient.add_point(0, Color(0, 0, 0, 1))
-	var brush_texture := GradientTexture2D.new()
-	brush_texture.gradient = brush_gradient
-	brush_texture.width = tile_size * 1.1
-	brush_texture.height = tile_size * 1.1
-	brush_texture.fill_from = Vector2(0.5, 0.5)
-
-	# Create shader material for Sprite2D
-	var shader_material := ShaderMaterial.new()
-	shader_material.shader = fog_show_shader
-	shader_material.set_shader_parameter(&"add_texture", brush_texture)
-	shader_material.set_shader_parameter(&"cols", grid_cols)
-	shader_material.set_shader_parameter(&"rows", grid_rows)
-	shader_material.set_shader_parameter(&"grid_data", PackedInt32Array())
-
-	# Create Sprite2D
-	_sprite = Sprite2D.new()
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_sprite.material = shader_material
-	_sprite.texture = base_texture
-	_sprite.centered = false
-	_viewport.add_child(_sprite)
-
-func _update_grid_data() -> void:
-	var byte_size := ((grid_cols * grid_rows + 7) / 8 + 3) & ~3  # Align to 4 bytes
-	grid.resize(byte_size)
-	grid.fill(0)
-
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_EDITOR_PRE_SAVE:
-			texture = null
-		NOTIFICATION_EDITOR_POST_SAVE:
-			texture = _viewport.get_texture()
 
 func _ready() -> void:
-	_setup()
+	_apply_filter()
+	_invalidate()
 
-func _process(delta: float) -> void:
-	if _should_realloc_grid_data:
-		_should_realloc_grid_data = false
-		_update_grid_data()
-	if _should_render_grid_data:
-		_should_render_grid_data = false
+
+func _apply_filter() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR if soft_edges else TEXTURE_FILTER_NEAREST
+
+
+func _bind(value: EdgarFogGrid) -> void:
+	if _field:
+		_field.changed.disconnect(_on_changed)
+	_field = value
+	_field.changed.connect(_on_changed)
+
+
+func _resize() -> void:
+	# A view that changes resolution must not erase another view's exploration.
+	var dimensions := Vector2i(grid_cols, grid_rows)
+	if _field and _field.size != dimensions:
+		_bind(EdgarFogGrid.new(dimensions))
+	_invalidate()
+
+
+func _match_size() -> void:
+	if _field.size != Vector2i(grid_cols, grid_rows):
+		# Both property setters run _resize. Detach while adopting the new size.
+		var previous := _field
+		_field = null
+		width = previous.size.x * tile_size
+		height = previous.size.y * tile_size
+		_field = previous
+
+
+func _invalidate() -> void:
+	_dirty = Rect2i(Vector2i.ZERO, Vector2i(grid_cols, grid_rows))
+	queue_redraw()
+
+
+func _on_changed(cells: Rect2i) -> void:
+	_match_size()
+	_dirty = _dirty.merge(cells) if _dirty.has_area() else cells
+	queue_redraw()
+
+
+func _draw() -> void:
+	if Engine.is_editor_hint() and not editor_preview:
+		return
+	if _dirty.has_area() or not _mask_texture:
 		update_shader_grid_data()
+	var source := Rect2(Vector2.ZERO, Vector2(width, height) / tile_size)
+	draw_texture_rect_region(_mask_texture, fog_rect(), source, fog_color)
 
-## Get the global AABB rectangle of the FogOfWar area
+
+## One luminance/alpha texel per cell. Changes are coalesced until the next draw.
+func update_shader_grid_data() -> void:
+	var dimensions := field.size
+	var recreate := not _mask or _mask.get_size() != dimensions
+	if recreate:
+		_mask = Image.create_empty(dimensions.x, dimensions.y, false, Image.FORMAT_LA8)
+		_dirty = Rect2i(Vector2i.ZERO, dimensions)
+	var palette := [Color.WHITE, Color(1, 1, 1, explored_opacity), Color(1, 1, 1, 0)]
+	for y in range(_dirty.position.y, _dirty.end.y):
+		for x in range(_dirty.position.x, _dirty.end.x):
+			_mask.set_pixel(x, y, palette[field.state_at(Vector2i(x, y))])
+	_dirty = Rect2i()
+	if recreate:
+		_mask_texture = ImageTexture.create_from_image(_mask)
+	else:
+		_mask_texture.update(_mask)
+
+
+func fog_rect() -> Rect2:
+	var extent := Vector2(width, height)
+	return Rect2(offset - extent * 0.5 if centered else offset, extent)
+
+
 func get_global_rect() -> Rect2:
-	var texture_rect_pos := global_position - (Vector2(width, height) * 0.5 if centered else Vector2.ZERO)
-	return Rect2(texture_rect_pos, Vector2(width, height))
+	return global_transform * fog_rect()
+
 
 func local_to_grid(local_pos: Vector2) -> Vector2i:
-	var texture_rect_pos := Vector2(-width / 2., -height / 2.) if centered else Vector2.ZERO
-	var img_x := int(local_pos.x - texture_rect_pos.x)
-	var img_y := int(local_pos.y - texture_rect_pos.y)
-	return Vector2i(img_x / tile_size, img_y / tile_size)
+	return Vector2i(((local_pos - fog_rect().position) / tile_size).floor())
+
 
 func global_to_grid(global_pos: Vector2) -> Vector2i:
-	var local_pos := to_local(global_pos)
-	return local_to_grid(local_pos)
+	return local_to_grid(to_local(global_pos))
 
-## Remove fog at the given grid coordinate with optional radius
+
+func grid_to_global(coord: Vector2i) -> Vector2:
+	var rect := fog_rect()
+	var start := rect.position + Vector2(coord) * tile_size
+	return to_global((start + (start + Vector2.ONE * tile_size).min(rect.end)) * 0.5)
+
+
 func unfog(coord: Vector2i, radius: int = 0) -> void:
-	_fog_radius(coord, radius, true)
+	field.paint_circle(coord, radius)
 
-## Add fog at the given grid coordinate with optional radius
+
 func refog(coord: Vector2i, radius: int = 0) -> void:
-	_fog_radius(coord, radius, false)
+	field.paint_circle(coord, radius, false)
 
-## Remove fog in the given polygon area (in grid coordinates)
+
 func unfog_area(polygon: PackedVector2Array) -> void:
-	_fog_area(polygon, true)
+	field.paint_polygon(polygon)
 
-## Add fog in the given polygon area (in grid coordinates)
+
 func refog_area(polygon: PackedVector2Array) -> void:
-	_fog_area(polygon, false)
+	field.paint_polygon(polygon, false)
 
-## Update the shader parameter with current grid data
-func update_shader_grid_data() -> void:
-	if _sprite and _sprite.material:
-		_sprite.material.set_shader_parameter(&"grid_data", grid.to_int32_array())
 
-func _fog_radius(coord: Vector2i, radius: int, set_unfog: bool) -> void:
-	# Ensure grid data is allocated before accessing it
-	if _should_realloc_grid_data:
-		_should_realloc_grid_data = false
-		_update_grid_data()
-
-	if radius == 0:
-		if coord.x < 0 or coord.x >= grid_cols or coord.y < 0 or coord.y >= grid_rows:
-			return
-
-		var idx := coord.y * grid_cols + coord.x
-		var byte_idx := idx >> 3
-		var bit_mask := 1 << (idx & 7)
-
-		# Additional bounds check for grid array
-		if byte_idx >= grid.size():
-			return
-
-		if set_unfog:
-			grid[byte_idx] |= bit_mask
-		else:
-			grid[byte_idx] &= ~bit_mask
-		return
-
-	var radius_squared := radius * radius
-	var dy := -radius
-	while dy <= radius:
-		var dx := -radius
-		while dx <= radius:
-			if dx * dx + dy * dy <= radius_squared:
-				var cell_coord := coord + Vector2i(dx, dy)
-				if cell_coord.x >= 0 and cell_coord.x < grid_cols and cell_coord.y >= 0 and cell_coord.y < grid_rows:
-					var idx := cell_coord.y * grid_cols + cell_coord.x
-					var byte_idx := idx >> 3
-					var bit_mask := 1 << (idx & 7)
-
-					# Additional bounds check for grid array
-					if byte_idx < grid.size():
-						if set_unfog:
-							grid[byte_idx] |= bit_mask
-						else:
-							grid[byte_idx] &= ~bit_mask
-			dx += 1
-		dy += 1
-
-func _fog_area(polygon: PackedVector2Array, set_unfog: bool) -> void:
-	if polygon.is_empty():
-		return
-
-	# Ensure grid data is allocated before accessing it
-	if _should_realloc_grid_data:
-		_should_realloc_grid_data = false
-		_update_grid_data()
-
-	# Find bounding box in grid coordinates
-	var min_x := INF
-	var max_x := -INF
-	var min_y := INF
-	var max_y := -INF
-
-	for point in polygon:
-		min_x = min(min_x, point.x)
-		max_x = max(max_x, point.x)
-		min_y = min(min_y, point.y)
-		max_y = max(max_y, point.y)
-
-	# Clamp to grid bounds
-	var min_grid_x: int = max(0, int(min_x))
-	var max_grid_x: int = min(grid_cols - 1, int(max_x))
-	var min_grid_y: int = max(0, int(min_y))
-	var max_grid_y: int = min(grid_rows - 1, int(max_y))
-
-	# Iterate through all cells in bounding box
-	var y: int = min_grid_y
-	while y <= max_grid_y:
-		var x: int = min_grid_x
-		while x <= max_grid_x:
-			# Test if cell center is inside or on edge of polygon
-			var cell_center := Vector2(x + 0.5, y + 0.5)
-			if Geometry2D.is_point_in_polygon(cell_center, polygon):
-				var idx: int = y * grid_cols + x
-				var byte_idx: int = idx >> 3
-				var bit_mask: int = 1 << (idx & 7)
-
-				if set_unfog:
-					grid[byte_idx] |= bit_mask
-				else:
-					grid[byte_idx] &= ~bit_mask
-			x += 1
-		y += 1
-
-## Remove all fog from the entire grid (set all tiles to transparent)
 func unfog_all() -> void:
-	if _should_realloc_grid_data:
-		_should_realloc_grid_data = false
-		_update_grid_data()
+	field.reset(true)
 
-	grid.fill(255)
-	_should_render_grid_data = true
 
-## Restore all fog to the entire grid (set all tiles to opaque)
 func refog_all() -> void:
-	if _should_realloc_grid_data:
-		_should_realloc_grid_data = false
-		_update_grid_data()
-
-	grid.fill(0)
-	_should_render_grid_data = true
+	field.reset()

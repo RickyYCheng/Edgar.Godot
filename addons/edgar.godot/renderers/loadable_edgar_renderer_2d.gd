@@ -21,78 +21,190 @@
 # SOFTWARE.
 
 @tool
+@icon("res://addons/edgar.godot/icons/stream.svg")
 class_name LoadableEdgarRenderer2D
 extends EdgarRenderer2D
+## Keep the generated layout while releasing an entire scene and its layers.
+## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.
 
-@export var payload_scene: PackedScene
-@export var payload_name: String = "__loadable_edgar_renderer_2d_payload_node___unique_8f3a9b2c__"
+enum StreamMode { MANUAL, TARGET, VIEWPORT }
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_ENTER_TREE:
-			tile_map_layers = tile_map_layers.filter(is_instance_valid)
-		NOTIFICATION_EXIT_TREE:
-			unload_content()
+signal content_loaded(payload: Node)
+signal content_unloaded
+signal load_failed(reason: String)
 
-var _loaded := false
+@export_group("Payload")
+@export var payload_scene: PackedScene:
+	set(value):
+		if payload_scene == value:
+			return
+		unload_content()
+		payload_scene = value
+		_failed = false
+		update_configuration_warnings()
+@export var payload_name := "Payload"
+@export_group("Streaming")
+@export var stream_mode := StreamMode.MANUAL:
+	set(value):
+		stream_mode = value
+		set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
+		update_configuration_warnings()
+@export var target: Node2D:
+	set(value):
+		target = value
+		update_configuration_warnings()
+## Local-space rectangle covered by this chunk.
+@export var bounds := Rect2(-256, -256, 512, 512):
+	set(value):
+		bounds = value.abs()
+		queue_redraw()
+@export_range(0, 4096, 1, "or_greater", "suffix:px") var preload_margin := 64.0
+## Extra distance required to unload, to avoid flicker at a chunk boundary.
+@export_range(0, 4096, 1, "or_greater", "suffix:px") var unload_margin := 128.0
 
-func is_loaded() -> bool:
-	return _loaded
+var payload: Node:
+	get: return _payload if is_instance_valid(_payload) else null
 
-func load_content() -> void:
-	if _loaded:
-		return
+var _payload: Node
+var _owned_layers: Array[TileMapLayer] = []
+var _failed := false
+var _changing := false
 
-	if not payload_scene:
-		return
 
-	var payload := payload_scene.instantiate()
-	add_child(payload)
-	payload.name = payload_name
+func _enter_tree() -> void:
+	super()
+	set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
 
-	var tml_paths := payload.get_meta("tile_map_layers", []) as Array
-	var tmls := tml_paths.map(payload.get_node)
-	
-	tile_map_layers = tile_map_layers.filter(is_instance_valid)
-	tile_map_layers.append_array(tmls)
-	
-	_loaded = true
 
-func unload_content() -> void:
-	if not _loaded:
-		return
-
-	var payload := get_node(payload_name)
-	if payload:
-		remove_child(payload)
-		payload.queue_free()
-	
-	_loaded = false
-
-func render() -> void:
-	if not _loaded:
-		load_content()
-	
+func _exit_tree() -> void:
+	unload_content()
 	super()
 
+
+func _draw() -> void:
+	if Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL:
+		draw_rect(bounds, Color("69e3bf"), false, 2)
+		draw_rect(bounds.grow(preload_margin), Color("69e3bf88"), false)
+		draw_rect(bounds.grow(preload_margin + unload_margin), Color("ffc15c88"), false)
+
+
+func _process(_delta: float) -> void:
+	if not _failed:
+		refresh_streaming()
+
+
+## Override for an alternate streaming policy, e.g. room adjacency.
+func wants_content() -> bool:
+	var margin := maxf(preload_margin, 0.0)
+	if is_loaded():
+		margin += maxf(unload_margin, 0.0)
+	var area := bounds.grow(margin)
+	match stream_mode:
+		StreamMode.TARGET:
+			return is_instance_valid(target) and target.is_inside_tree() and area.has_point(to_local(target.global_position))
+		StreamMode.VIEWPORT:
+			return is_inside_tree() and (get_global_transform_with_canvas() * area).intersects(get_viewport_rect())
+	return is_loaded()
+
+
+## Also retries a failed automatic load after the caller repairs the configuration.
+func refresh_streaming() -> void:
+	if wants_content():
+		if not is_loaded() and load_content() and not layout.is_empty():
+			render()
+	else:
+		unload_content()
+
+
+func is_loaded() -> bool:
+	return payload != null and payload.get_parent() == self and not payload.is_queued_for_deletion()
+
+
+## Explicit paths select a subset. Without metadata, discover nested layers.
+## Override to supply a different mapping without changing the lifecycle.
+func collect_layers(root: Node) -> Array[TileMapLayer]:
+	var result: Array[TileMapLayer] = []
+	if not root.has_meta("tile_map_layers"):
+		if root is TileMapLayer:
+			result.append(root)
+		result.append_array(root.find_children("*", "TileMapLayer", true, false))
+		return result
+	var paths: Variant = root.get_meta("tile_map_layers")
+	if not paths is Array:
+		return []
+	for path in paths:
+		if not path is NodePath or path.is_empty() or path.is_absolute():
+			return []
+		var layer := root.get_node_or_null(path) as TileMapLayer
+		if not layer or (layer != root and not root.is_ancestor_of(layer)) or layer in result:
+			return []
+		result.append(layer)
+	return result
+
+
+func load_content() -> bool:
+	if _changing:
+		return false
+	if is_loaded():
+		return true
+	unload_content()
+	if not payload_scene or not payload_scene.can_instantiate():
+		return _fail("Assign a non-empty payload scene.")
+	var instance := payload_scene.instantiate()
+	if not instance:
+		return _fail("Could not instantiate payload.")
+	var layers := collect_layers(instance)
+	if layers.is_empty():
+		instance.free()
+		return _fail("Expected TileMapLayer descendants or unique, relative tile_map_layers paths.")
+	_changing = true
+	if not payload_name.is_empty():
+		instance.name = payload_name.validate_node_name()
+	_payload = instance
+	_owned_layers = layers
+	tile_map_layers = tile_map_layers.filter(is_instance_valid)
+	tile_map_layers.append_array(layers)
+	add_child(instance, true)
+	_changing = false
+	if not is_loaded():
+		unload_content()
+		return _fail("Payload detached during initialization.")
+	_failed = false
+	content_loaded.emit(instance)
+	return is_loaded()
+
+
+func _fail(reason: String) -> bool:
+	_failed = true
+	load_failed.emit(reason)
+	return false
+
+
+func unload_content() -> void:
+	if _changing or (_owned_layers.is_empty() and not payload):
+		return
+	_changing = true
+	var instance := payload
+	_payload = null
+	for layer in _owned_layers:
+		tile_map_layers.erase(layer)
+	_owned_layers.clear()
+	if instance and instance.get_parent() == self:
+		remove_child(instance)
+		instance.queue_free()
+	_changing = false
+	content_unloaded.emit()
+
+
+func render() -> void:
+	if load_content():
+		super()
+
+
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := []
-
-	if payload_scene:
-		var scene_state := payload_scene.get_state()
-		var tmls = null
-		for i in scene_state.get_node_property_count(0):
-			var prop_name := scene_state.get_node_property_name(0, i)
-			if prop_name == "metadata/tile_map_layers":
-				tmls = scene_state.get_node_property_value(0, i)
-				break
-
-		# do not use `not tmls` here since tmls could be []. 
-		if tmls == null \
-		or not (
-			tmls is Array[NodePath] 
-			or (tmls is Array and tmls.all(func (elem): return elem is NodePath))
-		):
-			warnings.append("The provided payload scene does not contain a valid TileMap node with 'tile_map_layers' property.")
-
+	var warnings := PackedStringArray()
+	if not payload_scene:
+		warnings.append("Assign a payload scene containing at least one TileMapLayer.")
+	if stream_mode == StreamMode.TARGET and not is_instance_valid(target):
+		warnings.append("Choose the Node2D that should activate this chunk.")
 	return warnings
