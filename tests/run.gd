@@ -29,9 +29,11 @@ func _run() -> void:
 	var complete := not files.is_empty() and suite.subsuites.size() == files.size()
 	for child in suite.subsuites:
 		complete = complete and child.size() > 0
-	print("Vest: %d suites, %d/%d passed" % [suite.subsuites.size(), passed, suite.size()])
 	await process_frame
-	quit(0 if not errors.failed and complete and passed == suite.size() else 1)
+	var success := not errors.failed and complete and passed == suite.size()
+	print("Vest: %d suites, %d/%d passed, result=%s" % [
+		suite.subsuites.size(), passed, suite.size(), "PASS" if success else "FAIL"])
+	quit(0 if success else 1)
 
 
 func _passed(suite: VestResult.Suite) -> int:

@@ -48,6 +48,7 @@ signal load_failed(reason: String)
 	set(value):
 		stream_mode = value
 		set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
+		queue_redraw()
 		update_configuration_warnings()
 @export var target: Node2D:
 	set(value):
@@ -69,16 +70,32 @@ var _payload: Node
 var _owned_layers: Array[TileMapLayer] = []
 var _failed := false
 var _changing := false
+var _exiting := false
 
 
 func _enter_tree() -> void:
+	_exiting = false
 	super()
 	set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
 
 
+func _ready() -> void:
+	if stream_mode == StreamMode.MANUAL:
+		super()
+	elif not Engine.is_editor_hint() and generate_on_ready:
+		generate_layout()
+
+
 func _exit_tree() -> void:
+	_exiting = true
 	unload_content()
 	super()
+
+
+func _notification(what: int) -> void:
+	# External removal (including free) also invalidates our layer references.
+	if what == NOTIFICATION_CHILD_ORDER_CHANGED and not _changing and payload and payload.get_parent() != self:
+		unload_content()
 
 
 func _draw() -> void:
@@ -133,7 +150,7 @@ func collect_layers(root: Node) -> Array[TileMapLayer]:
 	if not paths is Array:
 		return []
 	for path in paths:
-		if not path is NodePath or path.is_empty() or path.is_absolute():
+		if not path is NodePath or path.is_empty() or path.is_absolute() or path.get_subname_count() != 0:
 			return []
 		var layer := root.get_node_or_null(path) as TileMapLayer
 		if not layer or (layer != root and not root.is_ancestor_of(layer)) or layer in result:
@@ -143,7 +160,7 @@ func collect_layers(root: Node) -> Array[TileMapLayer]:
 
 
 func load_content() -> bool:
-	if _changing:
+	if _changing or _exiting:
 		return false
 	if is_loaded():
 		return true
@@ -158,8 +175,9 @@ func load_content() -> bool:
 		instance.free()
 		return _fail("Expected TileMapLayer descendants or unique, relative tile_map_layers paths.")
 	_changing = true
-	if not payload_name.is_empty():
-		instance.name = payload_name.validate_node_name()
+	var clean_name := payload_name.strip_edges().validate_node_name()
+	if not clean_name.is_empty():
+		instance.name = clean_name
 	_payload = instance
 	_owned_layers = layers
 	tile_map_layers = tile_map_layers.filter(is_instance_valid)
@@ -177,6 +195,8 @@ func load_content() -> bool:
 func _fail(reason: String) -> bool:
 	_failed = true
 	load_failed.emit(reason)
+	if not load_failed.has_connections():
+		push_warning("Edgar: " + reason)
 	return false
 
 
@@ -199,6 +219,8 @@ func unload_content() -> void:
 func render() -> void:
 	if load_content():
 		super()
+	else:
+		_render_succeeded = false
 
 
 func _get_configuration_warnings() -> PackedStringArray:

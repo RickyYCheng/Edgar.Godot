@@ -2,6 +2,27 @@
 
 安装插件时只取[所选 ZIP](../packaging/README.md) 内的 `addons/edgar.godot/`。测试目录中的 `.gdignore` 用于隔离开发脚本，不复制到临时工程。
 
+## 插件和示例 · Vest
+
+开发仓库内置 [Vest v1.10.4](https://github.com/foxssake/vest/releases/tag/v1.10.4)（[MIT](../addons/vest/LICENSE)）。在项目根目录使用 Steam 标准版 Godot 4.8，无需 .NET。
+
+```powershell
+$godot = 'C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe'
+& $godot --headless --import 2>&1 | Out-Host
+& $godot --headless --script res://tests/run.gd 2>&1 | Out-Host
+if ($LASTEXITCODE) { throw "Vest failed" }
+```
+
+[入口](run.gd) 直接用 VestLocalRunner 发现 [plugin/](plugin/) 里的 `*.test.gd` 并输出 TAP，避开在 Steam 4.8 上直接启动 VestCLI 的静态初始化循环。空套件、漏载脚本、无断言、跳过、运行错误或断言失败均会导致非零退出码。默认包含本机回环 ENet 测试，服务端使用临时端口。
+
+用非 headless 模式复查七个示例的实际渲染。下列命令会启动游戏并将视口截图写入临时目录。
+
+```powershell
+& $godot --audio-driver Dummy --script res://tests/preview.gd -- $env:TEMP 0 1 2 3 4 5 6 2>&1 | Out-Host
+```
+
+图形检查使用从零开始的页面索引。按键从 1 开始。分发检查用 `git archive --format=zip HEAD` 对照 [构建脚本](../packaging/build.ps1) 的 GD 版内容，确认只含 `addons/edgar.godot/`。测试插件与示例不进入任一插件 ZIP。
+
 ## GDScript 纯算法
 
 在仓库根目录用 Windows PowerShell 7 运行，最后一个参数是本机 Godot 4.8 **标准版**可执行文件的完整路径：

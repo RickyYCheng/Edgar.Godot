@@ -85,7 +85,34 @@ static func _read_json(source_file: String) -> Dictionary:
 			or not data.get("layers") is Array or not data.get("layer_names", []) is Array:
 		push_error("Edgar: expected nodes, edges and layers in " + source_file)
 		return {}
+	if not _valid_structure(data):
+		push_error("Edgar: invalid room, connection or template list in " + source_file)
+		return {}
 	return data
+
+
+## Only check what the editor needs to open the document without losing data.
+## A graph under construction may still have empty layers or disconnected rooms.
+static func _valid_structure(data: Dictionary) -> bool:
+	for key in data.nodes:
+		var node: Variant = data.nodes[key]
+		if not key is String or key.is_empty() or not node is Dictionary:
+			return false
+		var position: Variant = node.get("position_offset", {})
+		if not position is Dictionary or typeof(position.get("x", 0)) not in [TYPE_FLOAT, TYPE_INT] \
+				or typeof(position.get("y", 0)) not in [TYPE_FLOAT, TYPE_INT]:
+			return false
+		for field in ["edgar_layer", "is_corridor_room", "is_pivot", "repeat_mode"]:
+			if typeof(node.get(field, 0)) not in [TYPE_BOOL, TYPE_FLOAT, TYPE_INT]:
+				return false
+	for edge in data.edges:
+		if not edge is Dictionary or not data.nodes.has(edge.get("from_node")) or not data.nodes.has(edge.get("to_node")):
+			return false
+	for layer in data.layers:
+		if not layer is Array or not layer.all(func(path): return path is String):
+			return false
+	return data.get("layer_names", []).all(func(label): return label is String)
+
 
 static func _create_resource(source_file: String, json: Dictionary) -> EdgarGraphResource:
 	var res := EdgarGraphResource.new()
@@ -96,14 +123,11 @@ static func _create_resource(source_file: String, json: Dictionary) -> EdgarGrap
 	res.set_meta("layers", json["layers"])
 
 	# layer_names: migrate from ProjectSettings if missing
-	var layer_names = json.get("layer_names", [])
-	if layer_names.is_empty():
-		var layers: Array = json["layers"]
-		for i in range(layers.size()):
-			var fallback: String = ProjectSettings.get("layer_names/edgar/layer_" + str(i + 1))
-			layer_names.append(fallback if fallback != null and fallback != "" else "Layer " + str(i + 1))
-		if layer_names.is_empty():
-			layer_names = ["Layer 1"]
+	var layer_names: Array = json.get("layer_names", []).duplicate()
+	while layer_names.size() < maxi(1, json["layers"].size()):
+		var index := layer_names.size() + 1
+		var fallback := str(ProjectSettings.get_setting("layer_names/edgar/layer_%d" % index, ""))
+		layer_names.append(fallback if not fallback.is_empty() else "Layer %d" % index)
 	res.set_meta("layer_names", layer_names)
 
 	res.set_meta("minimum_room_distance", json.get("minimum_room_distance", 0))

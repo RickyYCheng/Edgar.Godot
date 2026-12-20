@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="64" viewBox="0 0 512 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="128" viewBox="0 0 512 128">
 <g stroke="#28233e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
 <!-- Hand-cut dock walls, plank, rope ladder, ramps and ground accents. -->
 <path fill="#8e4548" d="M1 1H63V63H2Z"/>
@@ -22,5 +22,26 @@
 <circle cx="415" cy="33" r="9" fill="#ffde56"/>
 <path fill="#ffd9a1" d="M458 41L468 23L487 20L503 32L501 44L482 49Z"/>
 <path fill="#fff8c4" stroke="none" d="M464 37L470 25L486 23L494 31L477 29Z"/>
+<!-- Tide pools. The top and bottom edges are selected from actual occupancy. -->
+<g transform="translate(0 64)">
+ <path stroke="none" fill="#544762" d="M0 0H512V64H0Z"/>
+ <path stroke="none" fill="#665678" d="M3 3H61L58 28H1ZM2 34H38L35 59H6ZM45 34H62V58H44ZM65 5H120L125 34L68 32ZM68 38H92V60H65ZM98 39H126V56H95Z"/>
+ <path fill="none" stroke="#8d7190" stroke-width="5" d="M12 11h29M10 42h18m45-30h30"/>
+ <path stroke="none" fill="#776082" d="M128 0H192V43L170 55L155 48L129 57Z"/>
+ <path fill="#ffb05b" stroke-width="4" d="M128 3H192V25L178 42L155 30L128 37Z"/>
+ <path fill="#a2d857" stroke-width="4" d="M128 2H192V14Q183 24 174 17Q167 31 152 22L128 26Z"/>
+ <path fill="none" stroke="#f4ee84" stroke-width="5" d="M133 9H174"/>
+ <path stroke="none" fill="#765572" d="M192 0H256V42L240 59L199 54L192 44Z"/>
+ <path fill="#3a365a" stroke="none" d="M192 34L209 46L220 39L241 45L256 34V64H192Z"/>
+ <path fill="none" stroke="#24283f" stroke-width="6" d="M192 59H256"/>
+ <path fill="none" stroke="#5a86a1" stroke-width="4" d="M204 52l23 1"/>
+ <path fill="#c27562" stroke-width="4" d="M256 2H320V57L298 62L269 54L256 57Z"/>
+ <path fill="#ffba65" d="M256 2H320V35L305 33L293 45L280 32L256 36Z"/>
+ <path stroke="#fff4b1" fill="none" stroke-width="6" d="M263 12H304"/>
+ <path fill="#3a365a" stroke="none" d="M320 7L372 3L384 17L371 51L327 53Z"/>
+ <path fill="#cfac82" d="M351 7L359 23L375 29L359 36L351 54L344 37L328 30L344 23Z"/>
+ <path fill="#ffefad" stroke="none" d="M350 14L352 30L335 29L350 34L352 48L355 30L369 29L354 26Z"/>
+ <path stroke="#866983" fill="none" stroke-width="6" d="M398 22l11 2m15 17h8m31-18h7m16 13h8"/>
+</g>
 </g>
 </svg>

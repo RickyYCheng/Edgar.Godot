@@ -17,6 +17,15 @@ signal projection_changed
 		if renderer:
 			renderer.layout_generated.connect(_read_layout)
 		refresh()
+## Optional automatic marker. Supply both a target and a layer to track it.
+@export var target: Node2D:
+	set(value):
+		target = value
+		_update_tracking()
+@export var source_layer: TileMapLayer:
+	set(value):
+		source_layer = value
+		_update_tracking()
 @export var excluded_layers: PackedInt32Array:
 	set(value):
 		excluded_layers = value
@@ -65,8 +74,26 @@ var _projection := Transform2D.IDENTITY
 
 func _ready() -> void:
 	clip_contents = true
+	_update_tracking()
 	resized.connect(_fit)
 	refresh()
+
+
+func _update_tracking() -> void:
+	set_process(not Engine.is_editor_hint() and is_instance_valid(target) and is_instance_valid(source_layer))
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(target) or not is_instance_valid(source_layer):
+		marker = Vector2.INF
+		set_process(false)
+		return
+	if source_layer.tile_set and target.is_inside_tree() and source_layer.is_inside_tree():
+		var local := source_layer.to_local(target.global_position)
+		if source_layer.tile_set.tile_shape == TileSet.TILE_SHAPE_SQUARE:
+			marker = local / Vector2(source_layer.tile_set.tile_size)
+		else:
+			marker = Vector2(source_layer.local_to_map(local)) + Vector2(0.5, 0.5)
 
 
 func refresh() -> void:

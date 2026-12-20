@@ -6,7 +6,7 @@ Require exit 0, the expected summary with zero failures, and no script errors. C
 
 ## Real GDScript Game
 
-Copy `project.godot`, `game.gd` and `room.tscn` from here to the GD consumer root. The sole GDScript kernel lives at `addons/edgar.godot/kernel/edgar.gdscript/edgar/`, with stable `.gd.uid` files and an adjacent `edgar.gdscript/LICENSE`. Do not install another tree at `res://edgar/`: it would register duplicate global classes. No editor plugin activation is needed for this test.
+Copy `project.godot.in` as `project.godot`, plus `game.gd` and `room.tscn` from here to the GD consumer root. The sole GDScript kernel lives at `addons/edgar.godot/kernel/edgar.gdscript/edgar/`, with stable `.gd.uid` files and an adjacent `edgar.gdscript/LICENSE`. Do not install another tree at `res://edgar/`: it would register duplicate global classes. No editor plugin activation is needed for this test.
 
 ```text
 godot --headless --path . --import
@@ -23,7 +23,7 @@ Copy `gdscript_identity.gd` beside `game.gd` in the full consumer before import.
 
 ## Host integration
 
-Use the **host's** `project.godot` (graph importer enabled), `icon.svg` and its `.import`, complete plugin and `examples/` in an isolated copy. The `examples/scene_2d/` scene and `examples/shared/scene_2d_graph.edgar-graph*` are not required. Copy `host.gd` from here to its root.
+Use the **host's** `project.godot` (graph importer enabled, omit the Vest plugin entry if copying only Edgar), `icon.svg` and its `.import`, complete plugin and `examples/` in an isolated copy. The `examples/scene_2d/` scene and `examples/shared/scene_2d_graph.edgar-graph*` are not required. Copy `host.gd` from here to its root.
 
 ```text
 godot --headless --path . --import
@@ -45,7 +45,7 @@ godot --headless --path . --quit-after 120 --script res://limit_regression.gd --
 
 Require `SUMMARY gdscript checks=169 failures=0` and `SUMMARY negative checks=50 failures=0`. Only `negative` should log rejections: crossing, repeated closure, fractional coordinates and exterior opposite-winding rings. It also verifies recovery with the original graph. In a separately built Managed host use `-- managed`, or `-- native` for a self-built local integration. These run the public checks without the GD-only partition tests or negative suite.
 
-Startup alone can exit 0 on failure. The test clears the serialized layout and both tile layers before `_ready()`, then checks four rooms against seed 10, six reciprocal door records, exact outlines, containment, overlap and both post-process callbacks. `limit.tmj` has a 70×60 hole meeting the outer ring at one corner; all eight transformed partitions must match the independent 263-cell wall mask.
+Startup alone can exit 0 on failure. The test clears any existing layout and both tile layers before `_ready()`, then checks four rooms against seed 10, six reciprocal door records, exact outlines, containment, overlap and both post-process callbacks. `limit.tmj` has a 70×60 hole meeting the outer ring at one corner; all eight transformed partitions must match the independent 263-cell wall mask.
 
 ## Editor and Game parity
 
@@ -70,7 +70,7 @@ The test uses neutral `cons` and `from_resource`, then checks the actual Generat
 
 ## Public wrapper regression
 
-For each mode, copy `project.godot` and `run.gd` from here to the root, and the GD binding `edgar_binding.gd`, the two `edgar_godot*.gd` files and their UIDs to `addons/edgar.godot/kernel/`.
+For each mode, copy `project.godot.in` as `project.godot` and copy `run.gd` from here to the root, and the GD binding `edgar_binding.gd`, the two `edgar_godot*.gd` files and their UIDs to `addons/edgar.godot/kernel/`.
 
 | Mode | Checks | Additional files |
 |---|---:|---|

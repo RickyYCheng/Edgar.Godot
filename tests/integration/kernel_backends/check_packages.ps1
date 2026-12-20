@@ -13,7 +13,6 @@ foreach ($id in 'gdscript','managed') {
 		$expected = @{}
 		foreach ($file in $sources) {
 			$path = [IO.Path]::GetRelativePath($plugin, $file.FullName).Replace('\','/')
-			if ($path -eq 'fog_of_war/fog_of_war_subviewport_container.gd.uid') { continue } # Orphan in checkout.
 			if ($id -eq 'gdscript' -and $path -match '(^kernel/edgar\.aot/|\.cs(\.uid)?$)') { continue }
 			if ($id -eq 'managed' -and $path -match '^kernel/(edgar\.gdscript/|edgar_gdscript_generator\.)') { continue }
 			$expected[$path] = $file.FullName

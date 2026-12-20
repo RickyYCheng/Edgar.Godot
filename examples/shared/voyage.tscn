@@ -13,6 +13,8 @@
 [ext_resource type="Script" path="res://examples/shared/sky.gd" id="11"]
 [ext_resource type="Script" path="res://examples/shared/survey.gd" id="12"]
 
+[ext_resource type="Script" path="res://examples/shared/chimes.gd" id="13"]
+
 [node name="Voyage" type="Node2D"]
 texture_filter = 2
 script = ExtResource("1")
@@ -33,11 +35,13 @@ seed = 10
 [node name="Survey" type="TileMapLayer" parent="Stage"]
 visible = false
 tile_set = ExtResource("9")
+texture_filter = 4
 metadata/tiled_layer = "col"
 metadata/edgar_layer_inclusions = {0: true}
 
 [node name="Flora" type="TileMapLayer" parent="Stage"]
 tile_set = ExtResource("9")
+texture_filter = 4
 metadata/tiled_layer = "col"
 metadata/decorate = true
 metadata/edgar_layer_inclusions = {0: true}
@@ -45,14 +49,19 @@ metadata/edgar_layer_inclusions = {0: true}
 [node name="Outlines" type="Node2D" parent="Stage"]
 script = ExtResource("12")
 
-[node name="Fog" type="Sprite2D" parent="Stage"]
+[node name="Fog" type="Sprite2D" parent="Stage" node_paths=PackedStringArray("observer")]
 z_index = 4
 script = ExtResource("10")
+observer = NodePath("../Courier")
+vision_radius = 9
 fog_color = Color(0.07, 0.11, 0.25, 0.87)
 
 [node name="Courier" type="Node2D" parent="Stage"]
 z_index = 5
 script = ExtResource("3")
+
+[node name="Chimes" type="AudioStreamPlayer" parent="."]
+script = ExtResource("13")
 
 [node name="Sky" type="Node2D" parent="."]
 z_index = 7
@@ -65,7 +74,7 @@ offset_bottom = 720.0
 mouse_filter = 2
 script = ExtResource("4")
 
-[node name="Chart" type="Control" parent="Logbook"]
+[node name="Chart" type="Control" parent="Logbook" node_paths=PackedStringArray("target", "source_layer")]
 layout_mode = 0
 offset_left = 1051.0
 offset_top = 39.0
@@ -73,4 +82,6 @@ offset_right = 1227.0
 offset_bottom = 125.0
 mouse_default_cursor_shape = 2
 script = ExtResource("5")
+target = NodePath("../../Stage/Courier")
+source_layer = NodePath("../../Stage/Survey")
 door_color = Color(0.48, 0.25, 0.18, 1)

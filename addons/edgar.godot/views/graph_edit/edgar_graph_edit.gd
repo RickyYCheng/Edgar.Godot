@@ -77,6 +77,16 @@ func set_repeat_mode_override(value: int) -> void:
 
 func _ready() -> void:
 	_pivots.allow_unpress = true
+	var add := Button.new()
+	add.text = "Add room"
+	add.tooltip_text = "Add a room near the center, or right-click anywhere on the graph."
+	add.pressed.connect(_add_at_center)
+	graph_edit.get_menu_hbox().add_child(add)
+	var fit := Button.new()
+	fit.text = "Fit"
+	fit.tooltip_text = "Frame all rooms"
+	fit.pressed.connect(_frame_graph)
+	graph_edit.get_menu_hbox().add_child(fit)
 	_update_visibility()
 
 func set_skip_save(value: bool) -> void:
@@ -181,6 +191,46 @@ func _load_graph_resource() -> void:
 		if graph_nodes.has(edge.from_node) and graph_nodes.has(edge.to_node):
 			graph_edit.connect_node(edge.from_node, 0, edge.to_node, 0)
 	_saved = JSON.stringify(_document())
+	if not get_tree().process_frame.is_connected(_frame_graph):
+		get_tree().process_frame.connect(_frame_graph, CONNECT_ONE_SHOT)
+
+
+func _frame_graph() -> void:
+	if not graph_resource or graph_nodes.is_empty() or not graph_edit.is_visible_in_tree():
+		return
+	var first: GraphNode = graph_nodes.values()[0]
+	var rect := Rect2(first.position_offset, first.size)
+	for node in graph_nodes.values():
+		rect = rect.merge(Rect2(node.position_offset, node.size))
+	var available := graph_edit.size - Vector2(80, 120)
+	if available.x <= 0 or available.y <= 0:
+		return
+	var ratio := available / rect.size.max(Vector2.ONE)
+	graph_edit.zoom = clampf(minf(ratio.x, ratio.y), graph_edit.zoom_min, 1.0)
+	graph_edit.scroll_offset = rect.get_center() * graph_edit.zoom - graph_edit.size * 0.5 - Vector2(0, 20)
+
+
+func _add_at_center() -> void:
+	var node := _add_new_node()
+	var area := Rect2(graph_edit.scroll_offset / graph_edit.zoom, graph_edit.size / graph_edit.zoom)
+	var step := node.get_combined_minimum_size() + Vector2(40, 32)
+	var start := area.get_center() - step * 0.5
+	var columns := maxi(1, int(area.size.x / step.x))
+	for i in graph_nodes.size() + 1:
+		var pos := start + Vector2(i % columns, i / columns) * step
+		if graph_edit.snapping_enabled:
+			pos = pos.snapped(Vector2.ONE * graph_edit.snapping_distance)
+		var candidate := Rect2(pos, node.get_combined_minimum_size())
+		var occupied := false
+		for other in graph_nodes.values():
+			if other != node and Rect2(other.position_offset, other.size).intersects(candidate):
+				occupied = true
+				break
+		if not occupied:
+			node.position_offset = pos
+			break
+	node.selected = true
+	_frame_graph()
 
 
 func _on_menu_button_id_pressed(id: int) -> void:

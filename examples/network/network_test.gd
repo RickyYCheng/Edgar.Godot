@@ -120,7 +120,4 @@ func _collect(index: int) -> void:
 @rpc("authority", "reliable")
 func _award(value: int, index: int) -> void:
 	if value == edgar_renderer.seed and index >= 0 and index < _prizes.size() and _prizes[index].visible:
-		_prizes[index].hide()
-		hud.collected += 1
-		hud.queue_redraw()
-		courier.celebrate()
+		_show_award(index)

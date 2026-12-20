@@ -37,20 +37,11 @@ Create a `.gd` script implementing the three contract methods, then set `Edgar/k
 
 ### Godot 2D scenes
 
-The native godot 2d scene is supported in edgar.godot.  
-To implement plain text loading instead of `\*.tscn/\*.scn`, please check [tiled-mapeditor](#tiled-map-layers). 
+Choose **Project → Tools → Create Edgar Room Template Scene 2D**. The starter opens with a 16 × 12 room, four openings and a centered anchor. Assign a TileSet to `col` and paint the room. Add optional gameplay objects under `markers`.
 
----
+The `lnk` node is an `EdgarDesigner2D`. Its tile size comes from **Source Layer**, the unique `%col` layer, a sibling named `col`, or its fallback **Tile Size**. Edit the polygon, line segments and anchor in the 2D viewport. Keep corners and door endpoints on grid lines. A door must lie on the boundary. Red edges indicate non-orthogonal segments.
 
-Use `Project > Tools > Create Edgar Room Template Scene 2D` to create a template room based on godot scene 2d. 
-
-To provide the geometry messages for edgar, please adjust the `EdgarBoundary2D` and `EdgarAnchor2D` node.  
-
-To define doors, put multiple `EdgarDoor2D` under `EdgarDesigner2D` (the `lnk` node). And make it multi-polyline to define door segments. And voilà!  
-
-> [!NOTE]  
-> The default proxy `edgar_yati_proxy` has the ability to handle it.  
-> Nothing need to change.  
+Save the scene or press **Bake Room** to write `lnk`, `anchor` and `tile_size` to the root. The designer accounts for transforms relative to that root. For procedural construction, assign the designer's `owner` to the room root and call `bake()` before packing. The designer hides its guides at runtime.
 
 #### lnk
 
@@ -169,7 +160,7 @@ Each room is assigned to one category via the `edgar_layer` index in its node da
 > Since v0.4.0, layer names are stored per-graph under the `layer_names` key. Older graphs automatically migrate from ProjectSettings on import.
 
 #### layers
-Array of arrays containing file paths to Tiled map files (`*.tmj` / `*.tmx`) for each room type.  
+Array of arrays containing paths to room scenes (`*.tscn` / `*.scn`) or Tiled maps (`*.tmj` / `*.tmx`) for each room type.
 Index 0 corresponds to `layer_names[0]`, and so on.
 
 #### nodes
@@ -184,12 +175,12 @@ Dictionary mapping room names to their properties:
 
 ### Graph Editor
 
-The plugin provides a visual graph editor for creating and editing `.edgar-graph` files directly in Godot.
+Open the **Edgar** screen, create a graph and choose **Add template** in the layer panel. **Add room** places a node near the center. Right-click the canvas to place one at the pointer. Drag from one port to another, use the pencil to rename and choose **Pivot** on the room that defines the origin. Gold marks the pivot, blue a corridor and mint a regular room. **Fit** frames all rooms. Switching graphs saves changes. An unchanged graph keeps its original file contents.
 
 #### Layer Management
-- **Add layers**: Click the **+** button in the Layers panel
-- **Rename layers**: Click the name on a layer card
-- **Delete layers**: Click the trash icon on a layer card
+- **Add layers**: Choose **Add layer**
+- **Rename layers**: Use the pencil on the layer header
+- **Delete layers**: Use the remove button on the layer header
 - **Assign rooms**: Use the layer dropdown on each room node
 
 > [!NOTE]  
@@ -220,8 +211,18 @@ Changing **Seed** keeps the instance. A graph change rebuilds it with the curren
 
 `generate_layout()` returns `void`. Success replaces the layout dictionary, even when replaying the same seed. Failure preserves the previous layout, anchor offset and tiles. The example checks dictionary identity so it won't redraw an old layout after a failed request.
 
+Enable **Generate On Ready** to generate and draw at runtime, or call `generate_and_render() -> bool`. The latter reports whether generation and rendering succeeded. Rendering checks every included template before clearing any target layer. A missing template leaves the previous tiles intact and emits `render_failed`. When streaming is automatic the initial generation waits for activation to draw.
+
+### Placement and markers
+
+`OFFSET_CELL_COORD` shifts integer cell coordinates. `OFFSET_TILEMAP` preserves cell addresses and adds the pivot translation in pixels to each layer's original position. Use this second mode for fractional anchors. `cell_offset()` returns only the offset applied to cell addresses.
+
+`EdgarRoomTransform2D` is a standalone mapping between source and destination rectangles. Use `cell()` for tile addresses and `point()` or `points()` for continuous coordinates. The mapping follows the layout's numeric axes. Operation 1 maps (x, y) to (y, −x) before translation. Mirror X (4) flips y, and Mirror Y (5) flips x. This corrects rotated and mirrored output from older releases. Review custom tile-swap rules when upgrading.
+
+Markers are delivered in destination cell units. Marker2D yields a Vector2. Line2D and Polygon2D yield PackedVector2Array. Copy data you need during the callback, since room template instances are temporary. To interpret a layout door directly, add `room.position` and `Vector2(renderer.cell_offset())` to each local door endpoint.
+
 ### col
-The `col` layer is the brick layer of the map. Obviously, there should be multiple `col` layers if the map has multiple tilemaps.  
+Use one output TileMapLayer per source layer or filtered view.
 
 To achieve this, you need to set the meta-data `tiled_layer` on each `TileMapLayer` node of a renderer, specifying which Tiled layer it corresponds to.  
 
@@ -231,6 +232,10 @@ For example, if you have two tilemaps in Tiled named "Ground" and "Decorations",
 > For simplicity, you can name the `TileMapLayer` nodes the same as their corresponding Tiled layers. For example, a `TileMapLayer` node named "col" would have the `tiled_layer` meta-data set to "col".
 
 ### Signals
+
+- `layout_generated(result: Dictionary)` after generation and pivot placement
+- `room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoomTransform2D)` for each included room
+- `render_completed()` after all layers, or `render_failed(reason: String)` on a preparation failure
 - `post_process(renderer: EdgarRenderer2D, tile_map_layer: TileMapLayer, tiled_layer: String)`
 - `marker_post_process(renderer: EdgarRenderer2D, tile_map_layer: TileMapLayer, marker: Node, data: Variant)`
 - `custom_post_process(renderer: EdgarRenderer2D, tile_map_layer: TileMapLayer, layer: Node)`
@@ -350,16 +355,52 @@ See [col](#col-1) in Renderer section for details.
 
 ### LoadableEdgarRenderer2D
 
-A loadable renderer that supports dynamic loading and unloading of payloads (typically `PackedScene`) for chunk-based or partition-based rendering.
+A loadable renderer keeps its layout and mounts a **Payload Scene** when needed. The default payload can be a TileMapLayer or any scene containing nested TileMapLayers. To select a subset, set the root's `tile_map_layers` metadata to a nonempty array of unique relative NodePaths. Invalid entries reject the whole payload. Existing permanent layers are preserved.
 
-#### Methods
+| Stream mode | Activation |
+| --- | --- |
+| Manual | Call `load_content()` to mount only, or `render()` to mount and draw. Call `unload_content()` to release. |
+| Target | Assign a Node2D such as the player. The renderer checks its position against **Bounds** in renderer-local pixels. |
+| Viewport | The transformed bounds intersect the viewport. The active canvas transform includes camera motion. |
 
-- `load_content() -> void`: Loads a payload scene into the renderer.
-- `unload_content() -> void`: Unloads a previously loaded payload by its name.
+Grow the activation region with **Preload Margin**. **Unload Margin** adds a second margin while mounted, so hovering at the edge won't keep reloading the scene. Automatic modes run in game only. Provide a saved layout or enable **Generate On Ready** with **Level** assigned. The generated layout survives unloading.
 
-#### Payload Scene Requirements
+```gdscript
+func attach_chunk(chunk: LoadableEdgarRenderer2D, actor: Node2D) -> void:
+	chunk.target = actor
+	chunk.bounds = Rect2(0, 0, 512, 384)
+	chunk.stream_mode = LoadableEdgarRenderer2D.StreamMode.TARGET
+	chunk.content_loaded.connect(func(scene): print("Mounted ", scene.name))
+	chunk.load_failed.connect(func(reason): push_warning(reason))
+	chunk.refresh_streaming()
+```
 
-The **root node** of payload scene must define a `tile_map_layers` metadata property as `Array[NodePath]`. This exposes the renderable references to the renderer, which automatically validates and injects them.
+`load_content()` returns success. Repeated calls are idempotent. `is_loaded()` and `payload` track the instance even when renamed. `content_unloaded` fires after detaching its layers. Automatic loading pauses after failure until the scene is replaced or `refresh_streaming()` retries. Override `wants_content()` for a custom policy or `collect_layers(root)` to bind layers differently. Loading and generation are synchronous. Unloading releases the instance, while the PackedScene remains assigned.
 
-> [!NOTE]  
-> The renderer uses these NodePaths to manage and coordinate tile map layers across loaded payloads.
+## Fog of war
+
+Add a **FogOfWarSprite2D** above the world, leave its texture empty and set width, height and tile size in pixels. Set **Observer** to the player and choose **Vision Radius** in cells. **Dim Explored** preserves the trail at reduced opacity. Turn it off to leave revealed cells clear. Enable **Editor Preview** to see the bounds. A partial last row or column remains addressable.
+
+The view draws small luminance/alpha textures for modified regions. **Soft Edges** blends across neighboring cells. The original shader resources and always-running SubViewport have been removed. Clear legacy shader material overrides when upgrading.
+
+For multiple observers, leave **Observer** empty and drive one shared `EdgarFogGrid` (RefCounted). Calling `begin_visibility_pass()` once per turn moves visible cells to explored. All subsequent reveals contribute to that turn's visibility.
+
+```gdscript
+func reveal_party(fog: FogOfWarSprite2D, actors: Array[Node2D]) -> void:
+	fog.field.begin_visibility_pass()
+	for actor in actors:
+		var cell := fog.global_to_grid(actor.global_position)
+		fog.unfog(cell, 6)
+```
+
+- `fog.field.state_at(cell)` returns `HIDDEN`, `EXPLORED` or `VISIBLE`. Use `field.changed(cells)` to update a separate view. Call `refresh_observer()` after restoring data under a stationary player.
+- `unfog` and `refog` paint a cell or circle. `unfog_area` and `refog_area` accept a polygon in cell coordinates. `unfog_all` and `refog_all` reset the entire field. Brushes do not calculate line of sight through walls.
+- `global_to_grid` and `grid_to_global` account for centering, offset and node transforms. The latter returns the center of the clipped cell.
+- Save `field.size` and `field.snapshot()` together. The mask is row-major, low bit first, padded to 32 bits. Restore into a field of the same dimensions with `field.restore(bytes, false)` to start with explored cells and no active observers. A wrong byte count returns false. The legacy `grid` property reads and writes a whole snapshot.
+- Assign `other.field = fog.field` to share exploration. Changing a view's grid resolution detaches that view. Calling `field.resize()` changes the shared dimensions and clears exploration.
+
+## Minimap
+
+Add **EdgarMinimap2D** to a CanvasLayer, size the Control and assign its **Renderer**. It fits outlines and door centers automatically. Set **Source Layer** and **Target** to track a moving Node2D, or supply `marker` in map coordinates. `Vector2.INF` hides a manual marker. Use **Excluded Layers** to omit containment rings.
+
+`project(cell)` and `unproject(pixel)` convert between cells and local control pixels. `pan` is in cells. `zoom` scales relative to the fitted bounds. Handle `cell_pressed(cell)` for navigation, or override `draw_room(room, polygon)` and `draw_marker(pixel)` to restyle the map. Replacing a saved layout manually requires `refresh()`. New generation updates the control automatically.

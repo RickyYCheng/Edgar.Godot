@@ -123,3 +123,28 @@ func test_resize_and_extreme_coordinates() -> void:
 	expect_equal(fog.grid_rows, 8)
 	expect_equal(fog.field.state_at(Vector2i.ZERO), State.HIDDEN)
 	fog.free()
+
+
+func test_observer_tracks_partial_cells_and_exits_bounds() -> void:
+	var fog := FogOfWarSprite2D.new()
+	fog.width = 41
+	fog.height = 18
+	fog.tile_size = 10
+	fog.vision_radius = 0
+	fog.observer = Node2D.new()
+	fog.centered = false
+	fog.add_child(fog.observer)
+	Vest.get_tree().root.add_child(fog)
+	fog.observer.position = Vector2(40.2, 17.0)
+	fog._process(0)
+	expect_equal(fog.field.state_at(Vector2i(4, 1)), State.VISIBLE)
+	fog.observer.position = Vector2(41, 18)
+	fog._process(0)
+	expect_equal(fog.field.state_at(Vector2i(4, 1)), State.EXPLORED)
+	fog.observer.position = Vector2(2, 2)
+	fog._process(0)
+	expect_equal(fog.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	fog.refog_all()
+	fog._process(0)
+	expect_equal(fog.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	fog.free()

@@ -30,6 +30,7 @@ var _applying_theme := false
 
 func _ready() -> void:
 	_apply_theme()
+	add_button.text = "Add template"
 	add_button.icon = get_theme_icon("Add", "EditorIcons")
 	add_button.pressed.connect(_on_add)
 	collapse_button.pressed.connect(_on_collapse_toggle)

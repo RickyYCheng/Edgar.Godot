@@ -2,13 +2,15 @@
 
 [ext_resource type="Script" uid="uid://bf0xdiq7xi6sd" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd" id="1_ompx8"]
 [node name="Room" type="GraphNode"]
-custom_minimum_size = Vector2(182, 0)
+custom_minimum_size = Vector2(184, 0)
 title = "Room"
 slot/0/left_enabled = true
 slot/0/right_enabled = true
 script = ExtResource("1_ompx8")
 
 [node name="RoomTypeButton" type="OptionButton" parent="."]
+fit_to_longest_item = false
+clip_text = true
 layout_mode = 2
 flat = true
 selected = 0
@@ -19,6 +21,8 @@ popup/item_1/text = "Corridor"
 popup/item_1/id = 1
 
 [node name="EdgarLayerButton" type="OptionButton" parent="."]
+fit_to_longest_item = false
+clip_text = true
 layout_mode = 2
 selected = 0
 item_count = 2
@@ -28,16 +32,18 @@ popup/item_1/text = "limit"
 popup/item_1/id = 1
 
 [node name="RepeatModeButton" type="OptionButton" parent="."]
+fit_to_longest_item = false
+clip_text = true
 tooltip_text = "How often this template may repeat."
 layout_mode = 2
 flat = true
 selected = 0
 item_count = 4
-popup/item_0/text = "Graph default"
+popup/item_0/text = "Inherit rule"
 popup/item_0/id = 0
 popup/item_1/text = "Allow repeats"
 popup/item_1/id = 1
-popup/item_2/text = "Avoid adjacent"
+popup/item_2/text = "No adjacent"
 popup/item_2/id = 2
 popup/item_3/text = "No repeats"
 popup/item_3/id = 3

@@ -30,7 +30,6 @@ const PROJECTION := Transform2D(Vector2(23, 3), Vector2(0, 15), Vector2.ZERO)
 
 var _prizes: Array[Sprite2D] = []
 var _destination := Vector2.INF
-var _last_cell := Vector2i.MAX
 var _origin := Vector2i.ZERO
 var _centers: Array[Vector2] = []
 var _chunks: Array[LoadableEdgarRenderer2D] = []
@@ -49,6 +48,9 @@ func _ready() -> void:
 	chart.cell_pressed.connect(func(cell): _aim(PROJECTION * cell))
 	chart.renderer = edgar_renderer
 	chart.excluded_layers = PackedInt32Array([1])
+	if page == Page.STREAMING:
+		# The parent generates topology only. Each chunk owns its entire tile layer.
+		edgar_renderer.tile_map_layers.clear()
 	_generate(edgar_renderer.seed)
 
 
@@ -132,12 +134,19 @@ func _add_chunk(room: Dictionary, center: Vector2, index: int) -> void:
 	buoy.scale = Vector2.ONE * 0.48
 	islands.add_child(buoy)
 	chunk.content_unloaded.connect(buoy.show)
+	chunk.post_process.connect(_decorate_chunk)
 	chunk.content_loaded.connect(func(payload):
 		buoy.hide()
 		_add_island(payload, center, index)
-		payload.get_node("col").visible = false)
+		var layer: TileMapLayer = payload.get_node("col")
+		layer.z_index = 1
+		layer.transform = PROJECTION * Transform2D.IDENTITY.scaled(Vector2.ONE / Vector2(layer.tile_set.tile_size)))
 	islands.add_child(chunk)
 	_chunks.append(chunk)
+
+
+func _decorate_chunk(renderer: EdgarRenderer2D, layer: TileMapLayer, _source: String) -> void:
+	edgar_renderer.decorate_layer(layer, renderer.layout.rooms)
 
 
 func _add_prize(center: Vector2, index: int) -> void:
@@ -165,24 +174,12 @@ func _configure_fog() -> void:
 	chart.origin = Vector2(_origin)
 	chart.exploration = fog.field
 	fog.refog_all()
-	_last_cell = Vector2i.MAX
-	_reveal()
-
-
-func _reveal() -> void:
-	var cell: Vector2i = fog.global_to_grid(courier.global_position)
-	if cell == _last_cell:
-		return
-	fog.field.begin_visibility_pass()
-	fog.unfog(cell, 9)
-	_last_cell = cell
-	chart.queue_redraw()
+	fog.refresh_observer()
 
 
 func _set_survey(enabled: bool) -> void:
 	survey.visible = enabled
 	$Stage/Outlines.renderer = edgar_renderer
-	$Stage/Outlines.transform = PROJECTION
 	$Stage/Outlines.visible = enabled
 	$Stage/Outlines.queue_redraw()
 	islands.visible = not enabled
@@ -205,8 +202,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_U: fog.unfog_all()
 		KEY_R:
 			fog.refog_all()
-			_last_cell = Vector2i.MAX
-			_reveal()
+			fog.refresh_observer()
 		KEY_V: fog.visible = not fog.visible
 		KEY_SPACE:
 			if page in [Page.TILES, Page.SCENES]:
@@ -220,6 +216,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _aim(point: Vector2) -> void:
+	$Chimes.ping()
 	_destination = stage.to_local(stage.to_global(point).clamp(_sailing_area.position, _sailing_area.end))
 	for i in _centers.size():
 		if _prizes[i].visible and _centers[i].distance_to(point) < 45:
@@ -267,8 +264,6 @@ func _process(delta: float) -> void:
 	courier.velocity = (next - courier.position) / maxf(delta, 0.00001)
 	courier.position = next
 	courier.on_land = islands.visible and _on_land(next)
-	chart.marker = PROJECTION.affine_inverse() * next
-	_reveal()
 	if islands.visible:
 		_check_stars(next)
 	if page == Page.STREAMING:
@@ -283,9 +278,14 @@ func _check_stars(point: Vector2) -> void:
 
 
 func _collect(index: int) -> void:
+	_show_award(index)
+
+
+func _show_award(index: int) -> void:
 	_prizes[index].hide()
 	courier.celebrate()
 	hud.collected += 1
+	$Chimes.pickup(hud.collected, hud.total)
 	hud.queue_redraw()
 
 

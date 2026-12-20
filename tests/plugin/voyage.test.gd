@@ -23,7 +23,11 @@ func test_every_page_generates_and_rerolls() -> void:
 		expect(scene.hud.total > 0)
 		var before: Dictionary = scene.edgar_renderer.layout
 		expect_not(before.is_empty())
-		expect_not(scene.survey.get_used_cells().is_empty())
+		if page == Voyage.Page.STREAMING:
+			expect_empty(scene.survey.get_used_cells())
+			expect_empty(scene.flora.get_used_cells())
+		else:
+			expect_not(scene.survey.get_used_cells().is_empty())
 		_press(scene, KEY_G)
 		expect_equal(scene.edgar_renderer.seed, 11)
 		expect_not(is_same(before, scene.edgar_renderer.layout))
@@ -86,3 +90,20 @@ func test_streamed_payloads_follow_the_boat_and_restore_tiles() -> void:
 		expect_not(active.tile_map_layers[0].get_used_cells().is_empty())
 		expect_not(scene._chunks[2 - i].is_loaded())
 	scene.free()
+
+
+func test_seed_sweep_keeps_every_star_in_sailing_range_and_replays_layout() -> void:
+	for page in [Voyage.Page.CHART, Voyage.Page.GRAPH, Voyage.Page.SCENES]:
+		var scene := _start(page)
+		for key in [0, 1, 2, 3, 17, 42, 123, 9999]:
+			scene._generate(key)
+			expect_equal(scene.hud.chart_seed, key)
+			expect_equal(scene._prizes.size(), scene._centers.size())
+			for star in scene._prizes:
+				expect(scene._sailing_area.has_point(star.global_position))
+			expect_not(scene.flora.get_used_cells().is_empty())
+			var previous: Dictionary = scene.edgar_renderer.layout
+			scene._generate(key)
+			expect_equal(scene.edgar_renderer.layout, previous)
+			await Vest.get_tree().process_frame
+		scene.free()

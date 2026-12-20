@@ -45,11 +45,14 @@ func test_same_frame_reload_rename_and_name_collision() -> void:
 
 func test_bad_paths_are_atomic_and_recoverable() -> void:
 	var host := LoadableEdgarRenderer2D.new()
+	var failures := []
+	host.load_failed.connect(func(reason): failures.append(reason))
 	for paths in [[], ["Floor"], [^"Rooms"], [^"Missing"], [^"Rooms/Floor", ^"Rooms/Floor"], [^"/root"]]:
 		host.payload_scene = _scene(paths)
 		expect_not(host.load_content())
 		expect_empty(host.tile_map_layers)
 		expect_not(host.is_loaded())
+	expect_equal(failures.size(), 6)
 	host.payload_scene = _scene([^"Rooms/Floor"])
 	expect(host.load_content())
 	host.payload_scene = null
@@ -84,6 +87,49 @@ func test_target_hysteresis_and_tree_exit() -> void:
 	host.refresh_streaming()
 	expect(host.is_loaded())
 	target.free()
+	host.refresh_streaming()
+	expect_not(host.is_loaded())
+	host.free()
+
+
+func test_external_payload_removal_and_recovery() -> void:
+	var host := LoadableEdgarRenderer2D.new()
+	host.payload_scene = _scene()
+	Vest.get_tree().root.add_child(host)
+	expect(host.load_content())
+	var instance := host.payload
+	host.remove_child(instance)
+	expect_empty(host.tile_map_layers)
+	expect_not(host.is_loaded())
+	instance.free()
+	expect(host.load_content())
+	host.payload.free()
+	expect_empty(host.tile_map_layers)
+	expect(host.load_content())
+	expect_equal(host.tile_map_layers.size(), 1)
+	host.free()
+
+
+func test_viewport_activation_and_deferred_generation() -> void:
+	var host := LoadableEdgarRenderer2D.new()
+	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
+	host.generate_on_ready = true
+	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.VIEWPORT
+	host.payload_scene = preload("res://examples/loadable/payload.tscn")
+	host.bounds = Rect2(0, 0, 120, 120)
+	host.position = Vector2(-400, 0)
+	Vest.get_tree().root.add_child(host)
+	expect_not(host.layout.is_empty())
+	host.refresh_streaming()
+	expect_not(host.is_loaded())
+	host.position.x = -130
+	host.refresh_streaming()
+	expect(host.is_loaded())
+	expect_not(host.tile_map_layers[0].get_used_cells().is_empty())
+	host.position.x = -230
+	host.refresh_streaming()
+	expect(host.is_loaded())
+	host.position.x = -400
 	host.refresh_streaming()
 	expect_not(host.is_loaded())
 	host.free()

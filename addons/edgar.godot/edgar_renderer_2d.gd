@@ -40,12 +40,18 @@ signal layout_generated(result: Dictionary)
 ## Emitted after copying a room. The placement maps source coordinates to layer cells.
 signal room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoomTransform2D)
 signal render_completed
+signal render_failed(reason: String)
 
 var generator: EdgarGodotGenerator
 var _translated_layers: Dictionary = {}
+var _render_succeeded := false
+var _rendering := false
 
 @export_tool_button("Generate Layout") var _generate_layout_btn : Callable = generate_layout
 @export_tool_button("Rerender Layout") var _renderer_layout_btn : Callable = render
+## At runtime generate a fresh layout and draw it when entering the scene.
+## Streaming renderers generate at startup and wait for activation to draw.
+@export var generate_on_ready := false
 @export var anchor_offset_mode: AnchorOffsetMode = AnchorOffsetMode.OFFSET_CELL_COORD
 @export var tile_map_layers: Array[TileMapLayer] = []
 @export var level: EdgarGraphResource:
@@ -90,6 +96,11 @@ func _enter_tree() -> void:
 		_on_level_changed()
 
 
+func _ready() -> void:
+	if generate_on_ready and not Engine.is_editor_hint():
+		generate_and_render()
+
+
 func _on_level_changed() -> void:
 	# Defer during cold class registration. Generate Layout retries and reports a missing kernel.
 	if Engine.is_editor_hint() and not generator and not EdgarGodot.Binding.factory().is_valid():
@@ -118,7 +129,7 @@ func generate_layout() -> void:
 	layout = generated
 	for room in layout.rooms:
 		room["edgar_layer"] = level.get_meta("nodes")[room.room].edgar_layer
-		room["is_pivot"] = level.get_meta("nodes")[room.room].is_pivot
+		room["is_pivot"] = bool(level.get_meta("nodes")[room.room].get("is_pivot", false))
 
 	anchor_offset = Vector2.ZERO
 	for room in layout.rooms:
@@ -137,12 +148,15 @@ func generate_layout() -> void:
 
 ## One-step runtime entry point. Never redraw stale data after generation failure.
 func generate_and_render() -> bool:
+	if _rendering:
+		return false
 	var previous := layout
 	generate_layout()
 	if is_same(previous, layout):
 		return false
+	_render_succeeded = false
 	render()
-	return true
+	return _render_succeeded
 
 
 func cell_offset() -> Vector2i:
@@ -157,18 +171,55 @@ func _placement(room: Dictionary, boundary: PackedVector2Array, offset: Vector2)
 
 
 func render() -> void:
-	if layout.get("rooms", []).is_empty():
-		push_warning("Edgar: generate a layout before rendering.")
+	if _rendering:
 		return
-	var proxy := EdgarGodot.get_proxy()
-	for layer in tile_map_layers.duplicate():
-		if not is_instance_valid(layer) or layer.is_queued_for_deletion():
-			continue
-		_render_layer(layer, proxy)
+	_rendering = true
+	_render_succeeded = false
+	var error := _render_layout()
+	_rendering = false
+	if not error.is_empty():
+		render_failed.emit(error)
+		if not render_failed.has_connections():
+			push_warning(error)
+		return
+	_render_succeeded = true
 	render_completed.emit()
 
 
-func _render_layer(layer: TileMapLayer, proxy: GDScript) -> void:
+func _render_layout() -> String:
+	if layout.get("rooms", []).is_empty():
+		return "Edgar: generate a layout before rendering."
+	var proxy := EdgarGodot.get_proxy()
+	var jobs := {}
+	# Resolve every included template before clearing any existing tiles. Each
+	# callback gets its own instance, so mutations cannot leak between layers.
+	for layer in tile_map_layers:
+		if not is_instance_valid(layer) or layer.is_queued_for_deletion() or jobs.has(layer):
+			continue
+		jobs[layer] = []
+		for room in layout.rooms:
+			if not accepts_room(layer, room):
+				continue
+			var template := _load_room(room.template, proxy)
+			if not template:
+				return "Edgar: could not load room %s" % room.template
+			# Instances stay alive through all synchronous post-processing hooks.
+			template.queue_free()
+			var link: Dictionary = template.get_meta("lnk", {})
+			if link.get("boundary", PackedVector2Array()).is_empty():
+				return "Edgar: missing room boundary in %s" % room.template
+			jobs[layer].append({
+				"template": template,
+				"room": room,
+				"placement": _placement(room, link.boundary, Vector2(cell_offset())),
+			})
+	for layer in jobs:
+		if is_instance_valid(layer) and not layer.is_queued_for_deletion():
+			_render_layer(layer, jobs[layer])
+	return ""
+
+
+func _render_layer(layer: TileMapLayer, jobs: Array) -> void:
 	clear(layer)
 	var source_name: String = layer.get_meta("tiled_layer", layer.name)
 	var tile_size := Vector2(layer.tile_set.tile_size) if layer.tile_set else Vector2.ONE
@@ -183,19 +234,10 @@ func _render_layer(layer: TileMapLayer, proxy: GDScript) -> void:
 		_restore_position(layer)
 	var include_tiles: Dictionary = layer.get_meta("tile_inclusions", {})
 	var exclude_tiles: Dictionary = layer.get_meta("tile_exceptions", {})
-	for room in layout.rooms:
-		if not accepts_room(layer, room):
-			continue
-		var template := _load_room(room.template, proxy)
-		if not template:
-			push_warning("Edgar: could not load room %s" % room.template)
-			continue
-		var link: Dictionary = template.get_meta("lnk", {})
-		if link.get("boundary", PackedVector2Array()).is_empty():
-			push_warning("Edgar: missing room boundary in %s" % room.template)
-			template.free()
-			continue
-		var placement := _placement(room, link.boundary, Vector2(cell_offset()))
+	for job in jobs:
+		var template: Node = job.template
+		var room: Dictionary = job.room
+		var placement: EdgarRoomTransform2D = job.placement
 		var pixels := Vector2(template.get_meta("origin_tile_size", template.get_meta("tile_size", Vector2.ONE)))
 		for child in template.get_children():
 			if child is TileMapLayer and child.name == source_name:
@@ -205,7 +247,6 @@ func _render_layer(layer: TileMapLayer, proxy: GDScript) -> void:
 			else:
 				custom_post_process.emit(self, layer, child)
 		room_rendered.emit(layer, room, placement)
-		template.queue_free()
 	post_process.emit(self, layer, source_name)
 
 

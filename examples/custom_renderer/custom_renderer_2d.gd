@@ -5,13 +5,22 @@ extends EdgarRenderer2D
 
 func _post_process(layer: TileMapLayer, _source: String) -> void:
 	if not layer.get_meta("decorate", false):
+		_style_shore(layer)
 		return
+	decorate_layer(layer, layout.rooms)
+
+
+func decorate_layer(layer: TileMapLayer, rooms: Array) -> void:
 	var original := layer.get_used_cells()
 	var accents := {}
-	for room in layout.rooms:
+	for room in rooms:
 		if int(room.edgar_layer) != 0:
 			continue
 		var center := room_center(room)
+		# A scene template can have no ledge on the visible shore.
+		# Always grow one patch on each side of the landing.
+		accents[Vector2i(center) + Vector2i(-4, 1)] = 5
+		accents[Vector2i(center) + Vector2i(3, 1)] = 6
 		for cell in original:
 			var relative := Vector2(cell) + Vector2(0.5, 0.5) - center
 			var distance := (relative / Vector2(6.2, 4.5)).length()
@@ -24,6 +33,25 @@ func _post_process(layer: TileMapLayer, _source: String) -> void:
 	clear(layer)
 	for cell in accents:
 		layer.set_cell(cell, 0, Vector2i(accents[cell], 0))
+
+
+func _style_shore(layer: TileMapLayer) -> void:
+	if not layer.tile_set or layer.tile_set.resource_name != "new_tile_set":
+		return
+	var walls := layer.get_used_cells_by_id(0, Vector2i.ZERO)
+	var solid := {}
+	for cell in walls:
+		solid[cell] = true
+	for cell in walls:
+		var top := not solid.has(cell + Vector2i.UP)
+		var bottom := not solid.has(cell + Vector2i.DOWN)
+		var variation := posmod(hash(Vector3i(cell.x, cell.y, seed)), 16)
+		var tile := 0 if variation < 3 else 1 if variation < 6 else 5 if variation == 6 else 6
+		if top:
+			tile = 4 if bottom else 2
+		elif bottom:
+			tile = 3
+		layer.set_cell(cell, 0, Vector2i(tile, 1))
 
 
 func room_center(room: Dictionary) -> Vector2:

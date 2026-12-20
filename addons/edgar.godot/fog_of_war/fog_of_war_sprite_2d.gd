@@ -28,20 +28,39 @@ extends Sprite2D
 
 const Patch := preload("edgar_fog_mask.gd")
 
+var _extent := Vector2i(1152, 648)
+
 @export_range(1, 16384) var tile_size := 24:
 	set(value):
 		tile_size = clampi(value, 1, 16384)
-		width = mini(width, tile_size * 16384)
-		height = mini(height, tile_size * 16384)
+		_extent = _extent.mini(tile_size * 16384)
 		_resize()
-@export_range(1, 16384) var width := 1152:
+@export_range(1, 16384, 1, "or_greater") var width: int:
+	get: return _extent.x
 	set(value):
-		width = clampi(value, 1, tile_size * 16384)
+		_extent.x = clampi(value, 1, tile_size * 16384)
 		_resize()
-@export_range(1, 16384) var height := 648:
+@export_range(1, 16384, 1, "or_greater") var height: int:
+	get: return _extent.y
 	set(value):
-		height = clampi(value, 1, tile_size * 16384)
+		_extent.y = clampi(value, 1, tile_size * 16384)
 		_resize()
+
+@export_group("Single observer")
+## Optional. Leave empty when managing visibility passes for multiple observers.
+@export var observer: Node2D:
+	set(value):
+		observer = value
+		_last_cell = Vector2i.MAX
+		set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+@export_range(0, 256, 1, "or_greater") var vision_radius := 5:
+	set(value):
+		vision_radius = maxi(0, value)
+		_last_cell = Vector2i.MAX
+@export var dim_explored := true:
+	set(value):
+		dim_explored = value
+		_last_cell = Vector2i.MAX
 
 @export_group("Ink")
 @export var fog_color := Color("172035"):
@@ -71,6 +90,7 @@ var field: EdgarFogGrid:
 		if value == null or value == _field:
 			return
 		_bind(value)
+		_last_cell = Vector2i.MAX
 		_match_size()
 		_invalidate()
 
@@ -83,6 +103,7 @@ var grid: PackedByteArray:
 	get: return field.snapshot()
 	set(value): field.restore(value)
 
+var _last_cell := Vector2i.MAX
 var _field: EdgarFogGrid
 var _patches := {}
 var _dirty := {}
@@ -90,8 +111,27 @@ var _base := EdgarFogGrid.State.HIDDEN
 
 
 func _ready() -> void:
+	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
 	_apply_filter()
 	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(observer):
+		set_process(false)
+		return
+	if observer.is_inside_tree() and global_to_grid(observer.global_position) != _last_cell:
+		refresh_observer()
+
+
+## Force a new pass even if the observer hasn't moved, e.g. after a restore.
+func refresh_observer() -> void:
+	if not is_instance_valid(observer):
+		return
+	_last_cell = global_to_grid(observer.global_position)
+	if dim_explored:
+		field.begin_visibility_pass()
+	unfog(_last_cell, vision_radius)
 
 
 func _apply_filter() -> void:
@@ -106,6 +146,7 @@ func _bind(value: EdgarFogGrid) -> void:
 
 
 func _resize() -> void:
+	_last_cell = Vector2i.MAX
 	# A view that changes resolution must not erase another view's exploration.
 	var dimensions := Vector2i(grid_cols, grid_rows)
 	if _field and _field.size != dimensions:
@@ -116,12 +157,8 @@ func _resize() -> void:
 
 func _match_size() -> void:
 	if _field.size != Vector2i(grid_cols, grid_rows):
-		# Both property setters run _resize. Detach while adopting the new size.
-		var previous := _field
-		_field = null
-		width = previous.size.x * tile_size
-		height = previous.size.y * tile_size
-		_field = previous
+		_extent = _field.size * tile_size
+		_last_cell = Vector2i.MAX
 
 
 func _invalidate() -> void:
@@ -196,7 +233,13 @@ func get_global_rect() -> Rect2:
 
 
 func local_to_grid(local_pos: Vector2) -> Vector2i:
-	return Vector2i(((local_pos - fog_rect().position) / tile_size).floor())
+	var pixel := local_pos - fog_rect().position
+	# The final row or column can be shorter than a full cell.
+	if pixel.x >= width:
+		pixel.x += grid_cols * tile_size - width
+	if pixel.y >= height:
+		pixel.y += grid_rows * tile_size - height
+	return Vector2i((pixel / tile_size).floor())
 
 
 func global_to_grid(global_pos: Vector2) -> Vector2i:
@@ -231,3 +274,4 @@ func unfog_all() -> void:
 
 func refog_all() -> void:
 	field.reset()
+	_last_cell = Vector2i.MAX

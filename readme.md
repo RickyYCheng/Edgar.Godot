@@ -7,6 +7,14 @@
 
 Edgar.Godot brings [Edgar-DotNet](https://github.com/OndrejNepozitek/Edgar-DotNet) level generation to Godot. Connect rooms in a `*.edgar-graph`, supply [Godot 2D scenes](addons/edgar.godot/reference.md#godot-2d-scenes) (`.tscn` / `.scn`) or Tiled maps (`.tmx` / `.tmj`), and get a layout you can render on `TileMapLayer`. Both editions use the same nodes, scenes and public GDScript API.
 
+## Play Pip's Isles
+
+Open this checkout with standard Godot 4.8, let the editor import the assets, then press **F5**. Sail with **WASD** or a click, collect the stars and press **G** to generate another route. Switch demonstrations with **1–7**. [Example scenes and controls](examples/README.md) · [Plugin guide](addons/edgar.godot/reference.md) · [Vest tests](tests/README.md)
+
+![Pip's Isles running in Godot](docs/images/minimap.png)
+
+All artwork is hand-authored SVG. The examples and Vest are included in a Git checkout. The Asset Library archive and plugin ZIPs contain only the selected Edgar installation.
+
 ## Quick Start
 
 Choose **one** ZIP. To make them locally from a checkout, run `pwsh -File ./packaging/build.ps1 -OutputDirectory ../edgar-packages` with PowerShell 7 and a fresh destination. The checkout contains both source trees for development but always uses GDScript.
@@ -24,7 +32,7 @@ Each installation binds just its packaged kernel. A missing or incompatible kern
 
 ### Generate a layout
 
-Assign your graph to **Level** on `EdgarRenderer2D` or `LoadableEdgarRenderer2D`. Click **Generate Layout**, then **Rerender Layout**. Failure leaves the previous layout in place. See [renderer settings and scripting](addons/edgar.godot/reference.md#renderer-backend). `Edgar/kernel/edgar_kernel_proxy` controls only room template loading.
+Assign your graph to **Level** on `EdgarRenderer2D` or `LoadableEdgarRenderer2D`. Click **Generate Layout**, then **Rerender Layout**. For runtime use, enable **Generate On Ready** or call `renderer.generate_and_render()`. Failure leaves the previous layout in place. See [renderer settings and scripting](addons/edgar.godot/reference.md#renderer-backend). `Edgar/kernel/edgar_kernel_proxy` controls only room template loading.
 
 ### Check which kernel ran
 
@@ -54,15 +62,15 @@ Only a nonempty result from the generator confirms generation.
 - ⚙️ Custom `JSON` room graph format (`*.edgar-graph`) for defining room connectivity.
 - 📝 **Visual Graph Editor**: Built-in editor for designing room graphs with layer-based room categorization and per-graph layer management.
 - 🔄 Generate `Dictionary` layouts with C#, GDScript or a compatible GDExtension.
-- Includes a sample renderer for displaying generated maps on `TileMapLayer`.
+- [Layer rendering and streaming](addons/edgar.godot/reference.md#built-in-renderers) with marker callbacks, pivot placement and manual, target or viewport activation.
 - 🌑 **Fog of War (FOW)**: Dynamic visibility system that reveals explored areas while hiding unexplored regions.
 - 🗺️ **Minimap**: Real-time minimap display for navigation and overview of generated dungeons.
 
 ![Edgar Designer](docs/images/edgar_designer.png)
 > Edgar Designer
 
-![FOW & Minimap Demo](docs/images/minimap.png)
-> Fog of War and Minimap demo
+![Lantern Watch](docs/images/lantern-watch.png)
+> [Fog of war](addons/edgar.godot/reference.md#fog-of-war) with shared exploration and a [custom minimap](addons/edgar.godot/reference.md#minimap).
 
 ## Meta Reference
 

@@ -14,7 +14,8 @@ $project = Join-Path $sandbox "edgar.godot-$Edition"
 Write-Output "Sandbox: $sandbox"
 & "$root/packaging/build.ps1" -OutputDirectory $sandbox -Edition $Edition
 [IO.Compression.ZipFile]::ExtractToDirectory("$project.zip", $sandbox)
-Copy-Item -LiteralPath "$contract/project.godot", "$contract/game.gd",
+Copy-Item -LiteralPath "$contract/project.godot.in" -Destination "$project/project.godot"
+Copy-Item -LiteralPath "$contract/game.gd",
 		"$PSScriptRoot/run.gd", "$PSScriptRoot/layout_check.gd" -Destination $project
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = '1'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'

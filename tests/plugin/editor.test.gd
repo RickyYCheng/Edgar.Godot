@@ -86,3 +86,39 @@ func test_template_bakes_in_room_coordinates_and_generates() -> void:
 	expect(gen != null)
 	if gen:
 		expect_equal(gen.generate_layout_with_seed_injection(42).get("rooms", []).size(), 2)
+
+
+func test_graph_import_validation_and_document_round_trip() -> void:
+	var importer := preload("res://addons/edgar.godot/edgar_graph_importer.gd")
+	var document := {
+		"nodes": _level().get_meta("nodes"),
+		"edges": [{"from_node": "A", "to_node": "B"}],
+		"layers": [[], [], []],
+		"layer_names": ["Shore"]
+	}
+	expect(importer._valid_structure(document))
+	for change in [{"nodes": {"A": []}}, {"edges": [{"to_node": "missing"}]}, {"layers": [1]}]:
+		var broken := document.duplicate(true)
+		broken.merge(change, true)
+		expect_not(importer._valid_structure(broken))
+	var path := "user://graph-%s.edgar-graph" % Time.get_ticks_usec()
+	var source := JSON.stringify(document, "\t")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(source)
+	file.close()
+	var level := importer.import_external(path)
+	level.take_over_path(path)
+	var view: EdgarGraphEdit = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(view)
+	view.graph_resource = level
+	expect_equal(view.get_layer_names().size(), 3)
+	view.save_current_graph()
+	expect_equal(FileAccess.get_file_as_string(path), source)
+	view._add_at_center()
+	view.save_current_graph()
+	var parsed: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	expect_equal(parsed.nodes.size(), 3)
+	expect_equal(parsed.layers.size(), 3)
+	expect_equal(parsed.edges.size(), 1)
+	view.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
