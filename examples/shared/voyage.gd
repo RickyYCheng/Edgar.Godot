@@ -12,6 +12,7 @@ const SCENES := [
 	"res://examples/network/network_test.tscn",
 ]
 const Island := preload("island.gd")
+const DoorBridge := preload("../scene_2d/door_bridge.gd")
 const STAR := preload("ink/star.svg")
 const BUOY := preload("ink/buoy.svg")
 const PAYLOAD := preload("../loadable/payload.tscn")
@@ -30,7 +31,7 @@ const PROJECTION := Transform2D(Vector2(23, 3), Vector2(0, 15), Vector2.ZERO)
 
 var _prizes: Array[Sprite2D] = []
 var _destination := Vector2.INF
-var _origin := Vector2i.ZERO
+var _bridge: DoorBridge
 var _centers: Array[Vector2] = []
 var _chunks: Array[LoadableEdgarRenderer2D] = []
 var _sailing_area := Rect2()
@@ -71,6 +72,7 @@ func _generate(value: int) -> void:
 		islands.remove_child(node)
 		node.queue_free()
 	_chunks.clear()
+	_bridge = null
 	_centers.clear()
 	_prizes.clear()
 	_destination = Vector2.INF
@@ -93,6 +95,12 @@ func _generate(value: int) -> void:
 		else:
 			_add_island(islands, center, i)
 		_add_prize(center, i)
+	if page == Page.SCENES and rooms.size() == 2 and not rooms[0].doors.is_empty():
+		var line: Dictionary = rooms[0].doors[0].door_line
+		var door := Vector2(rooms[0].position) + Vector2(edgar_renderer.cell_offset())
+		door += Vector2(line.from).lerp(line.to, 0.5)
+		_bridge = DoorBridge.new(PROJECTION * door, _centers[0], _centers[1])
+		islands.add_child(_bridge)
 	hud.total = _prizes.size()
 	var fit := bounds.size + Vector2(360, 304)
 	var factor := minf(1.12, minf(1190.0 / fit.x, 493.0 / fit.y))
@@ -164,14 +172,14 @@ func _add_prize(center: Vector2, index: int) -> void:
 
 func _configure_fog() -> void:
 	var area: Rect2 = (stage.transform * PROJECTION).affine_inverse() * Rect2(0, 0, 1280, 720)
-	_origin = Vector2i(area.position.floor()) - Vector2i.ONE
+	var origin := Vector2i(area.position.floor()) - Vector2i.ONE
 	fog.centered = false
 	fog.tile_size = 16
 	fog.width = (ceili(area.size.x) + 3) * fog.tile_size
 	fog.height = (ceili(area.size.y) + 3) * fog.tile_size
-	fog.transform = Transform2D(PROJECTION.x / 16, PROJECTION.y / 16, PROJECTION * Vector2(_origin))
+	fog.transform = Transform2D(PROJECTION.x / 16, PROJECTION.y / 16, PROJECTION * Vector2(origin))
 	fog.visible = page == Page.FOG
-	chart.origin = Vector2(_origin)
+	chart.origin = Vector2(origin)
 	chart.exploration = fog.field
 	fog.refog_all()
 	fog.refresh_observer()
@@ -215,6 +223,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	chart.queue_redraw()
 
 
+func sail_to_room(id: String) -> void:
+	for room in edgar_renderer.layout.rooms:
+		if room.room == id:
+			_aim(PROJECTION * edgar_renderer.room_center(room))
+			return
+
+
 func _aim(point: Vector2) -> void:
 	$Chimes.ping()
 	_destination = stage.to_local(stage.to_global(point).clamp(_sailing_area.position, _sailing_area.end))
@@ -239,6 +254,8 @@ func _aim(point: Vector2) -> void:
 
 
 func _on_land(point: Vector2) -> bool:
+	if _bridge and _bridge.contains(point):
+		return true
 	for center in _centers:
 		if ((point - center) / Vector2(135, 76)).length_squared() < 1.0:
 			return true

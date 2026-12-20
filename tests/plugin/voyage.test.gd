@@ -16,6 +16,56 @@ func _press(scene: Node, key: Key) -> void:
 	scene._unhandled_input(event)
 
 
+func _click(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.pressed = pressed
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.global_position = point
+		event.position = point
+		Vest.get_tree().root.push_input(event, true)
+
+
+func test_clicking_graph_nodes_uses_room_ids_and_consumes_the_click() -> void:
+	var scene := _start(Voyage.Page.GRAPH)
+	var route := scene.get_node("Route")
+	await Vest.get_tree().process_frame
+	for value in [10, 11, 12, 13]:
+		scene._generate(value)
+		expect_equal(route.stops.size(), scene._centers.size() + 1)
+		expect_equal(route.edges.size(), route.stops.size() - 1)
+		for i in range(1, route.stops.size()):
+			_click(route.get_global_transform_with_canvas() * route._point(i))
+			var room: Dictionary = scene.edgar_renderer.layout.rooms.filter(func(r): return r.room == route.stops[i])[0]
+			var center: Vector2 = Voyage.PROJECTION * scene.edgar_renderer.room_center(room)
+			var index: int = scene._centers.find(center)
+			expect(index >= 0)
+			expect_equal(scene._destination, scene._prizes[index].position)
+		var water := Vector2(719, 192)
+		_click(water)
+		expect(scene.stage.to_global(scene._destination).is_equal_approx(water))
+		await Vest.get_tree().process_frame
+	scene.free()
+
+
+func test_bridge_passes_through_both_aligned_scene_doors() -> void:
+	var scene := _start(Voyage.Page.SCENES)
+	for value in [0, 3, 8, 13, 125]:
+		scene._generate(value)
+		var bridge: Node2D = scene._bridge
+		for room in scene.edgar_renderer.layout.rooms:
+			var line: Dictionary = room.doors[0].door_line
+			var at := Vector2(room.position) + Vector2(scene.edgar_renderer.cell_offset())
+			var door := Voyage.PROJECTION * (at + Vector2(line.from).lerp(line.to, 0.5))
+			expect(door.is_equal_approx(bridge.position))
+			expect(scene._on_land(door))
+		expect(scene._on_land(bridge.start))
+		expect(scene._on_land(bridge.end))
+		_press(scene, KEY_SPACE)
+		expect_not(bridge.is_visible_in_tree())
+	scene.free()
+
+
 func test_every_page_generates_and_rerolls() -> void:
 	for page in Voyage.SCENES.size():
 		var scene := _start(page)

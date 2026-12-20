@@ -4,6 +4,19 @@ var exploration: EdgarFogGrid
 var origin := Vector2.ZERO
 
 
+func draw_marker(pixel: Vector2) -> void:
+	var inset := Rect2(Vector2.ZERO, size).grow(-6)
+	if inset.has_point(pixel):
+		super(pixel)
+		return
+	var at := pixel.clamp(inset.position, inset.end)
+	var arrow := Transform2D((pixel - at).angle(), at) * PackedVector2Array([
+		Vector2(5, 0), Vector2(-5, -5), Vector2(-3, 0), Vector2(-5, 5)])
+	draw_colored_polygon(arrow, marker_color)
+	arrow.append(arrow[0])
+	draw_polyline(arrow, ink_color, 1.4, true)
+
+
 func draw_room(_room: Dictionary, polygon: PackedVector2Array) -> void:
 	var center := polygon[0].lerp(polygon[2], 0.5)
 	var state := EdgarFogGrid.State.VISIBLE

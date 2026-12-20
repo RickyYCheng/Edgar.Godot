@@ -36,6 +36,10 @@ func test_local_pair_syncs_seed_late_join_position_and_rewards() -> void:
 		guest._start(false)
 		expect(await _wait_for(func(): return guest.hud.collected == 1))
 		expect_equal(host.edgar_renderer.layout, guest.edgar_renderer.layout)
+		expect_not(host.courier.sailor == guest.courier.sailor)
+		expect_equal(host._remote.sailor, guest.courier.sailor)
+		expect_equal(guest._remote.sailor, host.courier.sailor)
+		expect_not(host.courier.position == guest.courier.position)
 		guest._reroll()
 		expect_equal(guest.edgar_renderer.seed, 11)
 		host._reroll()
@@ -45,6 +49,7 @@ func test_local_pair_syncs_seed_late_join_position_and_rewards() -> void:
 		expect(await _wait_for(func(): return guest.hud.collected == 1 and host.hud.collected == 1))
 		expect(host._remote.visible)
 		guest._close()
+		expect_equal(guest.courier.sailor, host.courier.sailor)
 		expect(await _wait_for(func(): return host._remote == null))
 	for game in [host, guest]:
 		var branch: Node = game.get_parent()

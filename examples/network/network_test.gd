@@ -4,8 +4,11 @@ extends "../shared/voyage.gd"
 
 @export_range(0, 65535) var port := 12345
 
+const Courier := preload("../shared/courier.gd")
+
 var _peer: ENetMultiplayerPeer
-var _remote: Node2D
+var _remote: Courier
+var _remote_goal := Vector2.ZERO
 var _elapsed := 0.0
 
 
@@ -16,6 +19,9 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_close)
 	multiplayer.server_disconnected.connect(_close)
 	_status("Solo   •   Open a second window to sail together")
+	var flags := $SignalHoist.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	flags.tween_property($SignalHoist, "position:y", 122, 1.15)
+	flags.tween_property($SignalHoist, "position:y", 109, 1.15)
 
 
 func _exit_tree() -> void:
@@ -61,15 +67,17 @@ func _joined(id: int) -> void:
 		for i in _prizes.size():
 			if not _prizes[i].visible:
 				_award.rpc_id(id, edgar_renderer.seed, i)
-	_remote = preload("../shared/courier.gd").new()
-	_remote.modulate = Color(0.55, 0.9, 1, 0.9)
+	courier.sailor = Courier.PIP if multiplayer.is_server() else Courier.NORI
+	_remote = Courier.new()
+	_remote.sailor = Courier.NORI if multiplayer.is_server() else Courier.PIP
 	_remote.z_index = 5
 	_remote.hide()
 	stage.add_child(_remote)
-	_status("Hosting   •   2 sailors" if multiplayer.is_server() else "Joined   •   2 sailors")
+	_status("Hosting as Pip   •   2 sailors" if multiplayer.is_server() else "Joined as Nori   •   2 sailors")
 
 
 func _left(_id: int) -> void:
+	courier.sailor = Courier.PIP
 	if _remote:
 		_remote.queue_free()
 		_remote = null
@@ -82,6 +90,8 @@ func _reroll() -> void:
 		_status("Only the host can change the tide")
 		return
 	super()
+	if _remote:
+		_remote.hide()
 	if _peer:
 		_receive_seed.rpc(edgar_renderer.seed)
 
@@ -89,10 +99,18 @@ func _reroll() -> void:
 @rpc("authority", "reliable")
 func _receive_seed(value: int) -> void:
 	_generate(value)
+	courier.position = stage.to_local(Vector2(761, 548))
+	if _remote:
+		_remote.hide()
 
 
 func _process(delta: float) -> void:
 	super(delta)
+	if _remote and _remote.visible:
+		var previous := _remote.position
+		_remote.position = previous.move_toward(_remote_goal, delta * 360.0 / stage.scale.x)
+		_remote.velocity = (_remote.position - previous) / maxf(delta, 0.00001)
+		_remote.on_land = _on_land(_remote.position)
 	_elapsed += delta
 	if _remote and _peer and _elapsed > 0.05 and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		_elapsed = 0
@@ -102,11 +120,13 @@ func _process(delta: float) -> void:
 @rpc("any_peer", "unreliable_ordered")
 func _receive_position(value: int, point: Vector2) -> void:
 	if _remote and value == edgar_renderer.seed and point.is_finite():
-		_remote.position = stage.to_local(stage.to_global(point).clamp(_sailing_area.position, _sailing_area.end))
-		_remote.set("on_land", _on_land(_remote.position))
+		_remote_goal = stage.to_local(stage.to_global(point).clamp(_sailing_area.position, _sailing_area.end))
+		if not _remote.visible:
+			_remote.position = _remote_goal
+			_remote.wakes.clear()
 		_remote.show()
 		if multiplayer.is_server():
-			_check_stars(_remote.position)
+			_check_stars(_remote_goal)
 
 
 func _collect(index: int) -> void:

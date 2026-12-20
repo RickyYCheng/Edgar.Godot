@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="504" height="248" viewBox="0 0 252 124">
+<g stroke="#28233e" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+<!-- Rear moorings and the top rope -->
+<path fill="#7c3e3c" d="M12 16L28 14L32 78L13 80Z M222 15L240 12L237 81L219 81Z"/>
+<path fill="#fca34e" d="M11 13Q21 9 29 12L30 21Q24 25 11 22Z M221 13Q227 8 241 12L241 20L221 22Z"/>
+<path fill="none" stroke-width="7.5" d="M20 28Q122 58 231 27"/>
+<path fill="none" stroke="#ffda75" stroke-width="3.3" d="M20 28Q122 58 231 27"/>
+<path fill="none" d="M63 38L64 66M121 44L122 73M183 39L180 66"/>
+<!-- Each deck board is a separate daub of timber -->
+<path fill="#974c47" d="M18 52Q119 76 229 51L244 96Q131 123 11 94Z"/>
+<g fill="#f69343" stroke-width="3.6">
+<path d="M6 89L17 49L41 54L34 96Z"/>
+<path fill="#ffc964" d="M34 93L42 55L65 56L61 100Z"/>
+<path d="M60 98L65 58L89 62L87 101Z"/>
+<path fill="#ffba55" d="M87 101L89 60L115 62L114 104Z"/>
+<path fill="#f39746" d="M114 102L114 64L138 62L139 104Z"/>
+<path fill="#ffcc68" d="M139 103L138 62L163 61L165 103Z"/>
+<path d="M165 101L162 60L186 58L191 98Z"/>
+<path fill="#ffbd5c" d="M191 98L186 59L211 54L218 94Z"/>
+<path d="M218 95L211 53L236 48L244 91Z"/>
+</g>
+<path fill="none" stroke="#944a40" stroke-width="2.3" d="M25 59L23 68M48 67L46 83M81 71L80 90M96 85L96 70M124 88L124 78M146 67L147 78M174 72L175 90M202 86L198 66M230 65L232 72"/>
+<path fill="#ab5143" d="M11 66L27 64L27 109L9 109Z M226 65L242 65L242 108L225 111Z"/>
+<path fill="#ffd567" d="M8 62Q16 57 28 61L28 70Q13 74 8 70Z M224 62Q231 58 244 60L244 68Q238 73 224 69Z"/>
+<path fill="none" stroke-width="8" d="M18 78Q121 113 234 77"/>
+<path fill="none" stroke="#ffe991" stroke-width="4" d="M18 78Q121 113 234 77"/>
+<path fill="#fc5448" stroke-width="3.4" d="M47 89L57 112L70 93Z M171 92L186 111L195 87Z"/>
+<path fill="#35b9bc" stroke-width="3.4" d="M87 95L97 117L110 97Z M130 97L144 117L154 95Z"/>
+</g></svg>

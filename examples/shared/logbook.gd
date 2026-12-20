@@ -14,8 +14,8 @@ const STAR := preload("ink/star.svg")
 const PAGES := ["Chart", "Fog", "Streaming", "Tiles", "Graph", "Scenes", "Co-op"]
 const CAPTIONS := ["The tide atlas", "Lantern watch", "Drifting shores", "Under the ink", "Shuffled islands", "Twin harbours", "Signal flags"]
 const HINTS := ["Arrows pan chart   •   + / − zoom", "R  Reset   U  Reveal   V  Toggle fog",
-	"Approach islands to load them", "Space  Switch art / source tiles", "G  Roll a new chain of islands",
-	"Space  Inspect the scene templates", "H  Host   J  Join local   C  Leave"]
+	"Approach islands to load them", "Space  Switch art / source tiles", "G  New chain    •    Click a balloon to visit",
+	"Cross the bridge    •    Space  Inspect doors", "H  Host   J  Join local   C  Leave"]
 
 var page := 0
 var collected := 0

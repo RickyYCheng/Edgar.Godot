@@ -1,10 +1,12 @@
 extends Node2D
 
 const PIP := preload("ink/pip.svg")
+const NORI := preload("ink/nori.svg")
 const SKIFF := preload("ink/skiff.svg")
 const STAR := preload("ink/star.svg")
 
 var time := 0.0
+var sailor: Texture2D = PIP
 var velocity := Vector2.ZERO
 var facing := 1
 var on_land := false
@@ -56,8 +58,8 @@ func _draw() -> void:
 	if on_land:
 		var hop := absf(sin(time * 12)) * minf(velocity.length() / 40.0, 7)
 		draw_set_transform(Vector2(0, -hop), bob * 0.05, Vector2(facing, 1))
-		draw_texture_rect(PIP, Rect2(-35, -71 + bob, 70, 76), false)
+		draw_texture_rect(sailor, Rect2(-35, -71 + bob, 70, 76), false)
 		return
 	draw_set_transform(Vector2(0, -12 + bob * 2), bob * 0.05 + velocity.x * 0.00035, Vector2(facing, 1))
-	draw_texture_rect(PIP, Rect2(-35, -64 + bob, 70, 76), false)
+	draw_texture_rect(sailor, Rect2(-35, -64 + bob, 70, 76), false)
 	draw_texture_rect(SKIFF, Rect2(-45, -17, 90, 45), false)
