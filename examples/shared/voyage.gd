@@ -182,11 +182,13 @@ func _configure_fog() -> void:
 	chart.origin = Vector2(origin)
 	chart.exploration = fog.field
 	fog.refog_all()
-	fog.refresh_observer()
 
 
 func _set_survey(enabled: bool) -> void:
 	survey.visible = enabled
+	fog.blocker_layer = survey if enabled else null
+	fog.blocker_property = &"solid"
+	fog.refresh_observer()
 	$Stage/Outlines.renderer = edgar_renderer
 	$Stage/Outlines.visible = enabled
 	$Stage/Outlines.queue_redraw()

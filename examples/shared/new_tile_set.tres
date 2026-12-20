@@ -6,8 +6,10 @@
 texture = ExtResource("1_y8njq")
 texture_region_size = Vector2i(64, 64)
 3:0/0 = 0
+3:0/0/custom_data_1 = true
 3:0/0/custom_data_0 = Vector4i(0, 4, 0, 0)
 4:0/0 = 0
+4:0/0/custom_data_1 = true
 4:0/0/custom_data_0 = Vector4i(0, 3, 0, 0)
 0:0/0 = 0
 0:0/0/custom_data_0 = Vector4i(-1, 0, 0, 0)
@@ -20,12 +22,19 @@ texture_region_size = Vector2i(64, 64)
 6:0/0 = 0
 7:0/0 = 0
 0:1/0 = 0
+0:1/0/custom_data_1 = true
 1:1/0 = 0
+1:1/0/custom_data_1 = true
 2:1/0 = 0
+2:1/0/custom_data_1 = true
 3:1/0 = 0
+3:1/0/custom_data_1 = true
 4:1/0 = 0
+4:1/0/custom_data_1 = true
 5:1/0 = 0
+5:1/0/custom_data_1 = true
 6:1/0 = 0
+6:1/0/custom_data_1 = true
 7:1/0 = 0
 
 [resource]
@@ -33,4 +42,6 @@ tile_size = Vector2i(64, 64)
 resource_name = "new_tile_set"
 custom_data_layer_0/name = "tileswap4"
 custom_data_layer_0/type = 13
+custom_data_layer_1/name = "solid"
+custom_data_layer_1/type = 1
 sources/0 = SubResource("TileSetAtlasSource_xtivw")

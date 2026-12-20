@@ -10,6 +10,7 @@ enum State { HIDDEN, EXPLORED, VISIBLE }
 signal changed(cells: Rect2i)
 
 const REGION_SIDE := 128
+const Sight := preload("edgar_fog_sight.gd")
 
 var size: Vector2i:
 	get: return _size
@@ -137,6 +138,21 @@ func begin_visibility_pass() -> void:
 	_visible.fill(0)
 	for cells in previous:
 		changed.emit(cells)
+
+
+## Reveal the first wall on each sight line and hide cells behind it.
+## The predicate must return true for opaque cells and may be called repeatedly.
+func reveal_sight(center: Vector2i, radius: int, opaque: Callable) -> void:
+	if radius < 0 or not contains(center) or not opaque.is_valid():
+		return
+	var reach := mini(radius, size.x + size.y)
+	var bounds := Sight.new(size, center, reach, opaque, _reveal_cell).cast()
+	if bounds.has_area():
+		_notify(bounds, true)
+
+
+func _reveal_cell(cell: Vector2i) -> bool:
+	return _paint(cell.y * size.x + cell.x, true)
 
 
 func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:

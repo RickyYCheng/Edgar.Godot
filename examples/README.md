@@ -9,7 +9,7 @@
 | 1 | [Chart](minimap/minimap-test.tscn) | 航行并点亮纸上的岛。小地图重写 `draw_room`，从主地图读取探索状态。 |
 | 2 | [Fog](fog_of_war/fow-test.tscn) | **R** 重置，**U** 揭开全图，**V** 切换迷雾。离开视野后已探索部分变暗。 |
 | 3 | [Streaming](loadable/loadable_test.tscn) | 驶向浮标装入岛屿，驶远后卸载。顶部显示实际装载数。每座岛独立拥有[场景](loadable/payload.tscn)和瓦片层。 |
-| 4 | [Tiles](custom_renderer/edgar_renderer_2d.tscn) | **空格** 切换岛屿和瓦片。青色线段是门，金色星号标出枢轴。查看[瓦片后处理](custom_renderer/custom_renderer_2d.gd)。 |
+| 4 | [Tiles](custom_renderer/edgar_renderer_2d.tscn) | **空格** 切换岛屿和瓦片。瓦片模式按 **V** 可查看墙体遮挡，**R** 重置探索。青色线段是门，金色星号标出枢轴。查看[瓦片后处理](custom_renderer/custom_renderer_2d.gd)。 |
 | 5 | [Graph](random_graph/random_graph_test.tscn) | **G** 生成 1–3 个岛的随机链。系泊环是边界房间，气球是普通房间，绳索来自图的边。点击气球前往对应的岛。[图构建](random_graph/random_graph_test.gd) · [航线绘制](random_graph/air_route.gd) |
 | 6 | [Scenes](scene_2d/scene_room_level_test.tscn) | 用 [Godot 房间模板](shared/scene_room.tscn)生成双港。[吊桥](scene_2d/door_bridge.gd)跨在两扇门对齐的位置。**空格** 查看几何与开口。 |
 | 7 | [Co-op](network/network_test.tscn) | 在同一台机器运行两个窗口，都按 **7**。一个按 **H** 开房扮演小猫 Pip，另一个按 **J** 加入扮演海獭 Nori，**C** 离开。房主通过回环 ENet 同步种子与星星，双方须使用相同版本和内核。默认端口 12345。 |

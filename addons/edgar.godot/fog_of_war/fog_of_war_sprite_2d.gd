@@ -61,6 +61,22 @@ var _extent := Vector2i(1152, 648)
 	set(value):
 		dim_explored = value
 		_last_cell = Vector2i.MAX
+## Optional. Any painted cell on the wall layer blocks sight by default.
+@export var blocker_layer: TileMapLayer:
+	set(value):
+		if is_instance_valid(blocker_layer) and blocker_layer.changed.is_connected(_walls_changed):
+			blocker_layer.changed.disconnect(_walls_changed)
+		blocker_layer = value
+		if blocker_layer:
+			blocker_layer.changed.connect(_walls_changed)
+		_walls_changed()
+## Set to a Boolean TileSet custom data layer to only block selected tiles.
+@export var blocker_property: StringName:
+	set(value):
+		blocker_property = value
+		_walls_changed()
+## Poll only cells consulted by the last pass. Set to zero for static walls.
+@export_range(0, 5, 0.05, "suffix:s") var blocker_refresh_interval := 0.15
 
 @export_group("Ink")
 @export var fog_color := Color("172035"):
@@ -108,6 +124,9 @@ var _field: EdgarFogGrid
 var _patches := {}
 var _dirty := {}
 var _base := EdgarFogGrid.State.HIDDEN
+var _with_walls := false
+var _samples: Dictionary[Vector2i, bool] = {}
+var _elapsed := 0.0
 
 
 func _ready() -> void:
@@ -116,12 +135,32 @@ func _ready() -> void:
 	queue_redraw()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(observer):
 		set_process(false)
 		return
-	if observer.is_inside_tree() and global_to_grid(observer.global_position) != _last_cell:
+	if not observer.is_inside_tree():
+		return
+	if global_to_grid(observer.global_position) != _last_cell or _with_walls != _has_walls():
 		refresh_observer()
+	elif _with_walls and blocker_refresh_interval > 0:
+		# TileMapLayer.changed does not cover individual runtime cell edits.
+		_elapsed += delta
+		if _elapsed >= blocker_refresh_interval:
+			_elapsed = 0.0
+			if _samples_changed():
+				refresh_observer()
+
+
+func _samples_changed() -> bool:
+	for cell in _samples:
+		if _samples[cell] != blocks_sight(cell):
+			return true
+	return false
+
+
+func _has_walls() -> bool:
+	return is_instance_valid(blocker_layer) and blocker_layer.tile_set != null and blocker_layer.is_inside_tree()
 
 
 ## Force a new pass even if the observer hasn't moved, e.g. after a restore.
@@ -129,9 +168,35 @@ func refresh_observer() -> void:
 	if not is_instance_valid(observer):
 		return
 	_last_cell = global_to_grid(observer.global_position)
+	_elapsed = 0.0
+	_samples.clear()
+	_with_walls = _has_walls()
 	if dim_explored:
 		field.begin_visibility_pass()
-	unfog(_last_cell, vision_radius)
+	if _with_walls:
+		field.reveal_sight(_last_cell, vision_radius, _sample_wall)
+	else:
+		unfog(_last_cell, vision_radius)
+
+
+func _sample_wall(cell: Vector2i) -> bool:
+	if not _samples.has(cell):
+		_samples[cell] = blocks_sight(cell)
+	return _samples[cell]
+
+
+func _walls_changed() -> void:
+	_last_cell = Vector2i.MAX
+
+
+## Override to customize the automatic observer's wall test.
+func blocks_sight(cell: Vector2i) -> bool:
+	var local := blocker_layer.to_local(grid_to_global(cell))
+	var tile := blocker_layer.local_to_map(local)
+	if blocker_property.is_empty():
+		return blocker_layer.get_cell_source_id(tile) >= 0
+	var data := blocker_layer.get_cell_tile_data(tile)
+	return data != null and data.has_custom_data(blocker_property) and bool(data.get_custom_data(blocker_property))
 
 
 func _apply_filter() -> void:

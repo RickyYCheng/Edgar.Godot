@@ -381,6 +381,8 @@ func attach_chunk(chunk: LoadableEdgarRenderer2D, actor: Node2D) -> void:
 
 Add a **FogOfWarSprite2D** above the world, leave its texture empty and set width, height and tile size in pixels. Set **Observer** to the player and choose **Vision Radius** in cells. **Dim Explored** preserves the trail at reduced opacity. Turn it off to leave revealed cells clear. Enable **Editor Preview** to see the bounds. A partial last row or column remains addressable.
 
+For wall shadows, assign a **Blocker Layer** to the automatic observer. Every occupied tile blocks by default. To distinguish walls from floors on one layer, set **Blocker Property** to the name of a Boolean TileSet custom data layer. The view samples each fog cell center in the tile layer's local coordinates. Use matching cell sizes and alignment for a tile-accurate result. A stationary observer checks the cells in the last scan every 0.15 seconds. Set **Blocker Refresh Interval** to zero for static maps or call `refresh_observer()` for immediate updates after a door changes.
+
 The view draws small luminance/alpha textures for modified regions. **Soft Edges** blends across neighboring cells. The original shader resources and always-running SubViewport have been removed. Clear legacy shader material overrides when upgrading.
 
 For multiple observers, leave **Observer** empty and drive one shared `EdgarFogGrid` (RefCounted). Calling `begin_visibility_pass()` once per turn moves visible cells to explored. All subsequent reveals contribute to that turn's visibility.
@@ -392,6 +394,8 @@ func reveal_party(fog: FogOfWarSprite2D, actors: Array[Node2D]) -> void:
 		var cell := fog.global_to_grid(actor.global_position)
 		fog.unfog(cell, 6)
 ```
+
+For a custom obstruction policy, replace the brush call with `fog.field.reveal_sight(cell, 6, fog.blocks_sight)` when a wall layer is assigned, or pass a pure predicate such as `func(p): return walls.has(p)` for a dictionary keyed by Vector2i. The observer must be in bounds. Sight reaches the first wall, stops at its edge and cannot pass through corners. The logical visibility mask is independent of edge smoothing.
 
 - `fog.field.state_at(cell)` returns `HIDDEN`, `EXPLORED` or `VISIBLE`. Use `field.changed(cells)` to update a separate view. One visibility pass can emit several rectangles for distant observers. A newly attached view can fill with `field.base_state` and read just `field.modified_regions()`. Call `refresh_observer()` after restoring data under a stationary player.
 - `unfog` and `refog` paint a cell or circle. `unfog_area` and `refog_area` accept a polygon in cell coordinates. `unfog_all` and `refog_all` reset the entire field. Brushes do not calculate line of sight through walls.
