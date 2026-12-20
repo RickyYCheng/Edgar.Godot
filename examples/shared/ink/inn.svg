@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="396" height="376" viewBox="0 0 198 188">
+<g stroke="#28233e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+<!-- Shellback tea shop -->
+<ellipse cx="98" cy="170" rx="85" ry="12" stroke="none" fill="#367852" opacity=".47"/>
+<path fill="#70465a" d="M131 86l4-51 19-2-4 56Z"/>
+<path fill="#ffab56" d="M128 28l33 3-2 13-32-1Z"/>
+<path fill="#fffdde" stroke="none" d="M138 23q-12-6 1-10-1-15 17-8 25-3 23 9 0 11-23 6-8 7-18 3"/>
+<path fill="#ffdd8a" stroke-width="5" d="M27 101L163 83L165 158L139 168L51 166L32 153Z"/>
+<path fill="#ee9851" stroke="none" d="M34 113L161 100L161 127Q107 140 35 130ZM136 120L161 109L162 156L136 165Z"/>
+<path fill="#9c5154" d="M28 148Q74 157 167 145L167 159Q95 176 31 157Z"/>
+<path fill="#ef4949" stroke-width="5" d="M10 103Q15 70 53 49Q74 37 77 23Q115 33 137 55Q176 68 184 101Q166 120 131 111Q106 126 79 114Q42 128 10 103Z"/>
+<path fill="#ff9252" stroke="none" d="M16 100Q29 64 64 47L77 31Q103 37 122 51Q86 41 72 56Q41 65 16 100"/>
+<path fill="#ac3852" stroke="none" d="M19 105Q57 108 85 97Q153 102 156 71L181 100Q155 118 134 107Q105 123 80 110Q55 123 19 105Z"/>
+<path fill="none" stroke-width="3" d="M54 96Q57 65 77 50M126 91Q122 63 99 48M16 104Q84 82 179 100"/>
+<path fill="#fff5c4" stroke-width="2.5" d="M32 79q10-19 19-12 6 7-9 15-14 7-10-3m102-17q9-4 16 6 5 11-7 8-18-7-9-14M74 64q-1-12 16-10 19 4 15 15-5 12-19 9-16-2-12-14"/>
+<path fill="#28776a" stroke-width="4" d="M75 169L74 136Q92 111 110 134L111 168Z"/>
+<path stroke="#67c79a" stroke-width="2.4" d="M82 137v23m11-27v29m10-26 1 25"/>
+<path fill="#ffe06a" d="M104 148a4 4 0 1 0 0 1"/>
+<path fill="#514362" stroke-width="3" d="M42 124L61 125L61 144L41 142ZM124 124l21-3 1 20-23 2Z"/>
+<path stroke="#ffdb67" stroke-width="2.5" d="M52 128v12m-7-7 12 1m78-8v12m-8-5 15-2"/>
+<path fill="#ffcc65" d="M63 173L74 164L112 164L121 176Z"/>
+<path fill="#53b66c" d="M85 32Q51 40 53 15Q72 11 85 32Q91 9 111 10Q110 35 85 32Z"/>
+<path fill="#25715b" d="M26 162q-18 0-18-18 8-9 17-1 6-18 15-3 12-1 9 23M139 166q-16-21 6-19 10-18 19-3 28-7 14 17"/>
+<path fill="#ffd541" stroke-width="2.5" d="M21 151q-14-8-6-13 0-9 9-5 8-2 7 8 5 6-10 10m136 6q-16-8-6-16 3-7 9-3 11-3 8 9-1 9-11 10"/>
+</g>
+</svg>

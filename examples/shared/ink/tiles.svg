@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="64" viewBox="0 0 512 64">
+<g stroke="#28233e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+<!-- Hand-cut dock walls, plank, rope ladder, ramps and ground accents. -->
+<path fill="#8e4548" d="M1 1H63V63H2Z"/>
+<path fill="#dc7443" stroke-width="3" d="M2 22L62 17L60 46L51 56L14 56L5 48Z"/>
+<path fill="#ffce72" d="M1 3L62 1L63 19L54 24L41 23L35 33L26 25L10 28L2 21Z"/>
+<path stroke="#fff4bc" d="M9 10L37 8M47 8h8"/>
+<path d="M12 39l6 6m30-6-4 7M33 51l3-4m-7-34 6 1" stroke="#8b4247" stroke-width="3"/>
+<path fill="#ad4f42" d="M66 4L125 2L127 30L68 33Z"/>
+<path fill="#fba654" d="M66 4L125 2L125 21L67 24Z"/>
+<path stroke="#ffeb98" d="M75 10L115 8"/>
+<path d="M78 15h1m34-1h2M92 31l4-10"/>
+<path d="M140 2L144 62M180 2L176 62" stroke-width="13"/>
+<path d="M140 2L144 62M180 2L176 62" stroke="#f6bb59" stroke-width="6"/>
+<path fill="#f7aa5c" d="M132 9L188 7L187 20L134 22ZM135 42L186 40L185 53L134 55Z"/>
+<path d="M143 14h3m29-1h2m-34 35h3m28-1h2"/>
+<path fill="#dc7443" d="M194 62L254 2V62ZM258 2L318 62H258Z"/>
+<path fill="#ffd87c" d="M194 62L254 2V22L215 62ZM258 2L318 62H296L258 23Z"/>
+<path fill="#58aa52" d="M333 50Q316 23 338 28L347 40Q342 3 360 17L359 38Q389 11 377 41L368 51"/>
+<path stroke="#e4f474" d="M336 35l6 8m11-19 1 10m11 11 8-10"/>
+<path fill="#fb6c48" d="M407 47Q387 53 391 35L398 30Q393 11 410 16Q423 2 427 22Q447 25 433 40Q436 59 417 49Q407 61 407 47Z"/>
+<circle cx="415" cy="33" r="9" fill="#ffde56"/>
+<path fill="#ffd9a1" d="M458 41L468 23L487 20L503 32L501 44L482 49Z"/>
+<path fill="#fff8c4" stroke="none" d="M464 37L470 25L486 23L494 31L477 29Z"/>
+</g>
+</svg>

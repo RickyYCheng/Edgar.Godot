@@ -1,0 +1,25 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="720" height="200" viewBox="0 0 360 100">
+<g stroke="#28233e" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <path id="letters" d="M10 69L13 21Q55 10 49 39Q47 54 26 54L25 70ZM27 32V43Q42 36 27 32Z
+ M54 21L69 18L67 69L51 71Z
+ M73 68L76 18Q117 8 112 37Q110 51 90 51L89 67ZM90 29V40Q105 34 90 29Z
+ M117 11L132 9L123 29L114 28Z
+ M163 21L159 35Q142 29 144 36Q171 49 157 62Q148 72 124 65L128 52Q146 58 144 51Q120 41 133 25Q145 15 163 21Z
+ M187 14L203 16L200 68L184 67Z
+ M240 21L235 34Q218 28 220 36Q247 50 232 64Q222 72 203 66L207 52Q223 59 220 51Q197 40 210 25Q220 15 240 21Z
+ M245 18L260 20L255 56L270 54L268 70L239 69Z
+ M276 18L308 21L305 33L289 32L288 39L301 39L299 51L286 50L285 58L303 57L301 71L269 70Z
+ M345 26L340 39Q322 32 325 40Q352 54 337 68Q325 77 304 69L310 56Q326 63 324 55Q301 45 315 29Q325 19 345 26Z"/>
+</defs>
+<g transform="rotate(-3 180 50)" fill-rule="evenodd">
+ <use xlink:href="#letters" transform="translate(1 6)" fill="#28233e" stroke-width="10"/>
+ <use xlink:href="#letters" fill="#ff9b38" stroke-width="9"/>
+ <use xlink:href="#letters" fill="#ffdb50" stroke="none" transform="translate(0 -2)"/>
+ <path fill="#fff7bd" stroke="none" d="M14 20Q33 15 42 21L18 24L16 46ZM55 20l12-3-2 4-8 2-2 16ZM77 17Q94 12 104 18L81 21L78 40ZM138 22Q151 14 161 21L160 24L146 22L135 28ZM188 13l13 2-1 4-9-2-4 18ZM213 22Q228 15 238 20L236 24L224 22L212 28ZM246 18l12 1-1 4-8-1-5 20ZM277 17l29 3-2 4-24-3-4 19ZM318 25Q328 18 343 25L340 29L330 26L316 30Z"/>
+ <path fill="#fff7bf" stroke-width="3" d="M174 27l3 10 7 4-8 2-4 10-2-10-7-4 8-2Z"/>
+ <path fill="none" stroke-width="5" d="M57 89Q147 75 293 88"/>
+ <path fill="none" stroke="#fff4bc" stroke-width="3" d="M41 86Q165 72 310 87"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/shared/voyage.gd" id="1"]
+[ext_resource type="Script" path="res://examples/shared/sea.gd" id="2"]
+[ext_resource type="Script" path="res://examples/shared/courier.gd" id="3"]
+[ext_resource type="Script" path="res://examples/shared/logbook.gd" id="4"]
+[ext_resource type="Script" path="res://examples/shared/chart.gd" id="5"]
+[ext_resource type="Script" path="res://examples/custom_renderer/custom_renderer_2d.gd" id="6"]
+[ext_resource type="Resource" path="res://examples/shared/level.edgar-graph" id="7"]
+[ext_resource type="TileSet" path="res://examples/shared/new_tile_set.tres" id="9"]
+[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/fog_of_war_sprite_2d.gd" id="10"]
+
+[ext_resource type="Script" path="res://examples/shared/sky.gd" id="11"]
+[ext_resource type="Script" path="res://examples/shared/survey.gd" id="12"]
+
+[node name="Voyage" type="Node2D"]
+texture_filter = 2
+script = ExtResource("1")
+
+[node name="Sea" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="EdgarRenderer2D" type="Node2D" parent="." node_paths=PackedStringArray("tile_map_layers")]
+script = ExtResource("6")
+tile_map_layers = [NodePath("../Stage/Survey"), NodePath("../Stage/Flora")]
+level = ExtResource("7")
+seed = 10
+
+[node name="Stage" type="Node2D" parent="."]
+
+[node name="Islands" type="Node2D" parent="Stage"]
+
+[node name="Survey" type="TileMapLayer" parent="Stage"]
+visible = false
+tile_set = ExtResource("9")
+metadata/tiled_layer = "col"
+metadata/edgar_layer_inclusions = {0: true}
+
+[node name="Flora" type="TileMapLayer" parent="Stage"]
+tile_set = ExtResource("9")
+metadata/tiled_layer = "col"
+metadata/decorate = true
+metadata/edgar_layer_inclusions = {0: true}
+
+[node name="Outlines" type="Node2D" parent="Stage"]
+script = ExtResource("12")
+
+[node name="Fog" type="Sprite2D" parent="Stage"]
+z_index = 4
+script = ExtResource("10")
+fog_color = Color(0.07, 0.11, 0.25, 0.87)
+
+[node name="Courier" type="Node2D" parent="Stage"]
+z_index = 5
+script = ExtResource("3")
+
+[node name="Sky" type="Node2D" parent="."]
+z_index = 7
+script = ExtResource("11")
+
+[node name="Logbook" type="Control" parent="."]
+z_index = 10
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+script = ExtResource("4")
+
+[node name="Chart" type="Control" parent="Logbook"]
+layout_mode = 0
+offset_left = 1051.0
+offset_top = 39.0
+offset_right = 1227.0
+offset_bottom = 125.0
+mouse_default_cursor_shape = 2
+script = ExtResource("5")
+door_color = Color(0.48, 0.25, 0.18, 1)
