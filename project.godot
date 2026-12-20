@@ -17,17 +17,13 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 config/name="edgar.godot"
 config/tags=PackedStringArray("addon")
 run/main_scene="res://examples/minimap/minimap-test.tscn"
-config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
+config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="uid://b6kb4p63e5m6t"
 
 [debug]
 
 gdscript/warnings/unused_parameter=0
 gdscript/warnings/integer_division=0
-
-[dialogue_manager]
-
-runtime/advanced/uses_dotnet=true
 
 [display]
 
@@ -39,7 +35,7 @@ project/assembly_name="edgar.godot"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/edgar.godot/plugin.cfg")
+enabled=PackedStringArray("res://addons/edgar.godot/plugin.cfg", "res://addons/vest/plugin.cfg")
 
 [rendering]
 

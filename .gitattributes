@@ -8,6 +8,8 @@
 /addons/edgar.godot/** !export-ignore
 
 /addons/YATI export-ignore
+/addons/vest export-ignore
+/addons/vest/** export-ignore
 
 # The development tree exports the GDScript edition. Managed is assembled separately.
 /addons/edgar.godot/kernel/edgar.aot export-ignore
