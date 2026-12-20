@@ -108,6 +108,75 @@ func test_patch_boundary_shares_samples_and_resets_without_textures() -> void:
 	fog.free()
 
 
+func test_distant_observers_remain_sparse_after_sharing_and_restore() -> void:
+	var grid := EdgarFogGrid.new(Vector2i(10000, 1000))
+	var left := Vector2i(90, 45)
+	var right := Vector2i(9900, 950)
+	grid.paint_circle(left, 7)
+	grid.paint_circle(right, 7)
+	var map := FogOfWarSprite2D.new()
+	map.field = grid
+	expect_equal(map._dirty.size(), 2)
+	map.update_shader_grid_data()
+	grid.begin_visibility_pass()
+	expect_equal(map._dirty.size(), 2)
+	map.soft_edges = false
+	expect_equal(map._dirty.size(), 2)
+	var explored := grid.snapshot()
+	grid.reset(true)
+	grid.paint_circle(left, 4, false)
+	grid.begin_visibility_pass()
+	expect_equal(map._dirty.size(), 1)
+	expect_equal(grid.state_at(right), State.EXPLORED)
+	expect_equal(grid.state_at(left), State.HIDDEN)
+	expect(grid.restore(explored, false))
+	expect_equal(map._dirty.size(), 2)
+	expect_equal(grid.state_at(right), State.EXPLORED)
+	expect_equal(grid.state_at(left), State.EXPLORED)
+	grid.paint_circle(Vector2i.ZERO, 20000)
+	expect_equal(grid.uniform_state, State.VISIBLE)
+	expect_empty(map._dirty)
+	map.free()
+
+
+func test_incremental_alpha_matches_full_blur_including_edge_gutters() -> void:
+	var view := FogOfWarSprite2D.new()
+	view.field = EdgarFogGrid.new(Vector2i(137, 9))
+	view.explored_opacity = 0.4
+	for revealed in [false, true]:
+		view.field.reset(revealed)
+		view.field.paint_circle(Vector2i(128, 0), 4, not revealed)
+		view.field.paint_circle(Vector2i(0, 8), 1, not revealed)
+		view.update_shader_grid_data()
+		var save := view.field.snapshot()
+		expect(view.field.restore(save, false))
+		view.update_shader_grid_data()
+		view.field.paint_circle(Vector2i(129, 3), 2)
+		view.update_shader_grid_data()
+		var max_error := 0.0
+		for patch in view._patches.values():
+			var image: Image = patch.image
+			for y in image.get_height():
+				for x in image.get_width():
+					var cell: Vector2i = patch.rect.position + Vector2i(x, y) - Vector2i.ONE
+					max_error = maxf(max_error, absf(image.get_pixel(x, y).a - _alpha(view.field, cell)))
+		expect_equal(view._patches.size(), 2)
+		expect(max_error <= 1.0 / 255.0 + 0.00001)
+	view.free()
+
+
+func _alpha(grid: EdgarFogGrid, cell: Vector2i) -> float:
+	var weights := [1, 4, 6, 4, 1]
+	var opacity := [1.0, 0.4, 0.0]
+	var total := 0.0
+	for y in 5:
+		for x in 5:
+			var sample := cell + Vector2i(x - 2, y - 2)
+			var state := grid.state_at(sample.clamp(Vector2i.ZERO, grid.size - Vector2i.ONE))
+			total += weights[x] * weights[y] * opacity[state]
+	return total / 256.0
+
+
 func test_resize_and_extreme_coordinates() -> void:
 	var fog := FogOfWarSprite2D.new()
 	fog.width = 12

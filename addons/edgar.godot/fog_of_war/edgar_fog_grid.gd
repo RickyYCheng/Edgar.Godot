@@ -9,17 +9,26 @@ enum State { HIDDEN, EXPLORED, VISIBLE }
 
 signal changed(cells: Rect2i)
 
+const REGION_SIDE := 128
+
 var size: Vector2i:
 	get: return _size
 
+## Cells outside modified_regions() are guaranteed to have this state.
+var base_state: State:
+	get: return _base
+
 ## Uniform grids can be rendered as one solid rectangle without a texture.
 ## -1 means that the field may contain a mixture of states.
-var uniform_state := -1
+var uniform_state: int:
+	get: return _base if _coverage.is_empty() else -1
 
 var _size := Vector2i.ZERO
 var _explored := PackedByteArray()
 var _visible := PackedByteArray()
-var _sight_bounds := Rect2i()
+var _base := State.HIDDEN
+var _coverage: Dictionary[Vector2i, Rect2i] = {}
+var _sight: Dictionary[Vector2i, Rect2i] = {}
 
 
 func _init(dimensions := Vector2i.ONE) -> void:
@@ -53,12 +62,18 @@ func state_at(cell: Vector2i) -> State:
 
 
 func reset(revealed := false) -> void:
-	uniform_state = State.VISIBLE if revealed else State.HIDDEN
+	_base = State.VISIBLE if revealed else State.HIDDEN
+	_coverage.clear()
+	_sight.clear()
 	var value := 255 if revealed else 0
 	_explored.fill(value)
 	_visible.fill(value)
-	_sight_bounds = Rect2i(Vector2i.ZERO, _size) if revealed else Rect2i()
 	changed.emit(Rect2i(Vector2i.ZERO, _size))
+
+
+## Conservative coverage for a newly attached view. Empty on uniform resets.
+func modified_regions() -> Array[Rect2i]:
+	return _coverage.values()
 
 
 func snapshot() -> PackedByteArray:
@@ -69,24 +84,59 @@ func snapshot() -> PackedByteArray:
 func restore(data: PackedByteArray, visible := true) -> bool:
 	if data.size() != _explored.size():
 		return false
-	uniform_state = -1
 	_explored = data.duplicate()
-	_visible = data.duplicate() if visible else PackedByteArray()
-	_visible.resize(data.size())
-	_sight_bounds = Rect2i(Vector2i.ZERO, _size) if visible else Rect2i()
+	if visible:
+		_visible = data.duplicate()
+	else:
+		_visible.fill(0)
+	_base = State.HIDDEN
+	if data.count(255) > data.size() / 2:
+		_base = State.VISIBLE if visible else State.EXPLORED
+	_index_snapshot(0 if _base == State.HIDDEN else 255)
+	_sight.clear()
+	if visible and _base == State.HIDDEN:
+		_sight.assign(_coverage)
 	changed.emit(Rect2i(Vector2i.ZERO, _size))
 	return true
 
 
-func begin_visibility_pass() -> void:
-	if not _sight_bounds.has_area():
+func _index_snapshot(background: int) -> void:
+	_coverage.clear()
+	if _explored.count(background) == _explored.size():
 		return
-	if uniform_state == State.VISIBLE:
-		uniform_state = State.EXPLORED
-	var previous := _sight_bounds
-	_sight_bounds = Rect2i()
+	# Skip unchanged rows in native code. Non-byte-aligned rows share an
+	# edge byte, so clip each candidate run to this row.
+	for y in _size.y:
+		var start := y * _size.x
+		var row := _explored.slice(start >> 3, (start + _size.x + 7) >> 3)
+		if row.count(background) == row.size():
+			continue
+		var i := 0
+		while i < row.size():
+			if row[i] == background:
+				i += 1
+				continue
+			var first := maxi(0, i * 8 - (start & 7))
+			var end := row.find(background, i)
+			i = end if end >= 0 else row.size()
+			var last := mini(_size.x, i * 8 - (start & 7))
+			_remember(_coverage, Rect2i(first, y, last - first, 1))
+
+
+func begin_visibility_pass() -> void:
+	if _base == State.VISIBLE:
+		_base = State.EXPLORED
+		_visible.fill(0)
+		_sight.clear()
+		changed.emit(Rect2i(Vector2i.ZERO, _size))
+		return
+	if _sight.is_empty():
+		return
+	var previous := _sight.values()
+	_sight.clear()
 	_visible.fill(0)
-	changed.emit(previous)
+	for cells in previous:
+		changed.emit(cells)
 
 
 func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
@@ -94,6 +144,12 @@ func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 		return
 	# Avoid overflowing a signed 64-bit sum for coordinates near Vector2i.MIN.
 	var squared := float(radius) * radius
+	var far_x := maxf(absf(center.x), absf(size.x - 1 - center.x))
+	var far_y := maxf(absf(center.y), absf(size.y - 1 - center.y))
+	if far_x * far_x + far_y * far_y <= squared:
+		if uniform_state != (State.VISIBLE if reveal else State.HIDDEN):
+			reset(reveal)
+		return
 	var bounds := Rect2i(
 		clampi(center.x - radius, 0, size.x), clampi(center.y - radius, 0, size.y), 0, 0)
 	bounds.end = Vector2i(clampi(center.x + radius + 1, 0, size.x),
@@ -133,10 +189,21 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:
-	uniform_state = -1
-	if reveal:
-		_sight_bounds = _sight_bounds.merge(bounds) if _sight_bounds.has_area() else bounds
+	_remember(_coverage, bounds)
+	if reveal and _base != State.VISIBLE:
+		_remember(_sight, bounds)
 	changed.emit(bounds)
+
+
+## Keep distant observers separate and bound memory by the number of regions.
+func _remember(regions: Dictionary[Vector2i, Rect2i], bounds: Rect2i) -> void:
+	var first := bounds.position / REGION_SIDE
+	var last := (bounds.end - Vector2i.ONE) / REGION_SIDE
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var key := Vector2i(x, y)
+			var area := bounds.intersection(Rect2i(key * REGION_SIDE, Vector2i.ONE * REGION_SIDE))
+			regions[key] = area.merge(regions[key]) if regions.has(key) else area
 
 
 func _paint(index: int, reveal: bool) -> bool:

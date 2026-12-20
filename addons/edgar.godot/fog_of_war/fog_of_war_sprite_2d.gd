@@ -164,19 +164,26 @@ func _match_size() -> void:
 func _invalidate() -> void:
 	_patches.clear()
 	_dirty.clear()
+	queue_redraw()
 	if _field:
-		_on_changed(Rect2i(Vector2i.ZERO, _field.size))
+		_base = _field.base_state
+		for region in _field.modified_regions():
+			_mark(region)
 
 
 func _on_changed(cells: Rect2i) -> void:
 	_match_size()
-	queue_redraw()
-	if _field.uniform_state >= 0:
-		_base = _field.uniform_state
-		_patches.clear()
-		_dirty.clear()
+	if cells.size == _field.size:
+		_invalidate()
 		return
-	var area := cells.grow(3 if soft_edges else 1).intersection(Rect2i(Vector2i.ZERO, _field.size))
+	_mark(cells)
+	queue_redraw()
+
+
+func _mark(cells: Rect2i) -> void:
+	# Keep off-grid samples for the outer gutters, too.
+	var samples := cells.grow(3 if soft_edges else 1)
+	var area := samples.intersection(Rect2i(Vector2i.ZERO, _field.size))
 	if not area.has_area():
 		return
 	var first := area.position / Patch.SIDE
@@ -184,7 +191,7 @@ func _on_changed(cells: Rect2i) -> void:
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var key := Vector2i(x, y)
-			_dirty[key] = area.merge(_dirty[key]) if _dirty.has(key) else area
+			_dirty[key] = samples.merge(_dirty[key]) if _dirty.has(key) else samples
 
 
 func _draw() -> void:

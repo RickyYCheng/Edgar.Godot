@@ -3,7 +3,7 @@ extends RefCounted
 ## One small GPU texture per modified patch. An extra texel on all sides
 ## lets linear filtering sample across patch boundaries without a seam.
 
-const SIDE := 128
+const SIDE := EdgarFogGrid.REGION_SIDE
 const WEIGHTS := [1, 4, 6, 4, 1]
 
 var image: Image
@@ -19,23 +19,29 @@ func _init(region: Rect2i) -> void:
 
 func update(grid: EdgarFogGrid, dirty: Rect2i, opacity: float, smooth: bool) -> void:
 	var pixels := rect.grow(1)
-	var area := pixels.intersection(dirty) if texture else pixels
+	var area := pixels.intersection(dirty)
 	if not area.has_area():
 		return
 	var palette := [1.0, opacity, 0.0]
+	if not texture:
+		image.fill(Color(1, 1, 1, palette[grid.base_state]))
 	var edge := grid.size - Vector2i.ONE
 	var margin := 2 if smooth else 0
 	var horizontal := PackedFloat32Array()
 	horizontal.resize(area.size.x * (area.size.y + margin * 2))
+	var samples := PackedFloat32Array()
+	samples.resize(area.size.x + margin * 2)
 	# Separable five-tap blur. Only sample cells within two steps of the dirty patch.
 	for row in range(-margin, area.size.y + margin):
 		var y := clampi(area.position.y + row, 0, edge.y)
+		for i in samples.size():
+			var x := clampi(area.position.x + i - margin, 0, edge.x)
+			samples[i] = palette[grid.state_at(Vector2i(x, y))]
 		for column in area.size.x:
-			var alpha := 0.0
-			for dx in range(-margin, margin + 1):
-				var x := clampi(area.position.x + column + dx, 0, edge.x)
-				var state := grid.state_at(Vector2i(x, y))
-				alpha += palette[state] * (WEIGHTS[dx + 2] if smooth else 1)
+			var alpha := samples[column]
+			if smooth:
+				for dx in range(1, 5):
+					alpha += samples[column + dx] * WEIGHTS[dx]
 			horizontal[(row + margin) * area.size.x + column] = alpha
 	for row in area.size.y:
 		for column in area.size.x:

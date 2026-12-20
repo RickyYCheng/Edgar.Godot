@@ -277,7 +277,7 @@ func _post_process(renderer: EdgarRenderer2D, tiled_layer: String) -> void:
 > [!NOTE]  
 > Overrides are executed via signals under the hood, so you can still `await` them even when using the override approach.
 
-When overriding `_clear_tiles`, call `clear(tile_map_layer)` in your implementation if you want to emit the signal and allow other handlers to run as well.
+Call `clear(tile_map_layer)` from outside the hook to dispatch the signal. In `_clear_tiles`, use `super(tile_map_layer)` for the default clearing behavior. Calling `clear` in the hook would dispatch the same signal recursively.
 
 2) Signal-based (connect handlers)
 
@@ -355,7 +355,7 @@ See [col](#col-1) in Renderer section for details.
 
 ### LoadableEdgarRenderer2D
 
-A loadable renderer keeps its layout and mounts a **Payload Scene** when needed. The default payload can be a TileMapLayer or any scene containing nested TileMapLayers. To select a subset, set the root's `tile_map_layers` metadata to a nonempty array of unique relative NodePaths. Invalid entries reject the whole payload. Existing permanent layers are preserved.
+A loadable renderer keeps its layout and mounts a **Payload Scene** when needed. The default payload can be a TileMapLayer or any scene containing nested TileMapLayers. A root layer keeps its original scene name as its source unless you set `tiled_layer` explicitly. To select a subset, set the root's `tile_map_layers` metadata to a nonempty array of unique relative NodePaths. Invalid entries reject the whole payload. Existing permanent layers are preserved.
 
 | Stream mode | Activation |
 | --- | --- |
@@ -393,7 +393,7 @@ func reveal_party(fog: FogOfWarSprite2D, actors: Array[Node2D]) -> void:
 		fog.unfog(cell, 6)
 ```
 
-- `fog.field.state_at(cell)` returns `HIDDEN`, `EXPLORED` or `VISIBLE`. Use `field.changed(cells)` to update a separate view. Call `refresh_observer()` after restoring data under a stationary player.
+- `fog.field.state_at(cell)` returns `HIDDEN`, `EXPLORED` or `VISIBLE`. Use `field.changed(cells)` to update a separate view. One visibility pass can emit several rectangles for distant observers. A newly attached view can fill with `field.base_state` and read just `field.modified_regions()`. Call `refresh_observer()` after restoring data under a stationary player.
 - `unfog` and `refog` paint a cell or circle. `unfog_area` and `refog_area` accept a polygon in cell coordinates. `unfog_all` and `refog_all` reset the entire field. Brushes do not calculate line of sight through walls.
 - `global_to_grid` and `grid_to_global` account for centering, offset and node transforms. The latter returns the center of the clipped cell.
 - Save `field.size` and `field.snapshot()` together. The mask is row-major, low bit first, padded to 32 bits. Restore into a field of the same dimensions with `field.restore(bytes, false)` to start with explored cells and no active observers. A wrong byte count returns false. The legacy `grid` property reads and writes a whole snapshot.
