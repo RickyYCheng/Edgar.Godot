@@ -94,10 +94,16 @@ func restore(data: PackedByteArray, visible := true) -> bool:
 	return restore_region(Rect2i(Vector2i.ZERO, _size), data, data if visible else PackedByteArray())
 
 
+func _contains_region(area: Rect2i) -> bool:
+	# Avoid adding two potentially large signed Vector2i components.
+	return area.has_area() and contains(area.position) \
+		and area.size.x <= _size.x - area.position.x and area.size.y <= _size.y - area.position.y
+
+
 ## Return a tightly packed, independent copy even for non-byte-aligned rows.
 func read_region(area: Rect2i, visibility := false) -> PackedByteArray:
 	var result := PackedByteArray()
-	if not area.has_area() or not Rect2i(Vector2i.ZERO, _size).encloses(area):
+	if not _contains_region(area):
 		return result
 	var source := _visible if visibility else _explored
 	if area.size == _size:
@@ -110,7 +116,7 @@ func read_region(area: Rect2i, visibility := false) -> PackedByteArray:
 ## An absent visibility mask makes the restored cells explored or hidden.
 ## Callers can validate a batch with valid_region before applying any part.
 func valid_region(area: Rect2i, explored: PackedByteArray, visible := PackedByteArray()) -> bool:
-	if not area.has_area() or not Rect2i(Vector2i.ZERO, _size).encloses(area):
+	if not _contains_region(area):
 		return false
 	if explored.size() != mask_bytes(area.size):
 		return false

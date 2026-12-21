@@ -22,8 +22,10 @@ const COMPRESSED := 2
 const REGION_HEADER := 8
 
 
-## Empty regions select a complete save. Regions are in grid coordinates.
+## Empty regions select a complete save. Supply disjoint rectangles in grid coordinates.
 func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray:
+	if not field:
+		return PackedByteArray()
 	var areas: Array[Rect2i] = regions.duplicate()
 	if areas.is_empty():
 		areas.append(Rect2i(Vector2i.ZERO, field.size))
@@ -67,7 +69,7 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 
 ## Reject an incompatible size, bad bit mask or truncated batch before mutation.
 func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
-	if data.size() <= HEADER or data.decode_u32(0) != MAGIC:
+	if not field or data.size() <= HEADER or data.decode_u32(0) != MAGIC:
 		return false
 	if Vector2i(data.decode_u16(4), data.decode_u16(6)) != field.size:
 		return false
@@ -76,7 +78,8 @@ func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
 	var length := data.decode_u32(12)
 	var planes := 2 if flags & VISIBILITY else 1
 	var capacity := EdgarFogGrid.mask_bytes(field.size) * planes + count * (REGION_HEADER + 4 * planes)
-	if not count or flags & ~(VISIBILITY | COMPRESSED) or length > capacity:
+	if flags & ~(VISIBILITY | COMPRESSED) or not count or length > capacity \
+			or length < count * (REGION_HEADER + 4 * planes):
 		return false
 	var payload := data.slice(HEADER)
 	if flags & COMPRESSED:

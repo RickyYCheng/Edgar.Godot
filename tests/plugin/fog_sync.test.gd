@@ -40,6 +40,8 @@ func test_non_aligned_partial_rows_preserve_neighbors() -> void:
 			copy.begin_visibility_pass()
 			expect_equal(copy.state_at(Vector2i(40, 1)), State.EXPLORED)
 	expect_empty(field.read_region(Rect2i(-1, 1, 10, 4)))
+	expect_empty(field.read_region(Rect2i(2147483647, 0, 2, 1)))
+	expect_not(field.valid_region(Rect2i(2, 0, 2147483647, 1), PackedByteArray()))
 	expect_not(field.restore_region(Rect2i(2, 1, 2, 2), PackedByteArray([1, 0, 0, 0]), PackedByteArray([3, 0, 0, 0])))
 
 
@@ -180,6 +182,73 @@ func test_manual_interval_and_per_frame_coalescing() -> void:
 	field.reset()
 	expect_not(clock.pending)
 	clock.free()
+
+
+func test_one_snapshot_request_per_broken_frame_and_recovery_after_gap() -> void:
+	var source := _sample()
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	sender.max_packet_bytes = 64
+	sender.codec.compress = false
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	var packets: Array[PackedByteArray] = []
+	var requests := []
+	sender.packet_ready.connect(packets.append)
+	reader.snapshot_needed.connect(func(): requests.append(true))
+	sender.flush()
+	for i in 2:
+		expect(packets.size() >= 4)
+		var before := reader.field.snapshot()
+		expect(reader.receive_packet(packets[0]))
+		for packet in packets.slice(2):
+			expect_not(reader.receive_packet(packet))
+		expect_equal(requests.size(), i + 1)
+		expect_equal(reader.field.snapshot(), before)
+		for packet in sender.snapshot_packets():
+			expect(reader.receive_packet(packet))
+		expect(_same(source, reader.field))
+		packets.clear()
+		source.paint_circle(Vector2i(20, 12), 15, false)
+		sender.flush()
+	sender.free()
+	reader.free()
+
+
+func test_packet_listener_can_edit_without_interleaving_revisions_or_old_maps() -> void:
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	var source := _sample()
+	sender.max_packet_bytes = 64
+	sender.codec.compress = false
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	var sent := []
+	var frames := []
+	sender.packet_ready.connect(func(packet: PackedByteArray):
+		sent.append(packet)
+		if sent.size() == 1:
+			source.paint_circle(Vector2i.ZERO)
+			expect_equal(sender.flush(), 0)
+		expect(reader.receive_packet(packet))
+	)
+	sender.published.connect(func(serial: int, count: int, bytes: int):
+		frames.append([serial, count, bytes]))
+	var bytes := sender.flush()
+	expect_equal(frames, [[1, sent.size(), bytes]])
+	expect(sender.pending)
+	expect_equal(reader.field.state_at(Vector2i.ZERO), State.HIDDEN)
+	sender.flush()
+	expect(_same(source, reader.field))
+	expect_equal(frames.size(), 2)
+	var prior := sent.size()
+	sender.packet_ready.connect(func(_packet): sender.bind_field(null), CONNECT_ONE_SHOT)
+	sender.flush(true)
+	expect_equal(sent.size(), prior + 1)
+	expect_equal(frames.size(), 2)
+	expect_not(sender.pending)
+	sender.free()
+	reader.free()
 
 
 func test_late_join_does_not_consume_another_readers_pending_pass() -> void:

@@ -9,6 +9,8 @@ extends Node
 enum Timing { ON_CHANGE, INTERVAL, MANUAL }
 
 signal packet_ready(packet: PackedByteArray)
+## One notification per flush, after the last packet. Excludes transport overhead.
+signal published(revision: int, packet_count: int, byte_count: int)
 signal applied(revision: int)
 ## A missing baseline or gap requires a fresh snapshot from the publisher.
 signal snapshot_needed
@@ -47,11 +49,13 @@ var pending: bool:
 var _field: EdgarFogGrid
 var _stream := 0
 var _publishing := false
+var _sending := false
 var _revision := 0
 var _full := false
 var _dirty: Dictionary[Vector2i, Rect2i] = {}
 var _elapsed := 0.0
 var _has_baseline := false
+var _awaiting_snapshot := false
 var _incoming := PackedByteArray()
 var _incoming_revision := 0
 var _incoming_size := 0
@@ -75,6 +79,7 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 	_stream = stream_id & 0xffffffff
 	_publishing = publish and value != null
 	_has_baseline = false
+	_awaiting_snapshot = false
 	_revision = 0
 	_incoming.clear()
 	_incoming_size = 0
@@ -113,7 +118,7 @@ func _process(delta: float) -> void:
 ## Use from end-of-turn logic, a fixed network tick or a save checkpoint.
 ## Returns wire bytes, including fragment headers but excluding RPC overhead.
 func flush(force_full := false) -> int:
-	if not _publishing or (not pending and not force_full):
+	if _sending or not _publishing or (not pending and not force_full):
 		return 0
 	var full := force_full or _full or not send_deltas
 	var areas: Array[Rect2i] = []
@@ -122,6 +127,7 @@ func flush(force_full := false) -> int:
 	var packets := _fragment(codec.encode(field, areas), _revision + 1, full)
 	if packets.is_empty():
 		return 0
+	_sending = true
 	_revision += 1
 	_full = false
 	_dirty.clear()
@@ -131,6 +137,12 @@ func flush(force_full := false) -> int:
 	for packet in packets:
 		total += packet.size()
 		packet_ready.emit(packet)
+		# A listener can leave a map while packets are being dispatched.
+		if _revision == 0:
+			_sending = false
+			return total
+	published.emit(_revision, packets.size(), total)
+	_sending = false
 	return total
 
 
@@ -177,6 +189,7 @@ func receive_packet(packet: PackedByteArray) -> bool:
 	if not (size_flags & FULL) and (not _has_baseline or serial != _revision + 1):
 		return _resync()
 	if offset == 0:
+		_awaiting_snapshot = false
 		_incoming.clear()
 		_incoming_revision = serial
 		_incoming_size = size_flags
@@ -197,7 +210,9 @@ func receive_packet(packet: PackedByteArray) -> bool:
 func _resync() -> bool:
 	_incoming.clear()
 	_incoming_size = 0
-	if _has_baseline:
-		_has_baseline = false
-	snapshot_needed.emit()
+	_has_baseline = false
+	# All remaining fragments of a broken frame require the same snapshot.
+	if not _awaiting_snapshot:
+		_awaiting_snapshot = true
+		snapshot_needed.emit()
 	return false
