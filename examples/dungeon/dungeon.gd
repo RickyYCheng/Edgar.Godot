@@ -6,7 +6,8 @@ extends Node2D
 const Ink := preload("../shared/ink.gd")
 const Vault := preload("vault.gd")
 const CHARCOAL := preload("../fog_of_war/charcoal.gdshader")
-const STEP := preload("walker.gd").STEP
+const Walker := preload("walker.gd")
+const STEP := Walker.STEP
 const FEET := Vector2(0, 38)
 
 @export_enum("Vault:0", "Sight:1", "Streaming:2", "Graph:4", "Co-op:6") var page := 0
@@ -36,6 +37,7 @@ var _has_fog := false
 var _streams := false
 var _zoom := 1.0
 var _focus := Vector2.ZERO
+var _previous_target := Vector2.ZERO
 var _anchor := Vector2.ZERO
 var _frame := Rect2()
 
@@ -129,8 +131,7 @@ func _framing(snap := false) -> void:
 	margins.overview = not close and not _has_fog and page == 0
 	margins.queue_redraw()
 	if snap:
-		world.scale = Vector2.ONE * _zoom
-		_camera(1.0)
+		_camera(0.0, true)
 
 
 func _view_rect() -> Rect2:
@@ -139,7 +140,9 @@ func _view_rect() -> Rect2:
 	return Rect2(48, 111, 1184, 508)
 
 
-func _camera(weight: float) -> void:
+func _camera(delta: float, snap := false) -> void:
+	var elapsed := delta * 11.0
+	var weight := 1.0 if snap else 1.0 - exp(-elapsed)
 	var bounds := Rect2(vault.floor_map.bounds)
 	bounds = Rect2(bounds.position * Vault.TILE, bounds.size * Vault.TILE)
 	world.scale = world.scale.lerp(Vector2.ONE * _zoom, weight)
@@ -149,7 +152,8 @@ func _camera(weight: float) -> void:
 		var first := (bounds.position + Vector2(500, 214) / _zoom).min(wanted)
 		var last := (bounds.end - Vector2(230, 222) / _zoom).max(wanted)
 		wanted = (player.position - FEET).clamp(first, last)
-	_focus = _focus.lerp(wanted, weight)
+	_focus = wanted if snap else Walker.follow(_focus, _previous_target, wanted, elapsed)
+	_previous_target = wanted
 	_anchor = _anchor.lerp(_frame.get_center(), weight)
 	world.position = _anchor - _focus * world.scale
 	chart.position.y = lerpf(chart.position.y, 90.0 if close else 271.0, weight)
@@ -275,4 +279,4 @@ func _process(delta: float) -> void:
 	if companion.visible:
 		companion.walk(Vault.pixel(remote_cell) + FEET, delta)
 		chart.companion = (companion.position - FEET) / Vault.TILE
-	_camera(1.0 - exp(-delta * 10.0))
+	_camera(delta)

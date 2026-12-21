@@ -147,6 +147,38 @@ func test_walk_stays_in_motion_between_cells_at_different_frame_rates() -> void:
 	game.free()
 
 
+func test_camera_keeps_a_constant_lead_through_uneven_frames() -> void:
+	var game := _start(0)
+	game.set_physics_process(false)
+	game.set_process(false)
+	for sequence in [[12, 12, 12, 12, 12, 36], [8, 13, 14, 24, 19]]:
+		game._generate(7)
+		game.walk_to(game.vault.centers.Shrine)
+		var elapsed := 0.0
+		var ticks := 0.0
+		var frame := 0
+		var left := INF
+		var right := -INF
+		var start: float = game.world.position.x
+		while elapsed < 4.4:
+			var dt := float(sequence[frame % sequence.size()]) * 0.001
+			frame += 1
+			elapsed += dt
+			ticks += dt
+			while ticks >= 1.0 / 60 - 0.000001:
+				game._physics_process(1.0 / 60)
+				ticks -= 1.0 / 60
+			game._process(dt)
+			# Skip the initial acceleration and the map's left camera limit.
+			if elapsed > 1.75:
+				var x: float = game.player.get_global_transform_with_canvas().origin.x
+				left = minf(left, x)
+				right = maxf(right, x)
+		expect(game.world.position.x < start - 500)
+		expect(right - left < 0.5, "On-screen drift was %.3f pixels" % (right - left))
+	game.free()
+
+
 func test_walk_moves_the_pin_without_repainting_the_plan_or_guide() -> void:
 	var game := _start(0)
 	game.set_physics_process(false)
