@@ -48,7 +48,11 @@ func _welcome() -> void:
 	_refresh_rooms()
 	party.send_map(edgar_renderer.seed, generation)
 	_send_state()
-	_snapshot()
+	# The example has one guest. Initialize its baseline exactly once, even
+	# in manual mode, and leave the clock idle until something changes.
+	if _has_fog:
+		sync.bind_field(fog.field, generation)
+		sync.flush()
 	_guide()
 
 
@@ -62,8 +66,7 @@ func _left(message: String) -> void:
 	chart.companion = Vector2.INF
 	_remote_step = Vector2i.ZERO
 	_clear_route()
-	if _has_fog:
-		sync.bind_field(fog.field, generation)
+	sync.bind_field(null)
 	_sight()
 	_refresh_rooms()
 	_guide()
@@ -73,10 +76,9 @@ func _generate(value: int) -> void:
 	if party.guest:
 		return
 	_status = ""
+	var previous := generation
 	super(value)
-	if _has_fog:
-		sync.bind_field(fog.field, generation)
-	if party.paired:
+	if party.paired and generation != previous:
 		_welcome()
 
 
@@ -213,7 +215,8 @@ func _guide() -> void:
 	if _has_fog:
 		if party.paired:
 			hud.detail += "    " + ("FOG REV %d" % sync.revision if party.guest else _transfer)
-		var mode: String = ["ON CHANGE", "0.5 S", "MANUAL"][sync.timing]
+		var period := "INTERVAL" if party.guest else String.num(sync.interval, 3) + " S"
+		var mode: String = ["ON CHANGE", period, "MANUAL"][sync.timing]
 		info.append(("T " if not party.guest else "") + mode)
 		if not party.guest and sync.timing == EdgarFogSync.Timing.MANUAL:
 			info.append("P SEND")

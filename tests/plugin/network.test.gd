@@ -58,13 +58,20 @@ func _walk(game: Node, target: Vector2i) -> void:
 func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
+	var transfers := []
+	host.sync.published.connect(func(serial, _count, _bytes): transfers.append(serial))
 	host._generate(8)
 	_walk(host, host.vault.keys[0])
 	expect_equal(host.hud.count, 1)
+	expect_equal(host.sync.field, null)
+	expect_equal(host.sync.flush(true), 0)
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		await Vest.get_tree().process_frame
+		expect_equal(transfers, [1])
+		expect_not(host.sync.pending)
 		expect_equal(host.chart.discovered, guest.chart.discovered)
 		expect("PKT" in host.hud.detail)
 		expect_equal(host.edgar_renderer.layout, guest.edgar_renderer.layout)
@@ -86,6 +93,8 @@ func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
 		guest.party.close()
 		expect(await _wait_for(func(): return not host.companion.visible))
+		expect_equal(host.sync.field, null)
+		expect_equal(guest.sync.field, null)
 		expect_not(guest.player.guest)
 		expect(await _join(host, guest))
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
@@ -119,8 +128,10 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		expect_equal(host.chart.discovered, guest.chart.discovered)
 		host.sync.timing = EdgarFogSync.Timing.INTERVAL
 		host.sync.interval = 0.06
+		var next: int = host.sync.revision + 1
 		host._step(Vector2i.DOWN)
-		expect(await _wait_for(func(): return guest.sync.revision == 2 and _equal_fog(host, guest)))
+		expect("0.06 S" in host.hud.status)
+		expect(await _wait_for(func(): return guest.sync.revision == next and _equal_fog(host, guest)))
 	_release_peers(host, guest)
 
 
@@ -142,6 +153,32 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 		guest.party.close()
 		expect(await _wait_for(func(): return not host.rooms.chunks.Entry.is_loaded()))
 		expect(host.rooms.chunks.Shrine.is_loaded())
+	_release_peers(host, guest)
+
+
+func test_guest_can_continue_offline_and_host_after_server_disconnects() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return guest.sync.revision == 1))
+		guest._step(Vector2i.RIGHT)
+		host.party.close()
+		expect(await _wait_for(func(): return not guest.party.peer))
+		expect_not(guest.party.waiting)
+		expect_not(guest.companion.visible)
+		expect_equal(guest.sync.field, null)
+		var position: Vector2i = guest.cell
+		guest._step(Vector2i.DOWN)
+		expect_equal(guest.cell, position + Vector2i.DOWN)
+		expect_equal(guest.fog.field.state_at(guest.cell - guest.fog_origin), EdgarFogGrid.State.VISIBLE)
+		guest._generate(16)
+		expect(await _join(guest, host))
+		expect(await _wait_for(func(): return _equal_fog(guest, host)))
+		expect_equal(host.edgar_renderer.seed, 16)
+		expect(guest.party.hosting and host.party.guest)
 	_release_peers(host, guest)
 
 
