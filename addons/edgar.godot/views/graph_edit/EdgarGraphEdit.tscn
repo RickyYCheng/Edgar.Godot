@@ -27,7 +27,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 right_disconnects = true
-minimap_enabled = false
 show_zoom_label = true
 
 [node name="MenuButton" type="MenuButton" parent="GraphEdit" unique_id=846755603]

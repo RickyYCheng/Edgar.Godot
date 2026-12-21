@@ -42,6 +42,25 @@ func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
 	editor.free()
 
 
+func test_graph_nodes_follow_the_host_theme() -> void:
+	var editor: EdgarGraphEdit = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	editor.graph_resource = _level()
+	var node: EdgarGraphNode = editor.graph_nodes["A"]
+	for style in ["panel", "panel_selected", "titlebar", "titlebar_selected"]:
+		expect_not(node.has_theme_stylebox_override(style))
+	var theme := Theme.new()
+	editor.theme = theme
+	for color in [Color.BLACK, Color.WHITE]:
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = color
+		theme.set_stylebox("panel", "GraphNode", panel)
+		await Vest.get_tree().process_frame
+		expect_equal(node.get_theme_stylebox("panel"), panel)
+		expect(node.line_edit.visible)
+	editor.free()
+
+
 func test_pivots_are_scoped_to_each_graph_and_changes_are_idempotent() -> void:
 	var first: EdgarGraphEdit = GRAPH.instantiate()
 	var second: EdgarGraphEdit = GRAPH.instantiate()

@@ -55,55 +55,8 @@ func _has_sibling(candidate: String) -> bool:
 
 
 func _ready() -> void:
-	var rename := Button.new()
-	rename.flat = true
-	rename.tooltip_text = "Rename room"
-	if has_theme_icon("Edit", "EditorIcons"):
-		rename.icon = get_theme_icon("Edit", "EditorIcons")
-	else:
-		rename.text = "✎"
-	rename.pressed.connect(_edit_name)
-	get_titlebar_hbox().add_child(rename)
 	line_edit.focus_exited.connect(_finish_edit)
 	line_edit.gui_input.connect(_name_input)
-	is_pivot_button.toggled.connect(_style.unbind(1))
-	room_type_button.item_selected.connect(_style.unbind(1))
-	_style()
-
-
-func _style() -> void:
-	var accent := Color("6eceb8") if room_type_button.selected == 0 else Color("94acff")
-	if is_pivot_button.button_pressed:
-		accent = Color("ffc46b")
-	var base := get_theme_color("base_color", "Editor") if has_theme_color("base_color", "Editor") else Color("30344a")
-	var text_color := get_theme_color("font_color", "Label")
-	for box_name in ["panel", "panel_selected", "titlebar", "titlebar_selected"]:
-		var box := StyleBoxFlat.new()
-		var header: bool = box_name.begins_with("titlebar")
-		var selected_box: bool = box_name.ends_with("_selected")
-		box.bg_color = base.lerp(accent, 0.24 if header else 0.04)
-		box.border_color = accent if selected_box else base.lerp(accent, 0.48)
-		box.set_border_width_all(2 if selected_box else 1)
-		box.set_content_margin_all(7)
-		if header:
-			box.corner_radius_top_left = 8
-			box.corner_radius_top_right = 8
-			box.border_width_bottom = 0
-			box.border_width_top = 3
-		else:
-			box.corner_radius_bottom_left = 8
-			box.corner_radius_bottom_right = 8
-			box.border_width_top = 0
-		add_theme_stylebox_override(box_name, box)
-	add_theme_color_override("title_color", text_color)
-	set_slot_color_left(0, accent)
-	set_slot_color_right(0, accent)
-
-
-func _edit_name() -> void:
-	line_edit.show()
-	line_edit.grab_focus()
-	line_edit.select_all()
 
 
 func _name_input(event: InputEvent) -> void:
@@ -115,8 +68,6 @@ func _name_input(event: InputEvent) -> void:
 
 func _finish_edit() -> void:
 	room_name = line_edit.text
-	line_edit.hide()
-	reset_size()
 
 
 func refresh_layer_options(layer_names: Array) -> void:
@@ -146,7 +97,6 @@ func set_data(data: Dictionary) -> void:
 		edgar_layer_button.select(clampi(int(data.get("edgar_layer", 0)), 0, edgar_layer_button.item_count - 1))
 	is_pivot_button.button_pressed = data.get("is_pivot", false)
 	repeat_mode_button.select(clampi(int(data.get("repeat_mode", -1)) + 1, 0, 3))
-	_style()
 
 
 func _on_line_edit_text_submitted(_new_text: String) -> void:
