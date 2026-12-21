@@ -1,18 +1,44 @@
-# Edgar.Godot
+<h1 align="center">Edgar.Godot</h1>
 
-Generate connected 2D rooms and corridors from a graph and reusable Godot or Tiled templates.
+<p align="center">
+  Build 2D dungeons and platformers from room graphs and handcrafted templates in Godot 4.8.
+</p>
 
-Copy `addons/edgar.godot` to your project and enable **Edgar.Godot** under **Project Settings → Plugins**. The default kernel uses GDScript. Open this repository in Godot 4.8 and press **F5** to run the examples.
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#your-first-level">Your first level</a> ·
+  <a href="addons/edgar.godot/reference.md">API reference</a>
+</p>
 
-**Tab** opens the example list. **1–7** switch directly, **G** changes the seed and **R** replays it. For co-op, run the same example (**2**, **3** or **7**) twice. Press **H** in one window and **J** in the other. Set the **Party** address and port for LAN play.
+![Secret Passages shows a graph of seven rooms beside the playable dungeon generated from it. Matching numbers identify the same room in both views.](.github/secret-passages.png)
 
-1. Use **Project → Tools → Create Edgar Room Template Scene 2D**. Paint the `col` layer, edit the boundary and doors, then save.
-2. In **Edgar**, create a graph, add templates to layers and connect rooms. Give each corridor two neighbors.
-3. Add **EdgarRenderer2D**, set **Level** and **Tile Map Layers**, and enable **Generate On Ready**. See the [plugin API](addons/edgar.godot/reference.md).
+In **Secret Passages**, you can reach the Gallery (4) from the Forge (2) through either the Shrine (3) or the Crypt (6). Regenerate the layout and both routes stay intact.
 
-## Tests
+The **graph** defines which rooms connect. **Room templates** define the shape, doors and contents of each room. Edgar picks compatible templates, fits them together and paints the result onto Godot `TileMapLayer` nodes. Templates can be Godot scenes or Tiled maps.
 
-Run from the project root with Godot 4.8. [Vest](addons/vest/LICENSE) is included for development.
+## Try it
+
+Open this repository in Godot 4.8 and press **F5**, then **5** for [Secret Passages](examples/random_graph/random_graph_test.tscn). Press **L** to rearrange the same rooms, **G** to generate new connections or **R** to replay the current layout. Click a room card to walk there.
+
+Press **Tab** to explore all seven examples, including [a side-scrolling platformer](examples/custom_renderer/edgar_renderer_2d.tscn), [a minimap with fog of war](examples/minimap/minimap-test.tscn) and [room streaming with shared sight](examples/network/network_test.tscn).
+
+## Installation
+
+Copy [`addons/edgar.godot`](addons/edgar.godot) into your project's `addons` directory. Enable **Edgar.Godot** in **Project Settings → Plugins**. The default generator runs in GDScript with the standard Godot editor.
+
+## Your first level
+
+1. Choose **Project → Tools → Create Edgar Room Template Scene 2D**. Paint the `col` layer, mark the room boundary and doors, then save.
+2. In the **Edgar** workspace, choose **New Graph**. Assign templates to a layer, add rooms and connect them. Each corridor needs two neighbors.
+3. Add an `EdgarRenderer2D` and a matching `col` tile layer to your scene. Set **Level** and **Tile Map Layers**, then enable **Generate On Ready**.
+
+See the [API reference](addons/edgar.godot/reference.md) for seeded generation, custom rendering, minimaps, streaming and multiplayer fog.
+
+<details>
+<summary>Run the tests</summary>
+
+Run these commands from the project root with Godot 4.8. [Vest](addons/vest/LICENSE) is included.
 
 ```sh
 godot --headless --import
@@ -20,4 +46,6 @@ godot --headless --script res://tests/run.gd
 godot --headless --script res://tests/gdscript/run.gd
 ```
 
-[MIT](LICENSE) · [Edgar-DotNet](https://github.com/OndrejNepozitek/Edgar-DotNet) · [YATI](addons/edgar.godot/proxy/yati/runtime/LICENSE)
+</details>
+
+[MIT license](LICENSE) · [Edgar-DotNet](https://github.com/OndrejNepozitek/Edgar-DotNet) · [YATI](addons/edgar.godot/proxy/yati/runtime/LICENSE)
