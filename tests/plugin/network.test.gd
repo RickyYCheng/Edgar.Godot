@@ -137,6 +137,11 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		var next: int = host.sync.revision + 1
 		host._step(Vector2i.DOWN)
 		expect("0.06 S" in host.hud.status)
+		# The guest still sees the same cells. Only the position should change.
+		expect(await _wait_for(func(): return guest.remote_cell == host.cell and not host.sync.pending))
+		expect_equal(guest.sync.revision, next - 1)
+		expect(_equal_fog(host, guest))
+		host._step(Vector2i.DOWN)
 		expect(await _wait_for(func(): return guest.sync.revision == next and _equal_fog(host, guest)))
 	_release_peers(host, guest)
 
@@ -198,4 +203,41 @@ func test_mismatched_example_does_not_share_a_map() -> void:
 	expect(await _wait_for(func(): return guest.party.peer == null))
 	expect_not(host.party.paired)
 	expect_not(guest.companion.visible)
+	_release_peers(host, guest)
+
+
+func test_movement_batch_preserves_acks_and_suppresses_blocked_host_steps() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	var states := []
+	guest.party.state_received.connect(func(a, b, _keys, _won, _timing, ack): states.append([a, b, ack]))
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return guest.sync.revision == 1))
+		expect_equal(states.size(), 1)
+		var revision: int = host.sync.revision
+		host._step(Vector2i.ZERO)
+		expect_not(host.party.is_processing())
+		expect_equal(host.sync.revision, revision)
+		host._request(Vector2i.RIGHT)
+		host._physics_process(0.2)
+		host._step(Vector2i.DOWN)
+		expect(await _wait_for(func(): return guest.cell == host.remote_cell and guest.remote_cell == host.cell))
+		expect_equal(states.size(), 2)
+		expect_equal(states.back(), [host.cell, host.remote_cell, true])
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		# Reach the top wall of the chamber. A refused input still needs an ack.
+		var up := Vector2i.UP
+		for i in 8:
+			var cell: Vector2i = guest.cell
+			guest._step(up)
+			expect(await _wait_for(func(): return not guest.party.waiting))
+			if guest.cell == cell:
+				break
+		expect_not(guest.vault.floor_map.can_step(guest.cell, guest.cell + up) and not guest.vault.blocked(guest.cell + up))
+		expect(states.back()[2])
+		var old: Vector2i = guest.cell
+		guest._step(Vector2i.DOWN)
+		expect(await _wait_for(func(): return guest.cell != old and not guest.party.waiting))
 	_release_peers(host, guest)

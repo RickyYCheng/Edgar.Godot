@@ -47,8 +47,8 @@ func _welcome() -> void:
 	_remote_cooldown = 0
 	_sight()
 	_refresh_rooms()
-	party.send_map(edgar_renderer.seed, generation)
-	_send_state()
+	party.send_map(edgar_renderer.seed, generation, cell, remote_cell,
+		vault.collected, vault.escaped, sync.timing)
 	# The example has one guest. Initialize its baseline exactly once, even
 	# in manual mode, and leave the clock idle until something changes.
 	if _has_fog:
@@ -173,12 +173,15 @@ func _physics_process(delta: float) -> void:
 	if party.hosting and party.paired:
 		_remote_cooldown = _remote_cooldown - delta if _remote_cooldown > 0 else 0.0
 		if _remote_cooldown <= 0.000001 and _remote_step != Vector2i.ZERO:
+			var previous := remote_cell
 			remote_cell = vault.step(remote_cell, _remote_step)
 			_remote_step = Vector2i.ZERO
 			_remote_cooldown += STEP
-			_sight()
-			_refresh_rooms()
-			_rewards()
+			if remote_cell != previous:
+				_sight()
+				_refresh_rooms()
+				_rewards()
+			# The guest must also be able to continue after a rejected move.
 			_send_state(true)
 	if party.waiting:
 		# The round trip is part of the step, not an extra delay after it.
@@ -191,8 +194,10 @@ func _step(dir: Vector2i) -> void:
 	if party.guest:
 		party.request_move(dir)
 	else:
+		var previous := cell
 		super(dir)
-		_send_state()
+		if cell != previous:
+			_send_state()
 
 
 func _guide() -> void:

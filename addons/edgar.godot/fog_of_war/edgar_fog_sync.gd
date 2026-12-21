@@ -43,7 +43,12 @@ const MAX_FRAME := 72 * 1024 * 1024
 		if interval != value:
 			interval = value
 			schedule_changed.emit()
-@export var send_deltas := true
+## Retain a packed copy of the last published planes to skip unchanged cells.
+@export var send_deltas := true:
+	set(value):
+		if send_deltas != value:
+			send_deltas = value
+			_request_full()
 ## Includes this node's fragment header. Reserve space for your transport.
 @export_range(64, 60000, 1, "suffix:B") var max_packet_bytes := 1000:
 	set(value):
@@ -64,6 +69,7 @@ var _revision := 0
 var _full := false
 var _dirty: Dictionary[Vector2i, Rect2i] = {}
 var _elapsed := 0.0
+var _sent: EdgarFogGrid.Baseline
 var _has_baseline := false
 var _awaiting_snapshot := false
 var _incoming := PackedByteArray()
@@ -100,6 +106,7 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 
 
 func _request_full() -> void:
+	_sent = null
 	_dirty.clear()
 	_full = _publishing
 	_update_clock()
@@ -109,9 +116,10 @@ func _mark(area: Rect2i) -> void:
 	if _full:
 		return
 	if area.size == field.size or not send_deltas:
-		_request_full()
-		return
-	EdgarFogGrid.merge_region(_dirty, area)
+		_dirty.clear()
+		_full = true
+	else:
+		EdgarFogGrid.merge_region(_dirty, area)
 	_update_clock()
 
 
@@ -131,18 +139,32 @@ func flush(force_full := false) -> int:
 	if _sending or not _publishing or (not pending and not force_full):
 		return 0
 	var full := force_full or _full or not send_deltas
+	if full and not force_full and _sent and _sent.matches(field):
+		_clear_pending()
+		return 0
 	var areas: Array[Rect2i] = []
 	if not full:
 		areas = _dirty.values()
-	var packets := _fragment(codec.encode(field, areas), _revision + 1, full)
+	var payload: PackedByteArray
+	if full or not _sent:
+		payload = codec.encode(field, areas)
+	else:
+		var edits := _sent.changes(field, areas, EdgarFogCodec.MAX_EDITS if codec.compress else 0)
+		if edits.is_empty():
+			_clear_pending()
+			return 0
+		payload = codec.encode_delta(field, areas, edits)
+	var packets := _fragment(payload, _revision + 1, full)
 	if packets.is_empty():
 		return 0
+	if send_deltas:
+		if full or not _sent:
+			_sent = EdgarFogGrid.Baseline.new(field, codec.include_visibility)
+		else:
+			_sent.update(field, areas)
 	_sending = true
 	_revision += 1
-	_full = false
-	_dirty.clear()
-	_elapsed = 0.0
-	_update_clock()
+	_clear_pending()
 	var total := 0
 	for packet in packets:
 		total += packet.size()
@@ -156,11 +178,22 @@ func flush(force_full := false) -> int:
 	return total
 
 
+func _clear_pending() -> void:
+	_full = false
+	_dirty.clear()
+	_elapsed = 0.0
+	_update_clock()
+
+
 ## Send only to a new or reconnecting reader. Existing readers retain their
 ## sequence and any local edits waiting for the next scheduled flush.
 func snapshot_packets() -> Array[PackedByteArray]:
 	if not _publishing:
 		return []
+	if pending:
+		# A joining reader sees the current pass. Include all pending cells
+		# next time, even those restored to their previously published state.
+		_sent = null
 	return _fragment(codec.encode(field), _revision, true)
 
 

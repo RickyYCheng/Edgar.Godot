@@ -12,13 +12,15 @@ extends Resource
 		if include_visibility != value:
 			include_visibility = value
 			emit_changed()
-## Use Zstandard only when the resulting payload is smaller.
+## Use compact cell updates or Zstandard when they save space.
 @export var compress := true
 
 const MAGIC := 0x31474645 # EFG1
 const HEADER := 16
 const VISIBILITY := 1
 const COMPRESSED := 2
+const CELLS := 4
+const MAX_EDITS := 512
 const REGION_HEADER := 8
 
 
@@ -29,6 +31,8 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 	var areas: Array[Rect2i] = regions.duplicate()
 	if areas.is_empty():
 		areas.append(Rect2i(Vector2i.ZERO, field.size))
+	elif compress and areas.size() <= MAX_EDITS and areas.all(_single_cell):
+		return _encode_cells(field, areas)
 	if areas.size() > 65535:
 		return PackedByteArray()
 	var payload := PackedByteArray()
@@ -49,15 +53,32 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 		payload.append_array(data)
 		if include_visibility:
 			payload.append_array(field.read_region(area, true))
+	return _frame(field.size, areas.size(), payload, VISIBILITY if include_visibility else 0)
+
+
+## Choose between complete dirty rectangles and their net cell edits.
+## Both candidates go through encode, including for a custom codec.
+func encode_delta(field: EdgarFogGrid, areas: Array[Rect2i], edits: Array[Rect2i]) -> PackedByteArray:
+	if not compress or is_same(areas, edits):
+		return encode(field, areas)
+	var cells := encode(field, edits)
+	if not cells.is_empty() and cells.size() <= HEADER + REGION_HEADER + 4:
+		return cells
+	var rectangles := encode(field, areas)
+	if cells.is_empty() or (not rectangles.is_empty() and rectangles.size() < cells.size()):
+		return rectangles
+	return cells
+
+
+func _frame(size: Vector2i, count: int, payload: PackedByteArray, flags: int) -> PackedByteArray:
 	var output := PackedByteArray()
 	output.resize(HEADER)
 	output.encode_u32(0, MAGIC)
-	output.encode_u16(4, field.size.x)
-	output.encode_u16(6, field.size.y)
-	output.encode_u16(10, areas.size())
+	output.encode_u16(4, size.x)
+	output.encode_u16(6, size.y)
+	output.encode_u16(10, count)
 	output.encode_u32(12, payload.size())
-	var flags := VISIBILITY if include_visibility else 0
-	if compress and payload.size() >= 32:
+	if compress and (flags & CELLS) == 0 and payload.size() >= 32:
 		var packed := payload.compress(FileAccess.COMPRESSION_ZSTD)
 		if not packed.is_empty() and packed.size() < payload.size():
 			flags |= COMPRESSED
@@ -65,6 +86,68 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 	output.encode_u16(8, flags)
 	output.append_array(payload)
 	return output
+
+
+func _single_cell(area: Rect2i) -> bool:
+	return area.size == Vector2i.ONE
+
+
+# Each unsigned varint holds a gap from the previous index and two state bits.
+# States are absolute, so the reader never has to replay a visibility pass.
+func _encode_cells(field: EdgarFogGrid, areas: Array[Rect2i]) -> PackedByteArray:
+	var edits := PackedInt32Array()
+	for area in areas:
+		var cell := area.position
+		if not field.contains(cell):
+			return PackedByteArray()
+		var state := field.state_at(cell)
+		if not include_visibility and state == EdgarFogGrid.State.VISIBLE:
+			state = EdgarFogGrid.State.EXPLORED
+		edits.append(((cell.y * field.size.x + cell.x) << 2) | state)
+	edits.sort()
+	var payload := PackedByteArray()
+	var cursor := 0
+	for edit in edits:
+		var value := edit - (cursor << 2)
+		if value < 0:
+			return PackedByteArray()
+		cursor = (edit >> 2) + 1
+		while value >= 128:
+			payload.append(128 | (value & 127))
+			value >>= 7
+		payload.append(value)
+	return _frame(field.size, edits.size(), payload, CELLS | (VISIBILITY if include_visibility else 0))
+
+
+func _apply_cells(field: EdgarFogGrid, data: PackedByteArray, count: int, visibility: bool) -> bool:
+	if count <= 0 or count > MAX_EDITS or data.size() > HEADER + 5 * count:
+		return false
+	var edits: Dictionary[Vector2i, EdgarFogGrid.State] = {}
+	var cursor := 0
+	var offset := HEADER
+	for i in count:
+		var value := 0
+		var shift := 0
+		while true:
+			if offset >= data.size() or shift > 28:
+				return false
+			var byte := data[offset]
+			offset += 1
+			value |= (byte & 127) << shift
+			if byte < 128:
+				if shift > 0 and byte == 0:
+					return false
+				break
+			shift += 7
+		cursor += value >> 2
+		var state := value & 3
+		if cursor >= field.size.x * field.size.y or state > EdgarFogGrid.State.VISIBLE:
+			return false
+		if not visibility and state == EdgarFogGrid.State.VISIBLE:
+			return false
+		edits[Vector2i(cursor % field.size.x, cursor / field.size.x)] = state as EdgarFogGrid.State
+		cursor += 1
+	return offset == data.size() and field.set_cells(edits)
 
 
 ## Reject an incompatible size, bad bit mask or truncated batch before mutation.
@@ -76,6 +159,8 @@ func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
 	var flags := data.decode_u16(8)
 	var count := data.decode_u16(10)
 	var length := data.decode_u32(12)
+	if flags == CELLS or flags == (CELLS | VISIBILITY):
+		return length == data.size() - HEADER and _apply_cells(field, data, count, bool(flags & VISIBILITY))
 	var planes := 2 if flags & VISIBILITY else 1
 	var capacity := EdgarFogGrid.mask_bytes(field.size) * planes + count * (REGION_HEADER + 4 * planes)
 	if flags & ~(VISIBILITY | COMPRESSED) or not count or length > capacity \

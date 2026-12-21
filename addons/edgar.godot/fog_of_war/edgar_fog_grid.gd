@@ -94,6 +94,31 @@ func restore(data: PackedByteArray, visible := true) -> bool:
 	return restore_region(Rect2i(Vector2i.ZERO, _size), data, data if visible else PackedByteArray())
 
 
+## Apply sparse absolute states atomically and notify each affected region once.
+func set_cells(edits: Dictionary[Vector2i, State]) -> bool:
+	for cell in edits:
+		if not contains(cell) or edits[cell] < State.HIDDEN or edits[cell] > State.VISIBLE:
+			return false
+	var dirty: Dictionary[Vector2i, Rect2i] = {}
+	for cell in edits:
+		var state := edits[cell]
+		if state == state_at(cell):
+			continue
+		var index := cell.y * _size.x + cell.x
+		var tile := Rect2i(cell, Vector2i.ONE)
+		_paint(index, state != State.HIDDEN)
+		if state == State.EXPLORED:
+			_visible[index >> 3] &= ~(1 << (index & 7))
+		elif state == State.VISIBLE and _base != State.VISIBLE:
+			merge_region(_sight, tile)
+		merge_region(dirty, tile)
+	for area in dirty.values():
+		merge_region(_coverage, area)
+	for area in dirty.values():
+		changed.emit(area)
+	return true
+
+
 func _contains_region(area: Rect2i) -> bool:
 	# Avoid adding two potentially large signed Vector2i components.
 	return area.has_area() and contains(area.position) \
@@ -335,3 +360,52 @@ func _paint(index: int, reveal: bool) -> bool:
 		_visible[byte] &= ~bit
 		_explored[byte] &= ~bit
 	return true
+
+
+## A bit-packed reference for comparing successive visibility passes.
+## Keep one per publisher, independent of the number of readers.
+class Baseline:
+	var _explored: PackedByteArray
+	var _visible: PackedByteArray
+	var _size: Vector2i
+
+	func _init(grid: EdgarFogGrid, visibility: bool) -> void:
+		_size = grid.size
+		_explored = grid._explored.duplicate()
+		if visibility:
+			_visible = grid._visible.duplicate()
+
+	func matches(grid: EdgarFogGrid) -> bool:
+		return _size == grid.size and _explored == grid._explored \
+			and (_visible.is_empty() or _visible == grid._visible)
+
+	## Return single-cell edits for sparse changes, retaining rectangles for
+	## dense updates. Empty means the final masks match the last publication.
+	func changes(grid: EdgarFogGrid, areas: Array[Rect2i], limit: int) -> Array[Rect2i]:
+		var result: Array[Rect2i] = []
+		for area in areas:
+			for y in range(area.position.y, area.end.y):
+				var row := y * _size.x
+				var first := row + area.position.x
+				var last := row + area.end.x
+				for byte in range(first >> 3, (last + 7) >> 3):
+					var changed := _explored[byte] ^ grid._explored[byte]
+					if not _visible.is_empty():
+						changed |= _visible[byte] ^ grid._visible[byte]
+					if not changed:
+						continue
+					for i in 8:
+						var index := 8 * byte + i
+						if changed & (1 << i) and index >= first and index < last:
+							result.append(Rect2i(index - row, y, 1, 1))
+							if result.size() > limit:
+								return areas
+		return result
+
+	func update(grid: EdgarFogGrid, areas: Array[Rect2i]) -> void:
+		for area in areas:
+			EdgarFogGrid._copy_rows(grid._explored, _size.x, area.position,
+				_explored, _size.x, area.position, area.size)
+			if not _visible.is_empty():
+				EdgarFogGrid._copy_rows(grid._visible, _size.x, area.position,
+					_visible, _size.x, area.position, area.size)

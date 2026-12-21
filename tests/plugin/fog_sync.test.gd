@@ -6,6 +6,14 @@ extends VestTest
 const State := EdgarFogGrid.State
 
 
+class TaggedCodec extends EdgarFogCodec:
+	func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray:
+		return PackedByteArray([0x7f]) + super.encode(field, regions)
+
+	func apply(field: EdgarFogGrid, bytes: PackedByteArray) -> bool:
+		return bytes.size() > 1 and bytes[0] == 0x7f and super.apply(field, bytes.slice(1))
+
+
 func _sample(size := Vector2i(43, 29)) -> EdgarFogGrid:
 	var field := EdgarFogGrid.new(size)
 	field.paint_circle(Vector2i(8, 10), 7)
@@ -277,3 +285,131 @@ func test_late_join_does_not_consume_another_readers_pending_pass() -> void:
 	sender.free()
 	a.free()
 	b.free()
+
+
+func test_sparse_updates_are_absolute_bounded_and_atomic() -> void:
+	var grid := EdgarFogGrid.new(Vector2i(16384, 5))
+	var far := Vector2i(16383, 4)
+	var middle := Vector2i(8190, 1)
+	grid.paint_circle(far)
+	grid.begin_visibility_pass()
+	grid.paint_circle(middle)
+	var cells: Array[Rect2i] = [Rect2i(far, Vector2i.ONE), Rect2i(0, 0, 1, 1), Rect2i(middle, Vector2i.ONE)]
+	var codec := EdgarFogCodec.new()
+	var frame := codec.encode(grid, cells)
+	expect(frame.size() < 24)
+	var copy := EdgarFogGrid.new(grid.size)
+	copy.reset(true)
+	var before := codec.encode(copy)
+	for length in frame.size():
+		expect_not(codec.apply(copy, frame.slice(0, length)))
+	var bad_state := frame.duplicate()
+	bad_state[EdgarFogCodec.HEADER] |= 3
+	expect_not(codec.apply(copy, bad_state))
+	var bad_end := frame.duplicate()
+	bad_end[-1] = 127
+	expect_not(codec.apply(copy, bad_end))
+	var bad_count := frame.duplicate()
+	bad_count.encode_u16(10, 2)
+	expect_not(codec.apply(copy, bad_count))
+	expect_equal(before, codec.encode(copy))
+	expect(codec.apply(copy, frame))
+	expect_equal(copy.state_at(Vector2i.ZERO), State.HIDDEN)
+	expect_equal(copy.state_at(middle), State.VISIBLE)
+	expect_equal(copy.state_at(far), State.EXPLORED)
+	expect_equal(copy.state_at(Vector2i.ONE), State.VISIBLE)
+	codec.include_visibility = false
+	expect(codec.apply(copy, codec.encode(grid, cells)))
+	expect_equal(copy.state_at(middle), State.EXPLORED)
+	copy.begin_visibility_pass()
+	expect_equal(copy.state_at(Vector2i.ZERO), State.HIDDEN)
+	expect_equal(copy.state_at(far), State.EXPLORED)
+	expect_empty(codec.encode(grid, [cells[0], cells[0]]))
+
+
+func test_delta_tracks_net_changes_and_omits_visibility_for_exploration_only() -> void:
+	for visibility in [true, false]:
+		var sender := EdgarFogSync.new()
+		var reader := EdgarFogSync.new()
+		var grid := EdgarFogGrid.new(Vector2i(1031, 57))
+		grid.paint_circle(Vector2i(127, 4), 3)
+		sender.codec.include_visibility = visibility
+		sender.bind_field(grid)
+		reader.bind_field(EdgarFogGrid.new(grid.size), 0, false)
+		sender.packet_ready.connect(reader.receive_packet)
+		sender.flush()
+		grid.begin_visibility_pass()
+		grid.paint_circle(Vector2i(127, 4), 3)
+		expect_equal(sender.flush(), 0)
+		expect_equal(sender.revision, 1)
+		expect_not(sender.pending)
+		grid.begin_visibility_pass()
+		var dimmed := sender.flush()
+		expect((dimmed > 0) == visibility)
+		grid.paint_circle(Vector2i(10, 31))
+		grid.paint_circle(Vector2i(994, 17))
+		var bytes := sender.flush()
+		expect(bytes > 0 and bytes <= 48)
+		expect_equal(reader.field.snapshot(), grid.snapshot())
+		expect_equal(reader.field.state_at(Vector2i(994, 17)), State.VISIBLE if visibility else State.EXPLORED)
+		if visibility:
+			expect(_same(grid, reader.field))
+		grid.paint_circle(Vector2i(10, 31), 0, false)
+		grid.paint_circle(Vector2i(10, 31))
+		expect_equal(sender.flush(), 0)
+		expect_equal(reader.revision, sender.revision)
+		sender.free()
+		reader.free()
+
+
+func test_late_join_sees_a_pending_change_that_is_undone_before_flush() -> void:
+	var source := EdgarFogGrid.new(Vector2i(135, 9))
+	var sender := EdgarFogSync.new()
+	var a := EdgarFogSync.new()
+	var b := EdgarFogSync.new()
+	sender.bind_field(source, 3)
+	a.bind_field(EdgarFogGrid.new(source.size), 3, false)
+	b.bind_field(EdgarFogGrid.new(source.size), 3, false)
+	sender.packet_ready.connect(a.receive_packet)
+	sender.flush()
+	source.paint_circle(Vector2i(128, 3))
+	for packet in sender.snapshot_packets():
+		expect(b.receive_packet(packet))
+	expect_not(_same(a.field, b.field))
+	sender.packet_ready.connect(b.receive_packet)
+	source.paint_circle(Vector2i(128, 3), 0, false)
+	expect(sender.flush() > 0)
+	expect(_same(source, a.field))
+	expect(_same(source, b.field))
+	expect_equal(a.revision, b.revision)
+	sender.free()
+	a.free()
+	b.free()
+
+
+func test_custom_codec_and_explicit_snapshots_survive_unchanged_passes() -> void:
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	sender.codec = TaggedCodec.new()
+	reader.codec = TaggedCodec.new()
+	var grid := EdgarFogGrid.new(Vector2i(31, 9))
+	sender.bind_field(grid)
+	reader.bind_field(EdgarFogGrid.new(grid.size), 0, false)
+	sender.packet_ready.connect(reader.receive_packet)
+	expect(sender.flush() > 0)
+	grid.reset()
+	expect_equal(sender.flush(), 0)
+	grid.paint_circle(Vector2i(4, 5))
+	expect(sender.flush() > 0)
+	expect_equal(reader.revision, 2)
+	expect(_same(grid, reader.field))
+	expect(sender.flush(true) > 0)
+	expect_equal(reader.revision, 3)
+	sender.send_deltas = false
+	expect(sender.flush() > 0)
+	grid.paint_circle(Vector2i(5, 5))
+	expect(sender.flush() > 0)
+	expect(_same(grid, reader.field))
+	expect_equal(reader.revision, 5)
+	sender.free()
+	reader.free()
