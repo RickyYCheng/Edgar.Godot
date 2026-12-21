@@ -1,7 +1,7 @@
-extends "res://game.gd"
+extends "../../kernel_contract/game.gd"
 ## Reuse the public contract fixture and check counter, not the standard-edition suite.
 
-const LayoutCheck := preload("res://layout_check.gd")
+const LayoutCheck := preload("layout_check.gd")
 const EDGES := [{"from_node": "A", "to_node": "H"}, {"from_node": "H", "to_node": "B"}]
 const KERNEL := "res://addons/edgar.godot/kernel/"
 const SCRIPTS := {"managed": "EdgarManagedGenerator.cs", "gdscript": "edgar_gdscript_generator.gd"}
@@ -16,8 +16,8 @@ func _initialize() -> void:
 		quit(2)
 		return
 	var id := args[0]
-	_check(DirAccess.dir_exists_absolute(KERNEL + "edgar.aot") == (id == "managed"), "C# source isolation")
-	_check(DirAccess.dir_exists_absolute(KERNEL + "edgar.gdscript") == (id == "gdscript"), "GD source isolation")
+	_check(EdgarGodot.Binding.ID == StringName(id), "active binding")
+	_check(EdgarGodot.Binding.factory().is_valid(), "registered generator factory")
 	var nodes := NODES.duplicate(true)
 	nodes.H = {"edgar_layer": 1, "is_corridor_room": 1}
 	nodes = JSON.parse_string(JSON.stringify(nodes))

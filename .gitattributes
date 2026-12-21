@@ -11,7 +11,7 @@
 /addons/vest export-ignore
 /addons/vest/** export-ignore
 
-# The development tree exports the GDScript edition. Managed is assembled separately.
+# The Asset Library installs only the GDScript kernel.
 /addons/edgar.godot/kernel/edgar.aot export-ignore
 /addons/edgar.godot/kernel/edgar.aot/** export-ignore
 /addons/edgar.godot/**/*.cs export-ignore

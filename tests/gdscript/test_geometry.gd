@@ -1,9 +1,9 @@
 extends RefCounted
 
-const T := preload("../edgar/geometry/transformation_grid_2d.gd")
-const L := preload("../edgar/geometry/orthogonal_line_grid_2d.gd")
-const P := preload("../edgar/geometry/polygon_grid_2d.gd")
-const O := preload("../edgar/geometry/polygon_overlap.gd")
+const T := preload("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/transformation_grid_2d.gd")
+const L := preload("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/orthogonal_line_grid_2d.gd")
+const P := preload("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/polygon_grid_2d.gd")
+const O := preload("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/polygon_overlap.gd")
 const Z := Vector2i.ZERO
 
 class ReversedHit extends OrthogonalLineGrid2D:
