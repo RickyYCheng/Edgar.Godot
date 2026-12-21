@@ -65,6 +65,33 @@ func state_at(cell: Vector2i) -> State:
 	return State.EXPLORED if _explored[index >> 3] & bit else State.HIDDEN
 
 
+## Read eight cells starting at x = column * 8. Bits 0..7 hold exploration,
+## bits 8..15 hold visibility. Repeat border values for filter samples.
+func read_mask_word(column: int, y: int) -> int:
+	y = clampi(y, 0, _size.y - 1)
+	if column < 0 or column > (_size.x - 1) / 8:
+		var cell := Vector2i(0 if column < 0 else _size.x - 1, y)
+		return [0, 0xff, 0xffff][state_at(cell)]
+	var x := column * 8
+	var index := y * _size.x + x
+	var byte := index >> 3
+	var shift := index & 7
+	var explored := _explored[byte]
+	var visible := _visible[byte]
+	if shift:
+		if byte + 1 < _explored.size():
+			explored |= _explored[byte + 1] << 8
+			visible |= _visible[byte + 1] << 8
+		explored = (explored >> shift) & 255
+		visible = (visible >> shift) & 255
+	if x + 8 > _size.x:
+		var last := 1 << (_size.x - x - 1)
+		var pad := 256 - last
+		explored = (explored & (last - 1)) | (pad if explored & last else 0)
+		visible = (visible & (last - 1)) | (pad if visible & last else 0)
+	return explored | (visible << 8)
+
+
 func reset(revealed := false) -> void:
 	_base = State.VISIBLE if revealed else State.HIDDEN
 	_coverage.clear()

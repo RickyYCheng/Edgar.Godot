@@ -3,17 +3,23 @@
 
 @tool
 extends RefCounted
-## One sparse upload cache for all views of a grid. Red is hidden coverage,
-## green is explored coverage. Opacity and smoothing belong to each view.
+## One shared upload cache. Each RG8 texel stores the exploration and
+## visibility masks for eight adjacent cells, with padding for GPU filtering.
+
+signal changed(layout_changed: bool)
 
 const SIDE := EdgarFogGrid.REGION_SIDE
-const GUTTER := 3
+const CELL_SPAN := Vector2(8, 1)
+const GUTTER := Vector2i(8, 3)
+const UV_START := Vector2(GUTTER) / CELL_SPAN
 const CACHE := &"_edgar_fog_mask"
-const PALETTE := [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 0)]
+const BASE := [0x00, 0xff, 0xffff]
 
 var patches: Dictionary[Vector2i, Patch] = {}
+var gaps: Array[Rect2i] = []
 var dirty: Dictionary[Vector2i, Rect2i] = {}
 var _grid: EdgarFogGrid
+var _queued := false
 
 
 ## The field owns no GPU resources. Drop the textures with the last view.
@@ -36,6 +42,7 @@ func _init(grid: EdgarFogGrid) -> void:
 
 func _reset() -> void:
 	patches.clear()
+	gaps.clear()
 	dirty.clear()
 	for region in _grid.modified_regions():
 		_mark(region)
@@ -44,57 +51,106 @@ func _reset() -> void:
 func _on_changed(cells: Rect2i) -> void:
 	if cells.size == _grid.size:
 		_reset()
+		changed.emit(true)
 	else:
-		_mark(cells)
+		changed.emit(_mark(cells))
 
 
-func _mark(cells: Rect2i) -> void:
-	# A border edit also changes neighboring gutters. Only the outer edges
-	# of the grid duplicate samples beyond the bounds of the world.
-	var area := cells.grow(GUTTER).intersection(Rect2i(Vector2i.ZERO, _grid.size))
+func _mark(cells: Rect2i) -> bool:
+	# Include the adjacent texel and three rows for the soft filter.
+	var samples := Rect2i(cells.position - GUTTER, cells.size + GUTTER * 2)
+	var area := samples.intersection(Rect2i(Vector2i.ZERO, _grid.size))
 	if not area.has_area():
-		return
-	var samples := cells.grow_individual(
-		GUTTER if cells.position.x == 0 else 0, GUTTER if cells.position.y == 0 else 0,
-		GUTTER if cells.end.x == _grid.size.x else 0, GUTTER if cells.end.y == _grid.size.y else 0)
+		return false
+	var layout_changed := false
 	var first := area.position / SIDE
 	var last := (area.end - Vector2i.ONE) / SIDE
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var key := Vector2i(x, y)
+			layout_changed = layout_changed or not patches.has(key)
 			dirty[key] = samples.merge(dirty[key]) if dirty.has(key) else samples
+	return layout_changed
+
+
+func schedule_upload() -> void:
+	if not _queued:
+		_queued = true
+		flush.call_deferred()
 
 
 func flush() -> void:
+	_queued = false
+	var count := patches.size()
 	for key in dirty:
 		if not patches.has(key):
 			var origin := key * SIDE
 			var rect := Rect2i(origin, (_grid.size - origin).mini(SIDE))
-			patches[key] = Patch.new(rect, PALETTE[_grid.base_state])
+			patches[key] = Patch.new(rect, BASE[_grid.base_state])
 		patches[key].update(_grid, dirty[key])
 	dirty.clear()
+	if count != patches.size():
+		_find_gaps()
+
+
+# Split the uniform background only where a texture interrupts it. Empty
+# rows form a single band even if the two observers are miles apart.
+func _find_gaps() -> void:
+	gaps.clear()
+	if _grid.base_state == EdgarFogGrid.State.VISIBLE:
+		return
+	var rows: Dictionary[int, Array] = {}
+	for patch: Patch in patches.values():
+		var at := patch.rect.position
+		rows.get_or_add(at.y, []).append(at.x)
+	var starts := rows.keys()
+	starts.sort()
+	var top := 0
+	for y in starts:
+		if top < y:
+			gaps.append(Rect2i(0, top, _grid.size.x, y - top))
+		var height := mini(SIDE, _grid.size.y - y)
+		var left := 0
+		rows[y].sort()
+		for x: int in rows[y]:
+			if left < x:
+				gaps.append(Rect2i(left, y, x - left, height))
+			left = x + SIDE
+		if left < _grid.size.x:
+			gaps.append(Rect2i(left, y, _grid.size.x - left, height))
+		top = y + height
+	if top < _grid.size.y:
+		gaps.append(Rect2i(0, top, _grid.size.x, _grid.size.y - top))
 
 
 class Patch:
-	var image: Image
 	var texture: ImageTexture
 	var rect: Rect2i
+	var _pixels: Rect2i
+	var _stride: int
+	var _data := PackedByteArray()
 
-	func _init(region: Rect2i, base: Color) -> void:
+	func _init(region: Rect2i, base: int) -> void:
 		rect = region
-		var extent := rect.grow(GUTTER).size
-		image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_RG8)
-		image.fill(base)
+		_stride = (region.size.x + 7) / 8 + 2
+		_pixels = Rect2i(region.position - GUTTER, Vector2i(_stride * 8, rect.size.y + GUTTER.y * 2))
+		_data.resize(_stride * 2 * _pixels.size.y)
+		if base == 0xffff:
+			_data.fill(255)
+		elif base == 0xff:
+			for i in range(0, _data.size(), 2):
+				_data[i] = 255
 
 	func update(grid: EdgarFogGrid, cells: Rect2i) -> void:
-		var pixels := rect.grow(GUTTER)
-		var area := pixels.intersection(cells)
-		var edge := grid.size - Vector2i.ONE
+		var area := _pixels.intersection(cells)
+		var first := (area.position.x - _pixels.position.x) / 8
+		var end := (area.end.x - _pixels.position.x + 7) / 8
 		for y in range(area.position.y, area.end.y):
-			var row := clampi(y, 0, edge.y)
-			for x in range(area.position.x, area.end.x):
-				var cell := Vector2i(clampi(x, 0, edge.x), row)
-				image.set_pixel(x - pixels.position.x, y - pixels.position.y, PALETTE[grid.state_at(cell)])
+			var row := (y - _pixels.position.y) * _stride
+			for x in range(first, end):
+				var pair := grid.read_mask_word(_pixels.position.x / 8 + x, y)
+				_data.encode_u16((row + x) * 2, pair)
+		var image := Image.create_from_data(_stride, _pixels.size.y, false, Image.FORMAT_RG8, _data)
 		if texture:
 			texture.update(image)
 		else:

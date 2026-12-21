@@ -181,7 +181,7 @@ func blocks_sight(cell: Vector2i) -> bool:
 
 
 func _apply_filter() -> void:
-	texture_filter = TEXTURE_FILTER_LINEAR if soft_edges else TEXTURE_FILTER_NEAREST
+	texture_filter = TEXTURE_FILTER_NEAREST
 	if not is_inside_tree() or (Engine.is_editor_hint() and not editor_preview):
 		return
 	if not material:
@@ -193,11 +193,11 @@ func _apply_filter() -> void:
 
 
 func _bind(value: EdgarFogGrid) -> void:
-	if _field:
-		_field.changed.disconnect(_on_changed)
+	if _mask:
+		_mask.changed.disconnect(_on_changed)
 	_field = value
 	_mask = Mask.acquire(_field)
-	_field.changed.connect(_on_changed)
+	_mask.changed.connect(_on_changed)
 
 
 func _resize() -> void:
@@ -215,9 +215,13 @@ func _match_size() -> void:
 		_last_cell = Vector2i.MAX
 
 
-func _on_changed(_cells: Rect2i) -> void:
-	_match_size()
-	queue_redraw()
+func _on_changed(layout_changed: bool) -> void:
+	if layout_changed:
+		_match_size()
+		queue_redraw()
+	elif is_visible_in_tree() and (not Engine.is_editor_hint() or editor_preview):
+		# ImageTexture.update keeps the same RID and all cached draw commands.
+		_mask.schedule_upload()
 
 
 func _draw() -> void:
@@ -237,24 +241,18 @@ func _draw() -> void:
 		if solid.a > 0.0:
 			draw_rect(area, solid)
 		return
-	var stride := Mask.SIDE * tile_size
-	# Emit one rectangle per unmodified run instead of drawing over patches.
-	for y in range(0, height, stride):
-		var row_height := mini(stride, height - y)
-		var start := 0
-		for x in range(0, width, stride):
-			var key := Vector2i(x, y) / stride
-			if not _mask.patches.has(key):
-				continue
-			if start < x and solid.a > 0.0:
-				draw_rect(Rect2(area.position + Vector2(start, y), Vector2(x - start, row_height)), solid)
-			var extent := Vector2(mini(stride, width - x), row_height)
-			var dest := Rect2(area.position + Vector2(x, y), extent)
-			var source := Rect2(Vector2.ONE * Mask.GUTTER, extent / tile_size)
-			draw_texture_rect_region(_mask.patches[key].texture, dest, source, fog_color, false, false)
-			start = x + stride
-		if start < width and solid.a > 0.0:
-			draw_rect(Rect2(area.position + Vector2(start, y), Vector2(width - start, row_height)), solid)
+	if solid.a > 0.0:
+		for gap in _mask.gaps:
+			draw_rect(_region_rect(area, gap), solid)
+	for patch in _mask.patches.values():
+		var dest := _region_rect(area, patch.rect)
+		var source := Rect2(Mask.UV_START, dest.size / Mask.CELL_SPAN / tile_size)
+		draw_texture_rect_region(patch.texture, dest, source, fog_color, false, false)
+
+
+func _region_rect(area: Rect2, cells: Rect2i) -> Rect2:
+	var start := area.position + Vector2(cells.position) * tile_size
+	return Rect2(start, (area.end - start).min(Vector2(cells.size) * tile_size))
 
 
 ## Explicit flush for callers that need a texture before the next draw.

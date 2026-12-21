@@ -58,6 +58,35 @@ func test_brush_clipping_and_noop_notifications() -> void:
 	expect_equal(grid.state_at(Vector2i(3, 0)), State.HIDDEN)
 
 
+func _sample(patch: Mask.Patch, cell: Vector2i) -> int:
+	var local := cell - patch.rect.position + Mask.GUTTER
+	var pixel := local.y * patch._stride + (local.x >> 3)
+	var masks := patch._data.decode_u16(pixel * 2)
+	var bit := 1 << (local.x & 7)
+	if masks & (bit << 8):
+		return State.VISIBLE
+	return State.EXPLORED if masks & bit else State.HIDDEN
+
+
+func test_packed_masks_repeat_partial_rows_without_reading_the_next_row() -> void:
+	for width in [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 17, 127, 128, 129]:
+		var field := EdgarFogGrid.new(Vector2i(width, 11))
+		var edits: Dictionary[Vector2i, EdgarFogGrid.State] = {}
+		for y in field.size.y:
+			for x in width:
+				edits[Vector2i(x, y)] = posmod(hash(Vector2i(x, y)), 3) as EdgarFogGrid.State
+		expect(field.set_cells(edits))
+		for y in range(-1, field.size.y + 1):
+			for col in range(-1, (width + 7) / 8 + 1):
+				var word := field.read_mask_word(col, y)
+				for bit in 8:
+					var cell := Vector2i(col * 8 + bit, y).clamp(Vector2i.ZERO, field.size - Vector2i.ONE)
+					var actual := (word >> bit) & 0x101
+					if actual != [0, 1, 0x101][field.state_at(cell)]:
+						fail("Incorrect mask bit for %s in a %d-column field" % [cell, width])
+						return
+
+
 func test_transformed_partial_edge_cells_and_shared_map() -> void:
 	var fog := EdgarFogOfWar2D.new()
 	fog.soft_edges = false
@@ -82,7 +111,7 @@ func test_transformed_partial_edge_cells_and_shared_map() -> void:
 		fog.unfog(last)
 		expect_equal(map.field.state_at(last), State.VISIBLE)
 		fog.update_shader_grid_data()
-		expect_equal(fog._mask.patches[Vector2i.ZERO].image.get_pixelv(last + Vector2i.ONE * Mask.GUTTER), Color.BLACK)
+		expect_equal(_sample(fog._mask.patches[Vector2i.ZERO], last), State.VISIBLE)
 	map.width = 2
 	expect_equal(fog.field.size, Vector2i(4, 3))
 	map.free()
@@ -98,12 +127,13 @@ func test_patch_boundary_shares_samples_and_resets_without_textures() -> void:
 	fog.unfog(Vector2i(127, 22), 2)
 	fog.update_shader_grid_data()
 	expect_equal(fog._mask.patches.size(), 2)
-	var left: Image = fog._mask.patches[Vector2i.ZERO].image
-	var right: Image = fog._mask.patches[Vector2i.RIGHT].image
-	for x in 2 * Mask.GUTTER:
-		expect_equal(left.get_pixel(Mask.SIDE + x, 25), right.get_pixel(x, 25))
-	expect_equal(right.get_pixel(Mask.GUTTER, 25), Color.BLACK)
-	expect_equal(right.get_pixel(Mask.GUTTER + 2, 25), Color.RED)
+	var left: Mask.Patch = fog._mask.patches[Vector2i.ZERO]
+	var right: Mask.Patch = fog._mask.patches[Vector2i.RIGHT]
+	for x in range(Mask.SIDE - Mask.GUTTER.x, Mask.SIDE + Mask.GUTTER.x):
+		expect_equal(_sample(left, Vector2i(x, 22)), _sample(right, Vector2i(x, 22)))
+	expect_equal(_sample(right, Vector2i(128, 22)), State.VISIBLE)
+	expect_equal(_sample(right, Vector2i(130, 22)), State.HIDDEN)
+	expect_equal(left._data.size(), 18 * 134 * 2)
 	fog.unfog_all()
 	fog.update_shader_grid_data()
 	expect_empty(fog._mask.patches)
@@ -157,14 +187,13 @@ func test_incremental_coverage_matches_both_masks_including_edge_gutters() -> vo
 		view.update_shader_grid_data()
 		view.field.paint_circle(Vector2i(129, 3), 2)
 		view.update_shader_grid_data()
-		var palette := [Color.RED, Color.GREEN, Color.BLACK]
 		for patch in view._mask.patches.values():
-			var image: Image = patch.image
-			for y in image.get_height():
-				for x in image.get_width():
-					var cell: Vector2i = patch.rect.position + Vector2i(x, y) - Vector2i.ONE * Mask.GUTTER
+			var pixels: Rect2i = patch._pixels
+			for y in range(pixels.position.y, pixels.end.y):
+				for x in range(pixels.position.x, pixels.end.x):
+					var cell := Vector2i(x, y)
 					var sample := cell.clamp(Vector2i.ZERO, view.field.size - Vector2i.ONE)
-					if image.get_pixel(x, y) != palette[view.field.state_at(sample)]:
+					if _sample(patch, cell) != view.field.state_at(sample):
 						fail("Stale coverage at %s" % cell)
 						view.free()
 						return
@@ -199,6 +228,50 @@ func test_views_share_one_upload_but_keep_independent_ink() -> void:
 	later.field = field
 	expect_equal(later._mask.dirty.size(), 2)
 	later.free()
+
+
+func test_sparse_views_update_in_place_and_catch_up_when_shown() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.field = EdgarFogGrid.new(Vector2i(4099, 2053))
+	var grid := view.field
+	var here := Vector2i(18, 34)
+	var far := Vector2i(4070, 1900)
+	grid.paint_circle(here, 3)
+	grid.paint_circle(far, 3)
+	var tree := Vest.get_tree()
+	tree.root.add_child(view)
+	await tree.process_frame
+	await tree.process_frame
+	var drawn := []
+	view.draw.connect(func(): drawn.append(true))
+	var mask: Mask = view._mask
+	expect_equal(mask.patches.size(), 2)
+	expect(mask.gaps.size() <= 6)
+	var regions := mask.gaps.duplicate()
+	for patch in mask.patches.values():
+		regions.append(patch.rect)
+	var area := 0
+	for i in regions.size():
+		area += regions[i].get_area()
+		for j in i:
+			expect_not(regions[i].intersects(regions[j]))
+	expect_equal(area, grid.size.x * grid.size.y)
+	grid.begin_visibility_pass()
+	grid.paint_circle(far, 2)
+	await tree.process_frame
+	await tree.process_frame
+	expect_empty(drawn)
+	expect_empty(mask.dirty)
+	expect_equal(_sample(mask.patches[Vector2i.ZERO], here), State.EXPLORED)
+	view.hide()
+	grid.paint_circle(here, 1)
+	await tree.process_frame
+	view.show()
+	await tree.process_frame
+	await tree.process_frame
+	expect_empty(mask.dirty)
+	expect_equal(_sample(mask.patches[Vector2i.ZERO], here), State.VISIBLE)
+	view.free()
 
 
 func test_gpu_soft_edges_match_the_five_tap_kernel_across_patches() -> void:
@@ -239,11 +312,12 @@ func test_gpu_soft_edges_match_the_five_tap_kernel_across_patches() -> void:
 		if edit:
 			field.paint_circle(Vector2i(127, 3), 3, false)
 			field.paint_circle(Vector2i(128, 7), 1)
+			field.paint_circle(Vector2i(259, 8), 1)
 		await RenderingServer.frame_post_draw
 		var frame := viewport.get_texture().get_image()
 		var error := 0.0
 		for y in field.size.y:
-			for x in [0, 1, 3, 120, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 259]:
+			for x in [0, 1, 3, 120, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 255, 256, 258, 259]:
 				var cell := Vector2i(x, y)
 				var pixel := cell * 3 + Vector2i.ONE
 				var expected := _alpha(field, cell)
