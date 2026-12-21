@@ -1,11 +1,10 @@
 [gd_scene format=3 uid="uid://ch3t42lnmjlnd"]
 
-[ext_resource type="TileSet" uid="uid://bji5n6816p5ek" path="res://examples/shared/new_tile_set.tres" id="1_jm624"]
+[ext_resource type="TileSet" path="res://examples/dungeon/floor.tres" id="1"]
 
 [node name="Payload" type="Node2D" unique_id=873463171]
 metadata/tile_map_layers = [NodePath("col")]
 
 [node name="col" type="TileMapLayer" parent="." unique_id=329011514]
 texture_filter = 4
-tile_set = ExtResource("1_jm624")
-metadata/decorate = true
+tile_set = ExtResource("1")

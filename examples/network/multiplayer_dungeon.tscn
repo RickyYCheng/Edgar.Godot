@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://examples/dungeon/dungeon.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/network/network_test.gd" id="2"]
+[ext_resource type="Script" path="res://examples/network/party.gd" id="3"]
+[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="4"]
+
+[node name="Dungeon" instance=ExtResource("1")]
+script = ExtResource("2")
+page = 6
+
+[node name="Party" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="FogSync" type="Node" parent="."]
+script = ExtResource("4")
+interval = 0.5
+max_packet_bytes = 128

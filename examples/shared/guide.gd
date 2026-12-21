@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
+extends Control
+
+const Ink := preload("ink.gd")
+const LOGO := preload("../art/wordmark.svg")
+const KEY := preload("../art/key.svg")
+const SCENES := [
+	"res://examples/minimap/minimap-test.tscn",
+	"res://examples/fog_of_war/fow-test.tscn",
+	"res://examples/loadable/loadable_test.tscn",
+	"res://examples/custom_renderer/edgar_renderer_2d.tscn",
+	"res://examples/random_graph/random_graph_test.tscn",
+	"res://examples/scene_2d/scene_room_level_test.tscn",
+	"res://examples/network/network_test.tscn",
+]
+const TITLES := ["THE VAULT", "LANTERN LIGHT", "ROOM BY ROOM", "THE BELFRY",
+	"SECRET PASSAGES", "THE OLD MINE", "TWO WICKS"]
+const TOPICS := ["DUNGEON + MINIMAP", "FOG OF WAR", "ROOM STREAMING", "TILED PLATFORMER",
+	"RANDOM GRAPH", "SCENE PLATFORMER", "SHARED SIGHT"]
+const NOTES := ["CLICK A FLOOR OR MAP TILE TO WALK", "WALLS BLOCK SIGHT. EXPLORED TILES STAY DIM.",
+	"ONLY ROOMS NEAR AN OBSERVER STAY LOADED", "CLIMB THE ROPES AND JUMP BETWEEN LEDGES",
+	"TRACE THE GENERATED ROUTE THROUGH THE HALLS", "TWO GODOT ROOMS MEET AT A DOOR",
+	"H TO HOST. J TO JOIN A LOCAL HOST. C TO LEAVE."]
+
+var page := 0
+var map_seed := 0
+var count := 0
+var total := 3
+var won := false
+var menu := false
+var hints: Array[String] = []
+var detail := ""
+var status := ""
+var _cursor := 0
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_TAB, KEY_ESCAPE:
+				menu = not menu
+				_cursor = page
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
+				_choose(event.keycode - KEY_1)
+			KEY_UP, KEY_DOWN:
+				if not menu:
+					return
+				_cursor = posmod(_cursor + (1 if event.keycode == KEY_DOWN else -1), SCENES.size())
+			KEY_ENTER, KEY_KP_ENTER:
+				if not menu:
+					return
+				_choose(_cursor)
+			_:
+				return
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+	elif menu and event is InputEventMouse:
+		var p := get_local_mouse_position()
+		var row := floori((p.y - 171) / 57.0)
+		if row >= 0 and row < SCENES.size() and absf(p.x - 640) < 350:
+			_cursor = row
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_choose(_cursor)
+			queue_redraw()
+		get_viewport().set_input_as_handled()
+
+
+func _choose(index: int) -> void:
+	menu = false
+	if index != page:
+		get_tree().change_scene_to_file(SCENES[index])
+	queue_redraw()
+
+
+func _draw() -> void:
+	if menu:
+		_book()
+		return
+	Ink.stamp(self, LOGO, Vector2(96, 50), 63)
+	Ink.write(self, TITLES[page], Vector2(188, 32), 21, Ink.BONE, 0, 0.21)
+	Ink.write(self, "SEED " + str(map_seed), Vector2(189, 64), 10, Ink.FAINT)
+	if not detail.is_empty():
+		Ink.write(self, detail, Vector2(704, 36), 15, Ink.MINT, 0.5)
+	for i in total:
+		var p := Vector2(1228 - 49 * (total - 1 - i), 50)
+		if i < count:
+			Ink.stamp(self, KEY, p + Vector2(0, -2), 43, sin(i) * 0.14)
+		else:
+			Ink.stamp(self, KEY, p, 39, sin(i) * 0.14, Color("857981"))
+	_hints()
+	if won:
+		Ink.write(self, "VAULT OPEN!", Vector2(640, 308), 47, Ink.INK, 0.5, 0.52)
+		Ink.write(self, "VAULT OPEN!", Vector2(640, 305), 47, Ink.GOLD, 0.5, 0.24)
+		Ink.write(self, "G   NEW SEED", Vector2(640, 386), 20, Ink.INK, 0.5, 0.6)
+		Ink.write(self, "G   NEW SEED", Vector2(640, 386), 20, Ink.BONE, 0.5)
+
+
+func _hints() -> void:
+	var items := hints.duplicate()
+	items.append("TAB EXAMPLES")
+	var length := 0.0
+	var height := 12.5
+	for item: String in items:
+		length += Ink.width(item, height)
+	var gap := minf(62.0, (1200.0 - length) / (items.size() - 1))
+	var x := (1280.0 - length - gap * (items.size() - 1)) * 0.5
+	if not status.is_empty():
+		Ink.write(self, status, Vector2(640, 634), 12, Ink.INK, 0.5, 0.55)
+		Ink.write(self, status, Vector2(640, 634), 12, Ink.MINT, 0.5)
+	for item: String in items:
+		var key := item.get_slice(" ", 0)
+		var action := item.trim_prefix(key + " ")
+		Ink.write(self, key, Vector2(x, 676), height, Ink.INK, 0, 0.5)
+		Ink.write(self, key, Vector2(x, 676), height, Ink.GOLD, 0, 0.2)
+		var pos := Vector2(x + Ink.width(key, height) + 1.01 * height, 676)
+		Ink.write(self, action, pos, height, Ink.INK, 0, 0.5)
+		Ink.write(self, action, pos, height, Ink.BONE)
+		x += Ink.width(item, height) + gap
+
+
+func _book() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color("1c1920e6"))
+	draw_colored_polygon(PackedVector2Array([Vector2(256, 57), Vector2(687, 65), Vector2(1015, 55),
+		Vector2(1021, 174), Vector2(1010, 411), Vector2(1025, 643), Vector2(883, 658),
+		Vector2(605, 649), Vector2(255, 662), Vector2(267, 329)]), Ink.BONE)
+	Ink.write(self, "FIELD NOTES", Vector2(640, 96), 34, Ink.INK, 0.5, 0.22)
+	for i in TITLES.size():
+		var top := 190.0 + i * 57
+		var color := Color("a93d2c") if i == _cursor else Ink.INK
+		if i == _cursor:
+			Ink.star(self, Vector2(308, top + 10), 13, color)
+			draw_line(Vector2(336, top + 33), Vector2(936, top + 29), Color("c06137"), 2, true)
+		Ink.write(self, str(i + 1), Vector2(343, top), 17, color)
+		Ink.write(self, TITLES[i], Vector2(387, top), 17, color, 0, 0.195)
+		Ink.write(self, TOPICS[i], Vector2(949, top + 2), 13, color, 1)
+	Ink.write(self, NOTES[_cursor], Vector2(640, 593), 12, Ink.INK, 0.5)

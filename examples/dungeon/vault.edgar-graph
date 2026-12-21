@@ -1,0 +1,204 @@
+{
+	"nodes": {
+		"Entry": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": true,
+			"position_offset": {
+				"x": 0,
+				"y": 520
+			}
+		},
+		"Gallery": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 480,
+				"y": 520
+			}
+		},
+		"Library": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 960,
+				"y": 520
+			}
+		},
+		"Crypt": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 960,
+				"y": 0
+			}
+		},
+		"Vault": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 1440,
+				"y": 0
+			}
+		},
+		"Forge": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 480,
+				"y": 0
+			}
+		},
+		"Shrine": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 960,
+				"y": 1040
+			}
+		},
+		"Hall 1": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 240,
+				"y": 520
+			}
+		},
+		"Hall 2": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 720,
+				"y": 520
+			}
+		},
+		"Hall 3": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 960,
+				"y": 260
+			}
+		},
+		"Hall 4": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 720,
+				"y": 0
+			}
+		},
+		"Hall 5": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 480,
+				"y": 260
+			}
+		},
+		"Hall 6": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 1200,
+				"y": 0
+			}
+		},
+		"Hall 7": {
+			"edgar_layer": 1,
+			"is_corridor_room": true,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 960,
+				"y": 780
+			}
+		}
+	},
+	"edges": [
+		{
+			"from_node": "Entry",
+			"to_node": "Hall 1"
+		},
+		{
+			"from_node": "Hall 1",
+			"to_node": "Gallery"
+		},
+		{
+			"from_node": "Gallery",
+			"to_node": "Hall 2"
+		},
+		{
+			"from_node": "Hall 2",
+			"to_node": "Library"
+		},
+		{
+			"from_node": "Library",
+			"to_node": "Hall 3"
+		},
+		{
+			"from_node": "Hall 3",
+			"to_node": "Crypt"
+		},
+		{
+			"from_node": "Crypt",
+			"to_node": "Hall 4"
+		},
+		{
+			"from_node": "Hall 4",
+			"to_node": "Forge"
+		},
+		{
+			"from_node": "Forge",
+			"to_node": "Hall 5"
+		},
+		{
+			"from_node": "Hall 5",
+			"to_node": "Gallery"
+		},
+		{
+			"from_node": "Crypt",
+			"to_node": "Hall 6"
+		},
+		{
+			"from_node": "Hall 6",
+			"to_node": "Vault"
+		},
+		{
+			"from_node": "Library",
+			"to_node": "Hall 7"
+		},
+		{
+			"from_node": "Hall 7",
+			"to_node": "Shrine"
+		}
+	],
+	"layers": [
+		[
+			"res://examples/dungeon/chamber.tscn",
+			"res://examples/dungeon/ossuary.tscn",
+			"res://examples/dungeon/chapel.tscn"
+		],
+		[
+			"res://examples/dungeon/corridor.tscn"
+		]
+	],
+	"layer_names": [
+		"Chambers",
+		"Passages"
+	],
+	"minimum_room_distance": 1,
+	"room_template_repeat_mode_default": 0
+}

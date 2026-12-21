@@ -1,17 +1,6 @@
 [gd_scene format=3 uid="uid://c8nqeebmyvxrb"]
 
-[ext_resource type="PackedScene" path="res://examples/shared/voyage.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://examples/dungeon/dungeon.tscn" id="1"]
 
-[node name="TideAtlas" unique_id=1728084458 instance=ExtResource("1")]
-
-[node name="Fog" parent="Stage" index="4"]
-texture_filter = 2
-width = 1152
-height = 648
-
-[node name="Logbook" parent="." index="5"]
-layout_mode = 3
-anchors_preset = 0
-
-[node name="Chart" parent="Logbook" index="0"]
-anchors_preset = 0
+[node name="Dungeon" instance=ExtResource("1")]
+page = 0

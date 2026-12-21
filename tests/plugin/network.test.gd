@@ -1,21 +1,32 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends VestTest
 
-const GAME := preload("res://examples/network/network_test.tscn")
+const Guide := preload("res://examples/shared/guide.gd")
 
 
-func _peer(label: String) -> Node:
+func _peer(label: String, page: int) -> Node:
 	var tree := Vest.get_tree()
 	var branch := Node.new()
 	branch.name = label
 	tree.root.add_child(branch)
 	tree.set_multiplayer(SceneMultiplayer.new(), branch.get_path())
-	var game := GAME.instantiate()
+	var game: Node = load(Guide.SCENES[page]).instantiate()
 	branch.add_child(game)
 	return game
 
 
+func _release_peers(host: Node, guest: Node) -> void:
+	for game in [guest, host]:
+		var branch: Node = game.get_parent()
+		game.free()
+		Vest.get_tree().set_multiplayer(null, branch.get_path())
+		branch.free()
+
+
 func _wait_for(check: Callable) -> bool:
-	var end := Time.get_ticks_msec() + 3000
+	var end := Time.get_ticks_msec() + 4000
 	while not check.call():
 		if Time.get_ticks_msec() >= end:
 			return false
@@ -23,36 +34,119 @@ func _wait_for(check: Callable) -> bool:
 	return true
 
 
-func test_local_pair_syncs_seed_late_join_position_and_rewards() -> void:
-	var host := _peer("Server")
-	var guest := _peer("Client")
-	host.port = 0
-	host._start(true)
-	expect(host._peer != null)
-	if host._peer:
-		host._reroll()
-		host._collect(0)
-		guest.port = host._peer.host.get_local_port()
-		guest._start(false)
-		expect(await _wait_for(func(): return guest.hud.collected == 1))
+func _join(host: Node, guest: Node) -> bool:
+	if not host.party.peer:
+		host.party.port = 0
+		host._start(true)
+	if not host.party.peer:
+		return false
+	guest.party.port = host.party.peer.host.get_local_port()
+	guest._start(false)
+	return await _wait_for(func(): return guest.party.paired and host.party.paired)
+
+
+func _equal_fog(host: Node, guest: Node) -> bool:
+	var codec := EdgarFogCodec.new()
+	return codec.encode(host.fog.field) == codec.encode(guest.fog.field)
+
+
+func _walk(game: Node, target: Vector2i) -> void:
+	for cell in game.vault.route(game.cell, target):
+		game._step(cell - game.cell)
+
+
+func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	host._generate(8)
+	_walk(host, host.vault.keys[0])
+	expect_equal(host.hud.count, 1)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
 		expect_equal(host.edgar_renderer.layout, guest.edgar_renderer.layout)
-		expect_not(host.courier.sailor == guest.courier.sailor)
-		expect_equal(host._remote.sailor, guest.courier.sailor)
-		expect_equal(guest._remote.sailor, host.courier.sailor)
-		expect_not(host.courier.position == guest.courier.position)
-		guest._reroll()
-		expect_equal(guest.edgar_renderer.seed, 11)
-		host._reroll()
-		expect(await _wait_for(func(): return guest.edgar_renderer.seed == 12))
-		expect_equal(guest.hud.collected, 0)
-		guest.courier.position = guest._prizes[1].position
-		expect(await _wait_for(func(): return guest.hud.collected == 1 and host.hud.collected == 1))
-		expect(host._remote.visible)
-		guest._close()
-		expect_equal(guest.courier.sailor, host.courier.sailor)
-		expect(await _wait_for(func(): return host._remote == null))
-	for game in [host, guest]:
-		var branch: Node = game.get_parent()
-		game.free()
-		Vest.get_tree().set_multiplayer(null, branch.get_path())
-		branch.free()
+		expect_equal(guest.hud.count, 1)
+		expect_equal(host.remote_cell, guest.cell)
+		expect_equal(guest.remote_cell, host.cell)
+		expect(guest.player.guest)
+		expect_not(host.player.guest)
+		guest._generate(22)
+		expect_equal(guest.edgar_renderer.seed, 8)
+		host._generate(7)
+		expect(await _wait_for(func(): return guest.edgar_renderer.seed == 7 and _equal_fog(host, guest)))
+		expect_equal(guest.vault.collected, 0)
+		var from: Vector2i = guest.cell
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return not guest.party.waiting and guest.cell != from))
+		expect_equal(host.remote_cell, guest.cell)
+		expect_equal(guest.cell, from + Vector2i.RIGHT)
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		guest.party.close()
+		expect(await _wait_for(func(): return not host.companion.visible))
+		expect_not(guest.player.guest)
+		expect(await _join(host, guest))
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+	_release_peers(host, guest)
+
+
+func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.max_packet_bytes = 64
+	host.sync.codec.compress = false
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		var before: Vector2i = host.remote_cell
+		guest.party._request_step.rpc_id(1, host.generation, Vector2i(30, 0))
+		guest.party._request_step.rpc_id(1, host.generation - 1, Vector2i.UP)
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return not guest.party.waiting))
+		expect_equal(host.remote_cell, before + Vector2i.RIGHT)
+		expect_equal(guest.cell, host.remote_cell)
+		expect_not(_equal_fog(host, guest))
+		expect(host.sync.flush() > 64)
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		expect_equal(guest.sync.revision, host.sync.revision)
+		host.sync.timing = EdgarFogSync.Timing.INTERVAL
+		host.sync.interval = 0.06
+		host._step(Vector2i.DOWN)
+		expect(await _wait_for(func(): return guest.sync.revision == 2 and _equal_fog(host, guest)))
+	_release_peers(host, guest)
+
+
+func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
+	var host := _peer("Server", 2)
+	var guest := _peer("Client", 2)
+	_walk(host, host.vault.centers.Shrine)
+	expect_not(host.rooms.chunks.Entry.is_loaded())
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return host.rooms.chunks.Entry.is_loaded()))
+		expect(host.rooms.chunks.Shrine.is_loaded())
+		expect(guest.rooms.chunks.Entry.is_loaded())
+		expect_not(guest.rooms.chunks.Shrine.is_loaded())
+		guest.include_companion = true
+		guest._refresh_rooms()
+		expect(guest.rooms.chunks.Shrine.is_loaded())
+		guest.party.close()
+		expect(await _wait_for(func(): return not host.rooms.chunks.Entry.is_loaded()))
+		expect(host.rooms.chunks.Shrine.is_loaded())
+	_release_peers(host, guest)
+
+
+func test_mismatched_example_does_not_share_a_map() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 2)
+	host.party.port = 0
+	host._start(true)
+	guest.party.port = host.party.peer.host.get_local_port()
+	guest._start(false)
+	expect(await _wait_for(func(): return guest.party.peer == null))
+	expect_not(host.party.paired)
+	expect_not(guest.companion.visible)
+	_release_peers(host, guest)

@@ -16,7 +16,7 @@ func _capture() -> void:
 	if pages.is_empty():
 		pages.append("0")
 	for page in pages:
-		var path: String = preload("../examples/shared/voyage.gd").SCENES[int(page)]
+		var path: String = preload("../examples/shared/guide.gd").SCENES[int(page)]
 		if change_scene_to_file(path) != OK:
 			quit(1)
 			return

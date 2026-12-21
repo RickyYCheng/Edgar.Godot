@@ -1,65 +1,41 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
-extends "../custom_renderer/custom_renderer_2d.gd"
+extends EdgarRenderer2D
+## Build a different connected graph for the injected seed, then let the
+## ordinary renderer solve the geometry. The source graph stays unmodified.
+
+const VAULT := preload("../dungeon/vault.edgar-graph")
+
 
 func generate_layout() -> void:
-	level = _generate_rnd_level_resource()
-	super()
-
-func _generate_rnd_level_resource() -> EdgarGraphResource:
-	var res := EdgarGraphResource.new()
-
-	res.set_meta("is_edgar_graph", true)
-
+	var random := RandomNumberGenerator.new()
+	random.seed = seed
+	var pool := ["Gallery", "Forge", "Crypt", "Library", "Shrine"]
+	var ids: Array[String] = []
+	for i in random.randi_range(3, 5):
+		ids.append(pool.pop_at(random.randi_range(0, pool.size() - 1)))
+	var links := [["Entry", ids[0]], [ids[0], ids[1]], [ids[1], ids[2]], [ids[2], "Vault"]]
+	if ids.size() >= 4:
+		links.append([ids[0], ids[3]])
+		if random.randi_range(0, 1):
+			links.append([ids[3], ids[2]])
+	if ids.size() == 5:
+		links.append([ids[2], ids[4]])
+	var templates: Dictionary = VAULT.get_meta("nodes")
 	var nodes := {}
 	var edges := []
-
-	# Create a local RNG with the injected seed for deterministic graph generation
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-
-	# Randomly generate 1-3 basic rooms using the injected seed
-	var basic_room_count := rng.randi_range(1, 3)
-	var basic_room_names: PackedStringArray = []
-
-	for i in basic_room_count:
-		var room_name := "Room %d" % (i + 1)
-		basic_room_names.append(room_name)
-		nodes[room_name] = {
-			"is_corridor_room": 0,
-			"edgar_layer": 0,
-			"is_pivot": false,
-			"position_offset": {"x": 180.0 + i * 220.0, "y": 160.0},
-		}
-
-	# Always include the limit room
-	nodes["Room Limit"] = {
-		"is_corridor_room": 0,
-		"edgar_layer": 1,
-		"is_pivot": true,
-		"position_offset": {"x": 180.0 + (basic_room_count - 1) * 110.0, "y": 380.0},
-	}
-
-	# Connect basic rooms linearly
-	for i in basic_room_names.size() - 1:
-		edges.append({
-			"from_node": basic_room_names[i],
-			"to_node": basic_room_names[i + 1]
-		})
-
-	# Connect the first basic room to the limit room
-	if basic_room_names.size() > 0:
-		edges.append({
-			"from_node": basic_room_names[0],
-			"to_node": "Room Limit"
-		})
-
-	var layers := [
-		["res://examples/shared/basic.tmj"],  # layer 0: basic rooms
-		["res://examples/shared/limit.tmj"]   # layer 1: limit room
-	]
-
-	res.set_meta("nodes", nodes)
-	res.set_meta("edges", edges)
-	res.set_meta("layers", layers)
-
-	return res
+	for i in links.size():
+		var hall := "Hall %d" % (i + 1)
+		var a: String = links[i][0]
+		var b: String = links[i][1]
+		for id in [a, hall, b]:
+			nodes[id] = templates[id].duplicate()
+		edges.append({"from_node": a, "to_node": hall})
+		edges.append({"from_node": hall, "to_node": b})
+	var generated := VAULT.duplicate(true) as EdgarGraphResource
+	generated.set_meta("nodes", nodes)
+	generated.set_meta("edges", edges)
+	level = generated
+	super()

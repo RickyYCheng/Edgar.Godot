@@ -1,0 +1,67 @@
+[gd_scene format=4]
+
+[ext_resource type="TileSet" path="res://examples/dungeon/floor.tres" id="1_sbhk7"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/edgar_designer_2d.gd" id="2_iaxc6"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_boundary_2d.gd" id="3_531ey"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_door_2d.gd" id="4_52747"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_anchor_2d.gd" id="5_svy63"]
+
+[node name="chapel" type="Node2D" unique_id=33340366]
+metadata/lnk = {
+"boundary": PackedVector2Array(1, 0, 8, 0, 8, 1, 9, 1, 9, 8, 8, 8, 8, 9, 1, 9, 1, 8, 0, 8, 0, 1, 1, 1),
+"doors": Array[PackedVector2Array]([PackedVector2Array(3, 0, 6, 0), PackedVector2Array(9, 3, 9, 6), PackedVector2Array(6, 9, 3, 9), PackedVector2Array(0, 6, 0, 3)]),
+"transformations": PackedInt32Array(0)
+}
+metadata/anchor = Vector2(4, 4)
+metadata/tile_size = Vector2(64, 64)
+
+[node name="col" type="TileMapLayer" parent="." unique_id=172803484]
+unique_name_in_owner = true
+texture_filter = 4
+tile_map_data = PackedByteArray("AAABAAAAAAAAAAAAAAACAAAAAAADAAAAAAADAAAAAAACAAAAAAAEAAAAAAAAAAAAAAAFAAAAAAACAAAAAAAGAAAAAAADAAAAAAAHAAAAAAACAAAAAAAAAAEAAAABAAAAAAABAAEAAAAAAAAAAAACAAEAAAACAAAAAAADAAEAAAAAAAAAAAAEAAEAAAAAAAAAAAAFAAEAAAABAAAAAAAGAAEAAAAAAAAAAAAHAAEAAAACAAAAAAAIAAEAAAADAAAAAAAAAAIAAAACAAAAAAABAAIAAAACAAAAAAACAAIAAAABAAAAAAADAAIAAAAAAAAAAAAEAAIAAAADAAAAAAAFAAIAAAAAAAAAAAAGAAIAAAADAAAAAAAHAAIAAAADAAAAAAAIAAIAAAABAAAAAAAAAAMAAAADAAAAAAABAAMAAAAAAAAAAAACAAMAAAACAAAAAAADAAMAAAACAAAAAAAEAAMAAAACAAAAAAAFAAMAAAADAAAAAAAGAAMAAAABAAAAAAAHAAMAAAAAAAAAAAAIAAMAAAADAAAAAAAAAAQAAAADAAAAAAABAAQAAAAAAAAAAAACAAQAAAAAAAAAAAADAAQAAAADAAAAAAAEAAQAAAADAAAAAAAFAAQAAAABAAAAAAAGAAQAAAADAAAAAAAHAAQAAAAAAAAAAAAIAAQAAAACAAAAAAAAAAUAAAACAAAAAAABAAUAAAAAAAAAAAACAAUAAAACAAAAAAADAAUAAAADAAAAAAAEAAUAAAACAAAAAAAFAAUAAAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAADAAAAAAAIAAUAAAADAAAAAAAAAAYAAAAAAAAAAAABAAYAAAADAAAAAAACAAYAAAACAAAAAAADAAYAAAADAAAAAAAEAAYAAAADAAAAAAAFAAYAAAADAAAAAAAGAAYAAAADAAAAAAAHAAYAAAADAAAAAAAIAAYAAAACAAAAAAAAAAcAAAADAAAAAAABAAcAAAABAAAAAAACAAcAAAACAAAAAAADAAcAAAABAAAAAAAEAAcAAAABAAAAAAAFAAcAAAADAAAAAAAGAAcAAAABAAAAAAAHAAcAAAABAAAAAAAIAAcAAAABAAAAAAABAAgAAAABAAAAAAACAAgAAAAAAAAAAAADAAgAAAABAAAAAAAEAAgAAAAAAAAAAAAFAAgAAAAAAAAAAAAGAAgAAAABAAAAAAAHAAgAAAAAAAAAAAA=")
+tile_set = ExtResource("1_sbhk7")
+
+[node name="lnk" type="Node2D" parent="." unique_id=711257669 node_paths=PackedStringArray("source_layer")]
+script = ExtResource("2_iaxc6")
+source_layer = NodePath("../col")
+tile_size = Vector2i(64, 64)
+transformations = PackedInt32Array(0)
+
+[node name="Boundary" type="Polygon2D" parent="lnk" unique_id=541380809]
+process_mode = 4
+color = Color(0.3, 0.8, 0.7, 0.15)
+polygon = PackedVector2Array(64, 0, 512, 0, 512, 64, 576, 64, 576, 512, 512, 512, 512, 576, 64, 576, 64, 512, 0, 512, 0, 64, 64, 64)
+script = ExtResource("3_531ey")
+
+[node name="Door0" type="Line2D" parent="lnk" unique_id=93286736]
+process_mode = 4
+points = PackedVector2Array(192, 0, 384, 0)
+width = 9.0
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_52747")
+
+[node name="Door1" type="Line2D" parent="lnk" unique_id=1643607078]
+process_mode = 4
+points = PackedVector2Array(576, 192, 576, 384)
+width = 9.0
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_52747")
+
+[node name="Door2" type="Line2D" parent="lnk" unique_id=1145160164]
+process_mode = 4
+points = PackedVector2Array(384, 576, 192, 576)
+width = 9.0
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_52747")
+
+[node name="Door3" type="Line2D" parent="lnk" unique_id=1586782851]
+process_mode = 4
+points = PackedVector2Array(0, 384, 0, 192)
+width = 9.0
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_52747")
+
+[node name="Anchor" type="Marker2D" parent="lnk" unique_id=45719481]
+process_mode = 4
+position = Vector2(256, 256)
+script = ExtResource("5_svy63")
