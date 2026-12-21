@@ -5,6 +5,8 @@
 class_name EdgarRenderer2D
 extends Node2D
 
+const SceneTemplate := preload("proxy/scene_template.gd")
+
 enum AnchorOffsetMode {
 	OFFSET_CELL_COORD,
 	OFFSET_TILEMAP,
@@ -116,13 +118,13 @@ func generate_layout() -> void:
 	for room in layout.rooms:
 		if not room.is_pivot:
 			continue
-		var proxy := EdgarGodot.get_proxy()
+		var proxy := _template_source()
 		var anchor := _get_anchor(room.template, proxy)
-		var link := _get_lnk(room.template, proxy)
-		if link.get("boundary", PackedVector2Array()).is_empty():
+		var boundary := _boundary(_get_lnk(room.template, proxy))
+		if boundary.is_empty():
 			anchor_offset = -(Vector2(room.position) + anchor)
 		else:
-			anchor_offset = -_placement(room, link.boundary, Vector2.ZERO).point(anchor)
+			anchor_offset = -_placement(room, boundary, Vector2.ZERO).point(anchor)
 		break
 	layout_generated.emit(layout)
 
@@ -168,9 +170,16 @@ func render() -> void:
 
 
 func _render_layout() -> String:
-	if layout.get("rooms", []).is_empty():
+	if not layout.get("rooms") is Array or layout.rooms.is_empty():
 		return "Edgar: generate a layout before rendering."
-	var proxy := EdgarGodot.get_proxy()
+	for room in layout.rooms:
+		if not room is Dictionary or not room.get("room") is String or not room.get("template") is String \
+				or not room.get("transformation") is int or room.transformation not in range(8) \
+				or typeof(room.get("edgar_layer", 0)) not in [TYPE_INT, TYPE_FLOAT] \
+				or not EdgarRoomTransform2D.is_grid_point(room.get("position")) \
+				or EdgarRoomTransform2D.outline(room.get("outline")).is_empty():
+			return "Edgar: incomplete room in layout."
+	var proxy := _template_source()
 	var jobs := {}
 	# Resolve every included template before clearing any existing tiles. Each
 	# callback gets its own instance, so mutations cannot leak between layers.
@@ -186,13 +195,13 @@ func _render_layout() -> String:
 				return "Edgar: could not load room %s" % room.template
 			# Instances stay alive through all synchronous post-processing hooks.
 			template.queue_free()
-			var link: Dictionary = template.get_meta("lnk", {})
-			if link.get("boundary", PackedVector2Array()).is_empty():
+			var boundary := _boundary(template.get_meta("lnk", {}))
+			if boundary.is_empty():
 				return "Edgar: missing room boundary in %s" % room.template
 			jobs[layer].append({
 				"template": template,
 				"room": room,
-				"placement": _placement(room, link.boundary, Vector2(cell_offset())),
+				"placement": _placement(room, boundary, Vector2(cell_offset())),
 			})
 	for layer in jobs:
 		if is_instance_valid(layer) and not layer.is_queued_for_deletion():
@@ -241,7 +250,7 @@ func _restore_position(layer: TileMapLayer) -> void:
 ## Override for dynamic culling. Metadata inclusion lists take precedence.
 func accepts_room(layer: TileMapLayer, room: Dictionary) -> bool:
 	return _allowed(room.room, layer.get_meta("room_inclusions", {}), layer.get_meta("room_exceptions", {})) \
-		and _allowed(int(room.edgar_layer), layer.get_meta("edgar_layer_inclusions", {}), layer.get_meta("edgar_layer_exceptions", {}))
+		and _allowed(int(room.get("edgar_layer", 0)), layer.get_meta("edgar_layer_inclusions", {}), layer.get_meta("edgar_layer_exceptions", {}))
 
 
 func _allowed(key: Variant, included: Dictionary, excluded: Dictionary) -> bool:
@@ -323,45 +332,28 @@ func _get_tile_data_property(tile_data: TileData, key: String) -> Variant:
 
 	return null
 
+
+static func _template_source() -> GDScript:
+	var proxy := EdgarGodot.get_proxy()
+	return proxy if proxy else SceneTemplate
+
+
+static func _boundary(link: Variant) -> PackedVector2Array:
+	return EdgarRoomTransform2D.outline(link.get("boundary")) if link is Dictionary else PackedVector2Array()
+
+
 func _load_room(template: String, proxy: GDScript = null) -> Node:
-	if not proxy:
-		proxy = EdgarGodot.get_proxy()
+	var source := proxy if proxy else _template_source()
+	return source.call(&"load_room", template) as Node
 
-	if proxy:
-		return proxy.call("load_room", template)
-
-	var scene := load(template) as PackedScene
-	return scene.instantiate() if scene else null
 
 func _get_anchor(template: String, proxy: GDScript = null) -> Vector2:
-	if not proxy:
-		proxy = EdgarGodot.get_proxy()
+	var source := proxy if proxy else _template_source()
+	var anchor: Variant = source.call(&"get_anchor", template)
+	return Vector2(anchor) if anchor is Vector2 or anchor is Vector2i else Vector2.ZERO
 
-	if proxy:
-		return proxy.call("get_anchor", template)
-
-	var anchor := Vector2.ZERO
-	var pivot_room_template: PackedScene = load(template)
-	var scene_state := pivot_room_template.get_state()
-	for i in scene_state.get_node_property_count(0):
-		var prop_name := scene_state.get_node_property_name(0, i)
-		if prop_name == "metadata/anchor":
-			anchor = scene_state.get_node_property_value(0, i)
-			break
-
-	return anchor
 
 func _get_lnk(template: String, proxy: GDScript = null) -> Dictionary:
-	if not proxy:
-		proxy = EdgarGodot.get_proxy()
-
-	if proxy:
-		return proxy.call("get_lnk", template)
-
-	var pivot_room_template: PackedScene = load(template)
-	var scene_state := pivot_room_template.get_state()
-	for i in scene_state.get_node_property_count(0):
-		var prop_name := scene_state.get_node_property_name(0, i)
-		if prop_name == "metadata/lnk":
-			return scene_state.get_node_property_value(0, i)
-	return {}
+	var source := proxy if proxy else _template_source()
+	var link: Variant = source.call(&"get_lnk", template)
+	return link if link is Dictionary else {}

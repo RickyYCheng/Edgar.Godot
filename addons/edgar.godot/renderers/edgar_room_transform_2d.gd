@@ -27,6 +27,20 @@ func _init(source: Rect2i, destination: Rect2i, operation: int, offset := Vector
 	transform.origin = Vector2(destination.position) + offset - rotated.position
 
 
+static func is_grid_point(value: Variant) -> bool:
+	return value is Vector2i or (value is Vector2 and value.is_finite() and value == value.round())
+
+
+## Accept both arrays from generated layouts and packed template boundaries.
+static func outline(value: Variant) -> PackedVector2Array:
+	if not (value is Array or value is PackedVector2Array) or value.size() < 4:
+		return PackedVector2Array()
+	for vertex in value:
+		if not is_grid_point(vertex):
+			return PackedVector2Array()
+	return PackedVector2Array(value)
+
+
 static func bounds(points: PackedVector2Array, origin := Vector2.ZERO) -> Rect2i:
 	if points.is_empty():
 		return Rect2i()

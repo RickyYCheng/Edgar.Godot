@@ -17,9 +17,13 @@ var _offset := Vector2i.ZERO
 
 
 static func from_layout(layout: Dictionary, offset := Vector2i.ZERO) -> EdgarLayoutGrid:
+	if not layout.get("rooms") is Array:
+		return null
 	var grid := EdgarLayoutGrid.new()
 	grid._offset = offset
-	for room in layout.get("rooms", []):
+	for room in layout.rooms:
+		if not room is Dictionary or not room.get("room") is String or not room.get("doors", []) is Array:
+			return null
 		var id: String = room.room
 		if id.is_empty() or grid.rooms.has(id):
 			return null
@@ -37,7 +41,7 @@ static func from_layout(layout: Dictionary, offset := Vector2i.ZERO) -> EdgarLay
 		return null
 	for room in grid.rooms.values():
 		for door in room.get("doors", []):
-			if not grid._add_door(room, door):
+			if not door is Dictionary or not grid._add_door(room, door):
 				return null
 	for start in grid._crossings:
 		for end in grid._crossings[start]:
@@ -47,8 +51,10 @@ static func from_layout(layout: Dictionary, offset := Vector2i.ZERO) -> EdgarLay
 
 
 static func room_cells(room: Dictionary, offset := Vector2i.ZERO) -> Array[Vector2i]:
+	if not EdgarRoomTransform2D.is_grid_point(room.get("position")):
+		return []
 	var position := Vector2(room.position) + Vector2(offset)
-	var points := Transform2D(0, position) * PackedVector2Array(room.outline)
+	var points := Transform2D(0, position) * EdgarRoomTransform2D.outline(room.get("outline"))
 	var box := EdgarRoomTransform2D.bounds(points)
 	var floor_cells: Array[Vector2i] = []
 	for y in range(box.position.y, box.end.y):
@@ -59,7 +65,12 @@ static func room_cells(room: Dictionary, offset := Vector2i.ZERO) -> Array[Vecto
 
 
 func _add_door(room: Dictionary, door: Dictionary) -> bool:
-	if door.from_room != room.room or door.to_room == room.room or not rooms.has(door.to_room):
+	if door.get("from_room") != room.room or not door.get("to_room") is String \
+			or door.to_room == room.room or not rooms.has(door.to_room):
+		return false
+	if not door.get("door_line") is Dictionary \
+			or not EdgarRoomTransform2D.is_grid_point(door.door_line.get("from")) \
+			or not EdgarRoomTransform2D.is_grid_point(door.door_line.get("to")):
 		return false
 	var origin := Vector2i(room.position) + _offset
 	var a := origin + Vector2i(door.door_line.from)

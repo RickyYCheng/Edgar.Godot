@@ -49,9 +49,14 @@ func test_failed_template_resolution_does_not_clear_old_tiles() -> void:
 	expect(host.generate_and_render())
 	var layer := host.tile_map_layers[0]
 	var previous := layer.get_used_cells()
-	host.layout.rooms[1].template = "res://nonexistent.tscn"
+	for path in ["res://nonexistent.tscn", "res://nonexistent.tmj", "res://examples/dungeon/dungeon.tscn"]:
+		host.layout.rooms[1].template = path
+		host.render()
+		expect_equal(layer.get_used_cells(), previous)
+	expect_equal(errors.size(), 3)
+	host.layout.rooms[1].erase("position")
 	host.render()
-	expect_equal(errors.size(), 1)
+	expect_equal(errors.size(), 4)
 	expect_equal(layer.get_used_cells(), previous)
 	host.free()
 

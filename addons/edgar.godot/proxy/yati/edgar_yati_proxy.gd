@@ -3,76 +3,39 @@
 
 extends RefCounted
 
-const Importer := preload("./runtime/Importer.gd")
-const EdgarMetaParser := preload("edgar_meta_parser.gd")
+const Importer := preload("runtime/Importer.gd")
+const Metadata := preload("edgar_meta_parser.gd")
+const SceneTemplate := preload("../scene_template.gd")
 const POST_PROCESSOR_PATH := "res://addons/edgar.godot/edgar_post_processor.gd"
 
-enum TEMPLATE_TYPE {
-	INVALID,
-	TILED,
-	SCENE,
-}
+enum TEMPLATE_TYPE { INVALID, TILED, SCENE }
+
+
+static func _is_tiled(template: String) -> bool:
+	return template.get_extension() in ["tmj", "tmx"]
+
 
 static func parse_template_type(template: String) -> TEMPLATE_TYPE:
-	if template.ends_with(".tmj") \
-	or template.ends_with(".tmx"):
+	if _is_tiled(template):
 		return TEMPLATE_TYPE.TILED
-	
-	if template.ends_with(".tscn") \
-	or template.ends_with(".scn"):
-		if template.begins_with("res://") \
-		and ResourceLoader.exists(template):
-			return TEMPLATE_TYPE.SCENE
+	return TEMPLATE_TYPE.SCENE if SceneTemplate.accepts(template) else TEMPLATE_TYPE.INVALID
 
-	return TEMPLATE_TYPE.INVALID
 
-static func load_room(template: String, post_processor: String = POST_PROCESSOR_PATH) -> Node:
-	match parse_template_type(template):
-		TEMPLATE_TYPE.SCENE:
-			var scene: PackedScene = load(template)
-			if scene == null:
-				push_error("Edgar: Failed to load scene: " + template)
-				return null
-			return scene.instantiate()
-		TEMPLATE_TYPE.TILED:
-			var importer := Importer.new()
-			var room_node := importer.import_with_post_processing(template, post_processor) as Node
-			return room_node
-	
-	return null
+static func load_room(template: String, post_processor := POST_PROCESSOR_PATH) -> Node:
+	if not _is_tiled(template):
+		return SceneTemplate.load_room(template)
+	if not FileAccess.file_exists(template):
+		return null
+	return Importer.new().import_with_post_processing(template, post_processor) as Node
+
 
 static func get_anchor(template: String) -> Vector2:
-	match parse_template_type(template):
-		TEMPLATE_TYPE.SCENE:
-			var scene: PackedScene = load(template)
-			if scene == null:
-				return Vector2.ZERO
-			var state := scene.get_state()
-			for i in state.get_node_property_count(0):
-				if state.get_node_property_name(0, i) == "metadata/anchor":
-					return state.get_node_property_value(0, i)
-			return Vector2.ZERO
-		TEMPLATE_TYPE.TILED:
-			var result: Dictionary = EdgarMetaParser.parse(template)
-			var anchor := result.get("anchor", Vector2.ZERO)
-			return anchor
-	
-	return Vector2.ZERO
+	if _is_tiled(template):
+		return Metadata.parse(template).get("anchor", Vector2.ZERO)
+	return SceneTemplate.get_anchor(template)
+
 
 static func get_lnk(template: String) -> Dictionary:
-	match parse_template_type(template):
-		TEMPLATE_TYPE.SCENE:
-			var scene: PackedScene = load(template)
-			if scene == null:
-				return {}
-			var state := scene.get_state()
-			for i in state.get_node_property_count(0):
-				if state.get_node_property_name(0, i) == "metadata/lnk":
-					return state.get_node_property_value(0, i)
-			return {}
-		TEMPLATE_TYPE.TILED:
-			var result: Dictionary = EdgarMetaParser.parse(template)
-			var lnk: Dictionary = result.get("lnk", {})
-			return lnk
-	
-	return {}
+	if _is_tiled(template):
+		return Metadata.parse(template).get("lnk", {})
+	return SceneTemplate.get_lnk(template)

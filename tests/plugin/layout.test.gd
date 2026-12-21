@@ -54,3 +54,17 @@ func test_contact_alone_does_not_open_a_wall() -> void:
 	expect_equal(grid.path(Vector2i.ZERO, Vector2i.ZERO), [Vector2i.ZERO])
 	b.position.x = 2
 	expect_equal(EdgarLayoutGrid.from_layout(layout), null)
+
+
+func test_incomplete_or_non_grid_rooms_do_not_create_partial_paths() -> void:
+	var valid := {"room": "A", "position": Vector2i.ZERO,
+		"outline": [Vector2i.ZERO, Vector2i(3, 0), Vector2i(3, 4), Vector2i(0, 4)]}
+	var grid := EdgarLayoutGrid.from_layout({"rooms": [valid]})
+	expect(grid != null)
+	if grid:
+		expect_equal(grid.cells.size(), 12)
+	for invalid in [null, 42, {}, {"room": "B"}, {"room": "B", "position": Vector2.ZERO}]:
+		expect_equal(EdgarLayoutGrid.from_layout({"rooms": [valid, invalid]}), null)
+	for change in [{"doors": [null]}, {"doors": [{}]}, {"doors": "B"},
+			{"position": Vector2.INF}, {"position": Vector2(0.1, 0)}, {"outline": [null, 1, 2, 3]}]:
+		expect_equal(EdgarLayoutGrid.from_layout({"rooms": [valid.merged(change, true)]}), null)

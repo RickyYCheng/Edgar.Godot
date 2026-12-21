@@ -111,7 +111,7 @@ func _read_layout(layout: Dictionary) -> void:
 	_rooms.clear()
 	_bounds = Rect2()
 	for room in layout.get("rooms", []):
-		if int(room.edgar_layer) in excluded_layers:
+		if int(room.get("edgar_layer", 0)) in excluded_layers:
 			continue
 		var offset := Vector2(renderer.cell_offset())
 		var polygon := Transform2D(0, Vector2(room.position) + offset) * PackedVector2Array(room.outline)
