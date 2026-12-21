@@ -5,6 +5,7 @@ extends Control
 
 const Ink := preload("ink.gd")
 const LOGO := preload("../art/wordmark.svg")
+const EMPTY_KEY := preload("../art/empty_key.svg")
 const KEY := preload("../art/key.svg")
 const SCENES := [
 	"res://examples/minimap/minimap-test.tscn",
@@ -34,10 +35,17 @@ var hints: Array[String] = []
 var detail := ""
 var status := ""
 var _cursor := 0
+var _wash := GradientTexture2D.new()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color("19141cdb"), Color("19141c00")])
+	_wash.gradient = fade
+	_wash.width = 8
+	_wash.height = 96
+	_wash.fill_to = Vector2.DOWN
 
 
 func _input(event: InputEvent) -> void:
@@ -82,6 +90,9 @@ func _draw() -> void:
 	if menu:
 		_book()
 		return
+	if page in [1, 2, 3, 5, 6]:
+		draw_texture_rect(_wash, Rect2(0, 0, 1280, 117), false)
+		draw_texture_rect(_wash, Rect2(0, 611, 1280, -109), false)
 	Ink.stamp(self, LOGO, Vector2(96, 50), 63)
 	Ink.write(self, TITLES[page], Vector2(188, 32), 21, Ink.BONE, 0, 0.21)
 	Ink.write(self, "SEED " + str(map_seed), Vector2(189, 64), 10, Ink.FAINT)
@@ -92,7 +103,7 @@ func _draw() -> void:
 		if i < count:
 			Ink.stamp(self, KEY, p + Vector2(0, -2), 43, sin(i) * 0.14)
 		else:
-			Ink.stamp(self, KEY, p, 39, sin(i) * 0.14, Color("857981"))
+			Ink.stamp(self, EMPTY_KEY, p, 38, sin(i) * 0.14)
 	_hints()
 	if won:
 		Ink.write(self, "VAULT OPEN!", Vector2(640, 308), 47, Ink.INK, 0.5, 0.52)
@@ -105,7 +116,7 @@ func _hints() -> void:
 	var items := hints.duplicate()
 	items.append("TAB EXAMPLES")
 	var length := 0.0
-	var height := 12.5
+	var height := 13.5
 	for item: String in items:
 		length += Ink.width(item, height)
 	var gap := minf(62.0, (1200.0 - length) / (items.size() - 1))

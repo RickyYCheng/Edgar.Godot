@@ -1,11 +1,15 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends AudioStreamPlayer
-## A short plucked bell generated locally. One cached sample is transposed for
-## the route marker, pickups and final rising chord. No imported audio assets.
+## One short plucked bell transposed for footsteps and pickups.
 
 static var bell: AudioStreamWAV
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	if not bell:
 		var rate := 22050
 		var bytes := PackedByteArray()
@@ -33,6 +37,8 @@ func ping() -> void:
 
 
 func pickup(count: int, total: int) -> void:
+	if not stream:
+		return
 	_note([1.0, 1.25, 1.5][(count - 1) % 3], -17)
 	if count == total:
 		var phrase := create_tween()
@@ -42,6 +48,8 @@ func pickup(count: int, total: int) -> void:
 
 
 func _note(pitch: float, gain: float) -> void:
+	if not stream:
+		return
 	pitch_scale = pitch
 	volume_db = gain
 	play()

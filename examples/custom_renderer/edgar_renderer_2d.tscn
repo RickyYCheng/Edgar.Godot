@@ -1,18 +1,9 @@
 [gd_scene format=3 uid="uid://crvo471ry4ev1"]
 
-[ext_resource type="PackedScene" path="res://examples/shared/voyage.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://examples/platformer/platformer.tscn" id="1"]
+[ext_resource type="Resource" path="res://examples/custom_renderer/belfry.edgar-graph" id="2"]
 
-[node name="UnderTheInk" unique_id=350183010 instance=ExtResource("1")]
-page = 3
+[node name="Belfry" instance=ExtResource("1")]
 
-[node name="Fog" parent="Stage" index="4"]
-texture_filter = 2
-width = 1152
-height = 648
-
-[node name="Logbook" parent="." index="5"]
-layout_mode = 3
-anchors_preset = 0
-
-[node name="Chart" parent="Logbook" index="0"]
-anchors_preset = 0
+[node name="EdgarRenderer2D" parent="." index="1"]
+level = ExtResource("2")

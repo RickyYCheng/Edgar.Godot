@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/custom_renderer/custom_renderer_2d.gd" id="1"]
+[ext_resource type="Resource" path="res://examples/shared/level.edgar-graph" id="2"]
+[ext_resource type="TileSet" path="res://examples/platformer/masonry.tres" id="3"]
+
+[node name="LimitRenderer" type="Node2D" node_paths=PackedStringArray("tile_map_layers")]
+script = ExtResource("1")
+generate_on_ready = true
+tile_map_layers = [NodePath("Terrain"), NodePath("Details")]
+level = ExtResource("2")
+seed = 10
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+tile_set = ExtResource("3")
+metadata/tiled_layer = "col"
+metadata/tile_inclusions = {Vector4i(0, 0, 0, 0): true, Vector4i(0, 1, 0, 0): true}
+
+[node name="Details" type="TileMapLayer" parent="."]
+tile_set = ExtResource("3")
+metadata/tiled_layer = "col"
+metadata/details = true
+metadata/tile_inclusions = {Vector4i(0, 2, 0, 0): true}

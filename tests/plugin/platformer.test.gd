@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
+extends VestTest
+
+const Guide := preload("res://examples/shared/guide.gd")
+const TILE := 64
+# Expected landings in authored coordinates. All movement between them uses
+# keyboard-equivalent inputs with the real CharacterBody2D and TileSet.
+const ROUTES := {
+	"choir": [[1, 14], [6, 14], [6, 12], [6, 14], [11, 14], [11, 8], [14, 8], [18, 8], [22, 8]],
+	"transept": [[1, 13], [5, 13], [9, 11], [11, 11], [14, 9], [16, 9], [18, 11], [20, 13], [24, 13]],
+	"bell": [[1, 12], [7, 12], [10, 10], [12, 10], [14, 8], [16, 8], [18, 6], [20, 8], [22, 8]],
+	"scene_room": [[1, 15], [5, 15], [5, 13], [8, 11], [5, 13], [5, 15], [11, 15], [11, 8], [15, 8], [19, 8], [24, 8]],
+	"gallery": [[1, 13], [5, 13], [9, 11], [10, 11], [12, 9], [13, 9], [16, 10], [19, 12], [20, 12]]
+}
+
+
+func _stage(page: int) -> Node:
+	var game: Node = load(Guide.SCENES[page]).instantiate()
+	Vest.get_tree().root.add_child(game)
+	game.set_physics_process(false)
+	return game
+
+
+func _route(game: Node) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for room in game.edgar_renderer.layout.rooms:
+		var name: String = room.template.get_file().get_basename()
+		var rect := EdgarRoomTransform2D.bounds(room.outline, room.position)
+		var origin: Vector2i = rect.position + game.edgar_renderer.cell_offset()
+		var steps: Array = ROUTES[name].duplicate()
+		if room.transformation == 5:
+			steps.reverse()
+		var leg: Array[Vector2i] = []
+		for step in steps:
+			var x: int = rect.size.x - 1 - step[0] if room.transformation == 5 else step[0]
+			leg.append(origin + Vector2i(x, step[1]))
+		var index := 0
+		while index < result.size() and result[index].x < origin.x:
+			index += 1
+		for point in leg:
+			result.insert(index, point)
+			index += 1
+	return result
+
+
+func _move(game: Node, from: Vector2i, to: Vector2i) -> bool:
+	var body: CharacterBody2D = game.player
+	var target := Vector2(to.x + 0.5, to.y) * TILE
+	var climb := from.x == to.x and absi(from.y - to.y) > 3
+	var drop := from.x == to.x and to.y > from.y and not climb
+	var jump := to.y < from.y and not climb
+	if from.y == to.y:
+		for i in range(mini(from.x, to.x), maxi(from.x, to.x)):
+			if game.terrain.get_cell_source_id(Vector2i(i, to.y)) < 0:
+				jump = true
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for frame in 180:
+		var dx := target.x - body.position.x
+		var vx := body.velocity.x
+		var brake := vx * vx / (8400.0 if body.is_on_floor() else 6000.0)
+		var input := Vector2.ZERO
+		if climb:
+			input.y = signi(to.y - from.y)
+		elif drop and frame == 0:
+			input.y = 1
+		elif absf(dx) > 7 and (vx * dx <= 0 or absf(dx) > brake + absf(vx) * delta * 0.5):
+			input.x = signf(dx)
+		game.drive(delta, input, frame == 0 and (jump or drop), jump)
+		if frame > 1 and absf(dx) < 15 and absf(body.velocity.x) < 1 and body.is_on_floor() \
+				and absf(body.position.y - target.y) < 3:
+			return true
+	fail("Seed %d, %s to %s stopped at %s" % [game.edgar_renderer.seed, from, to, body.position / TILE])
+	return false
+
+
+func _traverse(page: int, seeds: Array) -> void:
+	var game := _stage(page)
+	for seed in seeds:
+		game._generate(seed)
+		await Vest.get_tree().physics_frame
+		await Vest.get_tree().physics_frame
+		var path := _route(game)
+		for step in 3:
+			game.drive(1.0 / Engine.physics_ticks_per_second, Vector2.ZERO, false, false)
+		for direction in 2:
+			for i in range(1, path.size()):
+				if not _move(game, path[i-1], path[i]):
+					game.free()
+					return
+			expect(game.hud.won)
+			expect_equal(game.hud.count, game.keys.size())
+			path.reverse()
+	game.free()
+
+
+func test_tiled_platforms_keys_doors_and_return_with_physics() -> void:
+	await _traverse(3, [1, 0, 2, 10])
+
+
+func test_scene_rooms_and_mirrored_ladders_both_directions() -> void:
+	await _traverse(5, [11, 0, 3, 4])

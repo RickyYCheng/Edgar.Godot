@@ -1,0 +1,51 @@
+[gd_scene format=4]
+
+[ext_resource type="TileSet" path="res://examples/shared/old_tile_set.tres" id="1_qq6s5"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/edgar_designer_2d.gd" id="2_uxfqd"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_boundary_2d.gd" id="3_ipp0y"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_door_2d.gd" id="4_3kdyc"]
+[ext_resource type="Script" path="res://addons/edgar.godot/scene_room_designers/2d/geometry_2d/edgar_anchor_2d.gd" id="5_5t02s"]
+
+[node name="Gallery" type="Node2D" unique_id=1513518365]
+metadata/lnk = {
+"boundary": PackedVector2Array(0, 0, 22, 0, 22, 17, 0, 17),
+"doors": Array[PackedVector2Array]([PackedVector2Array(0, 9, 0, 13), PackedVector2Array(22, 8, 22, 12)]),
+"transformations": PackedInt32Array(0, 5)
+}
+metadata/anchor = Vector2(2, 13)
+metadata/tile_size = Vector2(16, 16)
+
+[node name="col" type="TileMapLayer" parent="." unique_id=1477677032]
+unique_name_in_owner = true
+tile_map_data = PackedByteArray("AAANAAgAAAAFAAAAAAAMAAkAAAABAAAAAAANAAkAAAABAAAAAAAOAAkAAAABAAAAAAAQAAoAAAABAAAAAAARAAoAAAABAAAAAAASAAoAAAABAAAAAAAHAAsAAAABAAAAAAAIAAsAAAABAAAAAAAJAAsAAAABAAAAAAAKAAsAAAABAAAAAAARAAsAAAAGAAAAAAASAAsAAAAHAAAAAAADAAwAAAAGAAAAAAAPAAwAAAABAAAAAAAQAAwAAAAAAAAAAAARAAwAAAAAAAAAAAASAAwAAAAAAAAAAAATAAwAAAAAAAAAAAAUAAwAAAAAAAAAAAAVAAwAAAAAAAAAAAAAAA0AAAAAAAAAAAABAA0AAAAAAAAAAAACAA0AAAAAAAAAAAADAA0AAAAAAAAAAAAEAA0AAAAAAAAAAAAFAA0AAAABAAAAAAAPAA0AAAACAAAAAAAQAA0AAAAAAAAAAAARAA0AAAAAAAAAAAASAA0AAAAAAAAAAAATAA0AAAAAAAAAAAAUAA0AAAAAAAAAAAAVAA0AAAAAAAAAAAAAAA4AAAAAAAAAAAABAA4AAAAAAAAAAAACAA4AAAAAAAAAAAADAA4AAAAAAAAAAAAEAA4AAAAAAAAAAAAFAA4AAAACAAAAAAAIAA4AAAAHAAAAAAAPAA4AAAACAAAAAAAQAA4AAAAAAAAAAAARAA4AAAAAAAAAAAASAA4AAAAAAAAAAAATAA4AAAAAAAAAAAAUAA4AAAAAAAAAAAAVAA4AAAAAAAAAAAAAAA8AAAAAAAAAAAABAA8AAAAAAAAAAAACAA8AAAAAAAAAAAADAA8AAAAAAAAAAAAEAA8AAAAAAAAAAAAFAA8AAAAAAAAAAAAGAA8AAAAAAAAAAAAHAA8AAAAAAAAAAAAIAA8AAAAAAAAAAAAJAA8AAAAAAAAAAAAKAA8AAAAAAAAAAAALAA8AAAAAAAAAAAAMAA8AAAAAAAAAAAANAA8AAAAAAAAAAAAOAA8AAAAAAAAAAAAPAA8AAAAAAAAAAAAQAA8AAAAAAAAAAAARAA8AAAAAAAAAAAASAA8AAAAAAAAAAAATAA8AAAAAAAAAAAAUAA8AAAAAAAAAAAAVAA8AAAAAAAAAAAAAABAAAAAAAAAAAAABABAAAAAAAAAAAAACABAAAAAAAAAAAAADABAAAAAAAAAAAAAEABAAAAAAAAAAAAAFABAAAAAAAAAAAAAGABAAAAAAAAAAAAAHABAAAAAAAAAAAAAIABAAAAAAAAAAAAAJABAAAAAAAAAAAAAKABAAAAAAAAAAAAALABAAAAAAAAAAAAAMABAAAAAAAAAAAAANABAAAAAAAAAAAAAOABAAAAAAAAAAAAAPABAAAAAAAAAAAAAQABAAAAAAAAAAAAARABAAAAAAAAAAAAASABAAAAAAAAAAAAATABAAAAAAAAAAAAAUABAAAAAAAAAAAAAVABAAAAAAAAAAAAA=")
+tile_set = ExtResource("1_qq6s5")
+
+[node name="lnk" type="Node2D" parent="." unique_id=957548808 node_paths=PackedStringArray("source_layer")]
+script = ExtResource("2_uxfqd")
+source_layer = NodePath("../col")
+transformations = PackedInt32Array(0, 5)
+
+[node name="Boundary" type="Polygon2D" parent="lnk" unique_id=1614109000]
+process_mode = 4
+color = Color(0.36, 0.81, 0.7, 0.13)
+polygon = PackedVector2Array(0, 0, 352, 0, 352, 272, 0, 272)
+script = ExtResource("3_ipp0y")
+
+[node name="West" type="Line2D" parent="lnk" unique_id=747237767]
+process_mode = 4
+points = PackedVector2Array(0, 144, 0, 208)
+width = 3.2
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_3kdyc")
+
+[node name="East" type="Line2D" parent="lnk" unique_id=1380969433]
+process_mode = 4
+points = PackedVector2Array(352, 128, 352, 192)
+width = 3.2
+default_color = Color(1, 0.65, 0.2, 1)
+script = ExtResource("4_3kdyc")
+
+[node name="Anchor" type="Marker2D" parent="lnk" unique_id=1784026947]
+process_mode = 4
+position = Vector2(32, 208)
+script = ExtResource("5_5t02s")

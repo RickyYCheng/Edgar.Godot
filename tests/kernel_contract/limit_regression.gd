@@ -49,17 +49,17 @@ func _run() -> void:
 				control = gen.generate_layout_with_seed_injection(key)
 				_verify(control, graph, "seed " + str(key))
 				_check(control == gen.generate_layout_with_seed_injection(key), "reseed")
-		await _minimap(graph, mode, control)
+		await _renderer(graph, mode, control)
 	print("SUMMARY ", mode, " checks=", checks, " failures=", failures)
 	quit(1 if failures else 0)
 
 
-func _minimap(graph: Resource, backend: StringName, control: Dictionary) -> void:
-	var scene: Node = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
-	var renderer: EdgarRenderer2D = scene.get_node("EdgarRenderer2D")
+func _renderer(graph: Resource, backend: StringName, control: Dictionary) -> void:
+	var scene: Node = load("res://tests/kernel_contract/limit_renderer.tscn").instantiate()
+	var renderer := scene as EdgarRenderer2D
 	_check(renderer.level == graph and renderer.seed == 10, "default input")
 	_check(renderer.generator != null and renderer.generator.get_backend() == backend, "installed kernel")
-	# The scene ships with a complete layout AND tiles. Neither is evidence of generation.
+	# Exercise a freshly generated limit ring, even if an editor saved a preview.
 	print("SERIALIZED ", _positions(renderer.layout))
 	renderer.layout = {}
 	renderer.anchor_offset = Vector2.INF
@@ -79,7 +79,7 @@ func _minimap(graph: Resource, backend: StringName, control: Dictionary) -> void
 		copy.erase("edgar_layer")
 		_check(control.get("rooms", []).has(copy), "main matches explicit seed 10")
 		if room.template == LIMIT:
-			_check(scene.edgar_renderer.get_room_cells(room).size() == 4200, "renderer inner loop")
+			_check(scene.get_room_cells(room).size() == 4200, "renderer inner loop")
 	var counts := []
 	for layer in renderer.tile_map_layers:
 		counts.append(layer.get_used_cells().size())

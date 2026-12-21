@@ -1,0 +1,59 @@
+{
+	"nodes": {
+		"Choir": {
+			"edgar_layer": 0,
+			"is_corridor_room": false,
+			"is_pivot": true,
+			"position_offset": {
+				"x": 160,
+				"y": 170
+			}
+		},
+		"Transept": {
+			"edgar_layer": 1,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 440,
+				"y": 170
+			}
+		},
+		"Bell": {
+			"edgar_layer": 2,
+			"is_corridor_room": false,
+			"is_pivot": false,
+			"position_offset": {
+				"x": 720,
+				"y": 170
+			}
+		}
+	},
+	"edges": [
+		{
+			"from_node": "Choir",
+			"to_node": "Transept"
+		},
+		{
+			"from_node": "Transept",
+			"to_node": "Bell"
+		}
+	],
+	"layers": [
+		[
+			"res://examples/custom_renderer/choir.tmj"
+		],
+		[
+			"res://examples/custom_renderer/transept.tmj"
+		],
+		[
+			"res://examples/custom_renderer/bell.tmj"
+		]
+	],
+	"layer_names": [
+		"Choir",
+		"Transept",
+		"Bell"
+	],
+	"minimum_room_distance": 0,
+	"room_template_repeat_mode_default": 0
+}

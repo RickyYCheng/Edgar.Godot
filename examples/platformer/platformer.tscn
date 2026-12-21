@@ -1,0 +1,80 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/platformer/platformer.gd" id="1"]
+[ext_resource type="Script" path="res://examples/custom_renderer/custom_renderer_2d.gd" id="2"]
+[ext_resource type="TileSet" path="res://examples/platformer/masonry.tres" id="3"]
+[ext_resource type="Script" path="res://examples/platformer/climber.gd" id="4"]
+[ext_resource type="Script" path="res://examples/shared/actor.gd" id="5"]
+[ext_resource type="Script" path="res://examples/shared/guide.gd" id="6"]
+[ext_resource type="Script" path="res://examples/shared/chimes.gd" id="7"]
+[ext_resource type="Script" path="res://examples/platformer/backdrop.gd" id="8"]
+[ext_resource type="Script" path="res://examples/platformer/dressing.gd" id="9"]
+
+[ext_resource type="Script" path="res://examples/platformer/masonry.gd" id="10"]
+
+[sub_resource type="CapsuleShape2D" id="Capsule"]
+radius = 19.0
+height = 77.0
+
+[node name="Platformer" type="Node2D"]
+texture_filter = 4
+script = ExtResource("1")
+
+[node name="Sky" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Backdrop" type="Node2D" parent="Sky"]
+texture_filter = 4
+script = ExtResource("8")
+
+[node name="EdgarRenderer2D" type="Node2D" parent="." node_paths=PackedStringArray("tile_map_layers")]
+script = ExtResource("2")
+tile_map_layers = [NodePath("../Terrain"), NodePath("../Details")]
+seed = 1
+
+[node name="Details" type="TileMapLayer" parent="."]
+tile_set = ExtResource("3")
+collision_enabled = false
+metadata/tiled_layer = "col"
+metadata/details = true
+metadata/tile_inclusions = {Vector4i(0, 2, 0, 0): true, Vector4i(0, 5, 0, 0): true, Vector4i(0, 6, 0, 0): true, Vector4i(0, 7, 0, 0): true}
+
+[node name="Dressing" type="Node2D" parent="."]
+script = ExtResource("9")
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+tile_set = ExtResource("3")
+metadata/tiled_layer = "col"
+metadata/tile_inclusions = {Vector4i(0, 0, 0, 0): true, Vector4i(0, 1, 0, 0): true}
+
+[node name="Masonry" type="Node2D" parent="."]
+script = ExtResource("10")
+
+[node name="Relics" type="Node2D" parent="."]
+
+[node name="Climber" type="CharacterBody2D" parent="."]
+collision_mask = 3
+floor_snap_length = 4.0
+script = ExtResource("4")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Climber"]
+position = Vector2(0, -38.5)
+shape = SubResource("Capsule")
+
+[node name="Wick" type="Node2D" parent="Climber"]
+script = ExtResource("5")
+
+[node name="Camera" type="Camera2D" parent="."]
+position_smoothing_enabled = false
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Guide" type="Control" parent="HUD"]
+texture_filter = 4
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+script = ExtResource("6")
+
+[node name="Chimes" type="AudioStreamPlayer" parent="."]
+script = ExtResource("7")

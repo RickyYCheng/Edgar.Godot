@@ -1,16 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="16" viewBox="0 0 128 16">
- <g stroke="#332744" stroke-linejoin="round" stroke-linecap="round">
-  <path fill="#b9604b" d="M.5 1l15-.5v14l-15 1Z"/>
-  <path fill="#f6b55a" d="M.5.5h15v6l-4 2-5-2-6 1Z"/>
-  <path stroke="#fff4ba" d="M3 3h7M3 11l1 1"/>
-  <path fill="#da7945" d="M17 1l14 1v5L17 6Z"/>
-  <path stroke="#ffd783" d="M19 3l8 1"/>
-  <path stroke-width="2" d="M35 1l1 14m8-14-1 14M34 4h11m-10 6h10"/>
-  <path stroke="#fbb85a" d="M35 1l1 14m8-14-1 14M34 4h11m-10 6h10"/>
-  <path fill="#ee9c54" d="M49 15L63 1v14ZM65 1l14 14H65Z"/>
-  <path fill="#96d655" d="M82 12Q78 4 85 9Q85 0 89 4L89 9Q98 1 93 11"/>
-  <path fill="#ff6a41" d="M100 13Q94 9 99 6Q98 0 105 4Q112 1 109 8Q114 14 106 12Q102 16 100 13Z"/>
-  <path fill="#ffdb59" d="M102 9q-1-5 4-3 3 5-4 3"/>
-  <path fill="#ffe496" d="M114 11l5-6 6 2 1 4-7 2Z"/>
- </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="16" viewBox="0 0 512 64">
+<g stroke="#211d25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#62515a" d="M1 5 46 2 62 7 61 59 3 61Z"/>
+<path fill="#ead6a2" d="M1 3 60 1 62 16 49 19 45 14 31 19 2 16Z"/>
+<path fill="none" d="M8 44 19 33M17 51l7-8m5 7 9-13" stroke="#463844" stroke-width="3.5"/>
+<path fill="#a15e39" stroke-width="5" d="M65 5 126 4 126 23 100 25 94 19 88 26 65 22Z"/>
+<path fill="#f8bd6e" d="M66 2 125 3 125 12 100 11 94 14 66 11Z" stroke-width="3.5"/>
+<path d="m73 7 2 1m37 0 3-1M82 17h13M104 18l13-2" stroke-width="3"/>
+<path fill="#b47648" stroke-width="4.5" d="M136 -6 145 -4 147 69 134 69ZM176 -6 185 -6 184 67 173 69Z"/>
+<path fill="#f9c57a" d="M132 8 155 10 189 7 187 19 133 20ZM132 40 164 38 188 41 188 52 132 50Z"/>
+<path d="M136 14l5 1m38-2 6-1m-44 33-5 1m48 1-5-1" stroke-width="2.6"/>
+<path d="M195 62 253 2 253 62Z M259 3 316 61 259 61Z" fill="#847066"/>
+<path fill="none" stroke="#ffdda0" stroke-width="6" d="M194 60 253 2M258 2 317 61"/>
+<path fill="#fdcb59" d="M333 34 359 10 373 25 361 36 352 29 344 40Q346 56 333 56C315 46 324 33 333 34Z"/>
+<path fill="#fa743c" d="M411 52Q381 35 420 7 417 27 434 19 439 45 411 52Z"/>
+<path fill="#77ae81" d="M451 22Q475 3 481 41 493 7 508 14 502 52 482 48 450 48 451 22Z"/>
+</g>
 </svg>
