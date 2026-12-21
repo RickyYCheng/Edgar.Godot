@@ -21,7 +21,6 @@
 # SOFTWARE.
 
 @tool
-@icon("res://addons/edgar.godot/icons/stream.svg")
 class_name LoadableEdgarRenderer2D
 extends EdgarRenderer2D
 ## Keep the generated layout while releasing an entire scene and its layers.

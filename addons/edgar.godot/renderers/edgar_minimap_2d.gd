@@ -1,5 +1,4 @@
 @tool
-@icon("res://addons/edgar.godot/icons/minimap.svg")
 class_name EdgarMinimap2D
 extends Control
 ## Fits room outlines into a Control, with no second viewport or camera.

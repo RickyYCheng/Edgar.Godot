@@ -21,7 +21,6 @@
 # SOFTWARE.
 
 @tool
-@icon("res://addons/edgar.godot/icons/designer.svg")
 class_name EdgarDesigner2D
 extends Node2D
 ## Author boundaries, doors and anchors in pixels. The room root stores the

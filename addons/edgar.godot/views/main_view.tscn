@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://d25v8oqrem2pm" path="res://addons/edgar.godot/views/main_view.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://bgvssxmr2slqt" path="res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn" id="2_edit"]
 [ext_resource type="Script" uid="uid://bfuk5g54kj6ib" path="res://addons/edgar.godot/views/layers_panel.gd" id="3_layers"]
-[ext_resource type="Texture2D" uid="uid://bidy0fiegld0k" path="res://addons/edgar.godot/icons/sketch.svg" id="4_sketch"]
 
 [sub_resource type="DPITexture" id="DPITexture_aki4x"]
 _source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path fill=\"#ff5d5d\" d=\"M2 1v8.586l1.293-1.293a1 1 0 0 1 1.414 0L7 10.587l2.293-2.293a1 1 0 0 1 1.414 0L13 10.586l1-1V6H9V1H2zm8 0v4h4zm-6 9.414-2 2V15h12v-2.586l-.293.293a1 1 0 0 1-1.414 0L10 10.414l-2.293 2.293a1 1 0 0 1-1.414 0L4 10.414z\"/></svg>
@@ -297,11 +296,6 @@ mouse_filter = 2
 [node name="BannerVBox" type="VBoxContainer" parent="Banner" unique_id=1619530249]
 layout_mode = 2
 theme_override_constants/separation = 16
-
-[node name="Sketch" type="TextureRect" parent="Banner/BannerVBox" unique_id=223864103]
-layout_mode = 2
-texture = ExtResource("4_sketch")
-stretch_mode = 3
 
 [node name="BannerTitle" type="Label" parent="Banner/BannerVBox" unique_id=892912553]
 layout_mode = 2
