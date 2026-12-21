@@ -53,6 +53,9 @@ const ALPHABET := {
 	"-": "0,5 5,5", "!": "0,0 0,6/0,9 0,10", "?": "0,2 3,0 6,1 6,4 3,6/3,9 3,10",
 }
 
+static var _star := PackedVector2Array([Vector2(0, -1), Vector2(0.17, -0.19),
+	Vector2(0.68, 0), Vector2(0.12, 0.22), Vector2(0, 1.1), Vector2(-0.18, 0.18),
+	Vector2(-0.72, 0), Vector2(-0.13, -0.16)])
 static var _pens := {}
 static var _advances := {" ": 6.5}
 
@@ -110,7 +113,9 @@ static func stamp(canvas: CanvasItem, art: Texture2D, center: Vector2, height: f
 
 
 static func star(canvas: CanvasItem, at: Vector2, radius: float, color := GOLD) -> void:
-	var points := PackedVector2Array([Vector2(0, -1), Vector2(0.17, -0.19),
-		Vector2(0.68, 0), Vector2(0.12, 0.22), Vector2(0, 1.1), Vector2(-0.18, 0.18),
-		Vector2(-0.72, 0), Vector2(-0.13, -0.16)])
-	canvas.draw_colored_polygon(Transform2D(Vector2.RIGHT * radius, Vector2.DOWN * radius, at) * points, color)
+	if radius <= 0:
+		return
+	# Triangulate at unit size so the final frames of a burst keep distinct vertices.
+	canvas.draw_set_transform(at, 0, Vector2.ONE * radius)
+	canvas.draw_colored_polygon(_star, color)
+	canvas.draw_set_transform(Vector2.ZERO)

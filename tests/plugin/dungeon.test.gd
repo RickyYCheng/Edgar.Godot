@@ -4,6 +4,7 @@
 extends VestTest
 
 const Guide := preload("res://examples/shared/guide.gd")
+const Ink := preload("res://examples/shared/ink.gd")
 const Vault := preload("res://examples/dungeon/vault.gd")
 const RandomGraph := preload("res://examples/random_graph/random_graph_test.gd")
 
@@ -26,6 +27,21 @@ func _walk(scene: Node, destination: Vector2i) -> void:
 	for next in path:
 		scene._step(next - scene.cell)
 	expect_equal(scene.cell, destination)
+
+
+func test_pickup_stars_draw_at_the_end_of_the_tween() -> void:
+	var burst := Node2D.new()
+	var drawn := [false]
+	burst.draw.connect(func():
+		for radius in [18.0, 0.000001, 0.0]:
+			Ink.star(burst, Vector2(149, 228), radius)
+		drawn[0] = true
+	)
+	Vest.get_tree().root.add_child(burst)
+	await Vest.get_tree().process_frame
+	await Vest.get_tree().process_frame
+	expect(drawn[0])
+	burst.free()
 
 
 func test_generated_paths_reach_all_keys_and_unlock_the_actual_vault() -> void:
