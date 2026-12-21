@@ -58,6 +58,32 @@ func test_brush_clipping_and_noop_notifications() -> void:
 	expect_equal(grid.state_at(Vector2i(3, 0)), State.HIDDEN)
 
 
+func test_circle_spans_preserve_neighbor_bits_and_exploration() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 136
+	for width: int in [1, 7, 8, 9, 15, 16, 17, 35, 131]:
+		var grid := EdgarFogGrid.new(Vector2i(width, 13))
+		var states := PackedByteArray()
+		states.resize(width * grid.size.y)
+		var actual := states.duplicate()
+		for turn in 32:
+			if turn % 4 == 2:
+				grid.begin_visibility_pass()
+				for i in states.size():
+					if states[i] == State.VISIBLE:
+						states[i] = State.EXPLORED
+			var center := Vector2i(rng.randi_range(-4, width + 3), rng.randi_range(-4, 16))
+			var radius := rng.randi_range(0, 18)
+			var reveal := turn % 3 != 2
+			grid.paint_circle(center, radius, reveal)
+			for i in states.size():
+				var cell := Vector2i(i % width, i / width)
+				if cell.distance_squared_to(center) <= radius * radius:
+					states[i] = State.VISIBLE if reveal else State.HIDDEN
+				actual[i] = grid.state_at(cell)
+			expect_equal(actual, states)
+
+
 func _sample(patch: Mask.Patch, cell: Vector2i) -> int:
 	var local := cell - patch.rect.position + Mask.GUTTER
 	var pixel := local.y * patch._stride + (local.x >> 3)
@@ -77,8 +103,14 @@ func test_packed_masks_repeat_partial_rows_without_reading_the_next_row() -> voi
 				edits[Vector2i(x, y)] = posmod(hash(Vector2i(x, y)), 3) as EdgarFogGrid.State
 		expect(field.set_cells(edits))
 		for y in range(-1, field.size.y + 1):
-			for col in range(-1, (width + 7) / 8 + 1):
-				var word := field.read_mask_word(col, y)
+			var end: int = (width + 7) / 8 + 1
+			var row := PackedByteArray()
+			row.resize((end + 1) * 2)
+			var split := end / 2
+			field.copy_mask_row(-1, split, y, row, 0)
+			field.copy_mask_row(split, end, y, row, (split + 1) * 2)
+			for col in range(-1, end):
+				var word := row.decode_u16((col + 1) * 2)
 				for bit in 8:
 					var cell := Vector2i(col * 8 + bit, y).clamp(Vector2i.ZERO, field.size - Vector2i.ONE)
 					var actual := (word >> bit) & 0x101

@@ -13,6 +13,7 @@ enum State { HIDDEN, EXPLORED, VISIBLE }
 signal changed(cells: Rect2i)
 
 const REGION_SIDE := 128
+const MASK_WORDS := [0, 0xff, 0xffff]
 const Sight := preload("edgar_fog_sight.gd")
 
 var size: Vector2i:
@@ -65,31 +66,52 @@ func state_at(cell: Vector2i) -> State:
 	return State.EXPLORED if _explored[index >> 3] & bit else State.HIDDEN
 
 
-## Read eight cells starting at x = column * 8. Bits 0..7 hold exploration,
-## bits 8..15 hold visibility. Repeat border values for filter samples.
-func read_mask_word(column: int, y: int) -> int:
+## Interleave exploration and visibility bytes for columns [first, end).
+## Column i starts at cell x = i * 8. Offset is in bytes.
+## Repeat the nearest border cell outside the grid so filters can sample edges.
+func copy_mask_row(first: int, end: int, y: int, target: PackedByteArray, offset: int) -> void:
+	var count := end - first
+	if first >= end or count <= 0 or offset < 0 or count > (target.size() - offset) / 2:
+		return
 	y = clampi(y, 0, _size.y - 1)
-	if column < 0 or column > (_size.x - 1) / 8:
-		var cell := Vector2i(0 if column < 0 else _size.x - 1, y)
-		return [0, 0xff, 0xffff][state_at(cell)]
-	var x := column * 8
-	var index := y * _size.x + x
-	var byte := index >> 3
-	var shift := index & 7
-	var explored := _explored[byte]
-	var visible := _visible[byte]
-	if shift:
-		if byte + 1 < _explored.size():
-			explored |= _explored[byte + 1] << 8
-			visible |= _visible[byte + 1] << 8
-		explored = (explored >> shift) & 255
-		visible = (visible >> shift) & 255
-	if x + 8 > _size.x:
-		var last := 1 << (_size.x - x - 1)
-		var pad := 256 - last
-		explored = (explored & (last - 1)) | (pad if explored & last else 0)
-		visible = (visible & (last - 1)) | (pad if visible & last else 0)
-	return explored | (visible << 8)
+	while first < 0 and first < end:
+		target.encode_u16(offset, MASK_WORDS[state_at(Vector2i(0, y))])
+		offset += 2
+		first += 1
+	var row := y * _size.x
+	var shift := row & 7
+	var full := mini(end, _size.x / 8)
+	var start := (row >> 3) + mini(first, full)
+	var stop := (row >> 3) + full
+	# A row may start in the middle of the preceding row's final byte.
+	if not shift:
+		for i in range(start, stop):
+			target[offset] = _explored[i]
+			target[offset + 1] = _visible[i]
+			offset += 2
+	else:
+		for i in range(start, stop):
+			target[offset] = (_explored.decode_u16(i) >> shift) & 255
+			target[offset + 1] = (_visible.decode_u16(i) >> shift) & 255
+			offset += 2
+	if full >= end:
+		return
+	var edge: int = MASK_WORDS[state_at(Vector2i(_size.x - 1, y))]
+	var column := maxi(first, full)
+	# A partial byte can also contain the next row. Keep only this row's bits.
+	if column == full and (_size.x & 7):
+		var tail := _size.x & 7
+		var keep := (1 << tail) - 1
+		var explored := _explored.decode_u16(stop) if tail + shift > 8 else _explored[stop]
+		var visible := _visible.decode_u16(stop) if tail + shift > 8 else _visible[stop]
+		var pair := ((explored >> shift) & keep) | (((visible >> shift) & keep) << 8)
+		target.encode_u16(offset, pair | (edge & ~(keep * 0x101)))
+		offset += 2
+		column += 1
+	while column < end:
+		target.encode_u16(offset, edge)
+		offset += 2
+		column += 1
 
 
 func reset(revealed := false) -> void:
@@ -324,10 +346,29 @@ func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 	var dirty := false
 	for y in range(bounds.position.y, bounds.end.y):
 		var dy := y - center.y
-		for x in range(bounds.position.x, bounds.end.x):
-			var dx := x - center.x
-			if dx * dx <= squared - dy * dy:
-				dirty = _paint(y * size.x + x, reveal) or dirty
+		var span := floori(sqrt(maxf(0.0, squared - dy * dy)))
+		var left := maxi(0, center.x - span)
+		var right := mini(size.x - 1, center.x + span)
+		if left > right:
+			continue
+		# Cover the inclusive span in bytes, preserving both ends of shared rows.
+		var first := y * size.x + left
+		var last := y * size.x + right
+		for byte in range(first >> 3, (last >> 3) + 1):
+			var mask := 255
+			if byte == (first >> 3):
+				mask &= 255 << (first & 7)
+			if byte == (last >> 3):
+				mask &= (2 << (last & 7)) - 1
+			if reveal:
+				if (_visible[byte] & mask) != mask:
+					_visible[byte] |= mask
+					_explored[byte] |= mask
+					dirty = true
+			elif _explored[byte] & mask:
+				_visible[byte] &= ~mask
+				_explored[byte] &= ~mask
+				dirty = true
 	if dirty:
 		_notify(bounds, reveal)
 

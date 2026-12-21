@@ -13,7 +13,6 @@ const CELL_SPAN := Vector2(8, 1)
 const GUTTER := Vector2i(8, 3)
 const UV_START := Vector2(GUTTER) / CELL_SPAN
 const CACHE := &"_edgar_fog_mask"
-const BASE := [0x00, 0xff, 0xffff]
 
 var patches: Dictionary[Vector2i, Patch] = {}
 var gaps: Array[Rect2i] = []
@@ -86,7 +85,7 @@ func flush() -> void:
 		if not patches.has(key):
 			var origin := key * SIDE
 			var rect := Rect2i(origin, (_grid.size - origin).mini(SIDE))
-			patches[key] = Patch.new(rect, BASE[_grid.base_state])
+			patches[key] = Patch.new(rect, EdgarFogGrid.MASK_WORDS[_grid.base_state])
 		patches[key].update(_grid, dirty[key])
 	dirty.clear()
 	if count != patches.size():
@@ -145,11 +144,10 @@ class Patch:
 		var area := _pixels.intersection(cells)
 		var first := (area.position.x - _pixels.position.x) / 8
 		var end := (area.end.x - _pixels.position.x + 7) / 8
+		var left := _pixels.position.x / 8
 		for y in range(area.position.y, area.end.y):
 			var row := (y - _pixels.position.y) * _stride
-			for x in range(first, end):
-				var pair := grid.read_mask_word(_pixels.position.x / 8 + x, y)
-				_data.encode_u16((row + x) * 2, pair)
+			grid.copy_mask_row(left + first, left + end, y, _data, (row + first) * 2)
 		var image := Image.create_from_data(_stride, _pixels.size.y, false, Image.FORMAT_RG8, _data)
 		if texture:
 			texture.update(image)
