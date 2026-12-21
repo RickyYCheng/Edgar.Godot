@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
 extends RefCounted
 ## Scan eight octants from near to far. Each opaque cell casts a closed

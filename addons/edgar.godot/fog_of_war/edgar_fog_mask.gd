@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
 extends RefCounted
 ## One small GPU texture per modified patch. An extra texel on all sides
