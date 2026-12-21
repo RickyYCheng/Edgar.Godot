@@ -26,7 +26,7 @@ func _ready() -> void:
 	sync.packet_ready.connect(party.send_fog)
 	sync.published.connect(_published)
 	sync.snapshot_needed.connect(party.request_snapshot)
-	sync.applied.connect(_discovered)
+	sync.applied.connect(func(_revision: int): _guide())
 	super()
 
 
@@ -41,7 +41,7 @@ func _start(host: bool) -> void:
 func _welcome() -> void:
 	_status = ""
 	companion.visible = true
-	companion.position = Vault.pixel(remote_cell) + FEET
+	companion.place(Vault.pixel(remote_cell) + FEET)
 	_remote_step = Vector2i.ZERO
 	_remote_cooldown = 0
 	_sight()
@@ -110,8 +110,8 @@ func _receive_state(host: Vector2i, other: Vector2i, keys: int, won: bool, timin
 	sync.timing = timing
 	if _snap_next:
 		_snap_next = false
-		player.position = Vault.pixel(cell) + FEET
-		companion.position = Vault.pixel(remote_cell) + FEET
+		player.place(Vault.pixel(cell) + FEET)
+		companion.place(Vault.pixel(remote_cell) + FEET)
 		_framing(true)
 	_refresh_rooms()
 	_rewards()
@@ -136,11 +136,6 @@ func _published(_revision: int, packet_count: int, byte_count: int) -> void:
 	if party.hosting and party.paired:
 		_transfer = "FOG %d B / %d PKT" % [byte_count, packet_count]
 		_guide()
-
-
-func _discovered(_revision: int) -> void:
-	_update_discovery()
-	_guide()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -176,16 +171,19 @@ func _request(dir: Vector2i) -> void:
 
 func _physics_process(delta: float) -> void:
 	if party.hosting and party.paired:
-		_remote_cooldown = maxf(0.0, _remote_cooldown - delta)
-		if _remote_cooldown <= 0 and _remote_step != Vector2i.ZERO:
+		_remote_cooldown = _remote_cooldown - delta if _remote_cooldown > 0 else 0.0
+		if _remote_cooldown <= 0.000001 and _remote_step != Vector2i.ZERO:
 			remote_cell = vault.step(remote_cell, _remote_step)
 			_remote_step = Vector2i.ZERO
-			_remote_cooldown = STEP
+			_remote_cooldown += STEP
 			_sight()
 			_refresh_rooms()
 			_rewards()
 			_send_state(true)
-	if not party.waiting:
+	if party.waiting:
+		# The round trip is part of the step, not an extra delay after it.
+		_cooldown = maxf(0.0, _cooldown - delta)
+	else:
 		super(delta)
 
 

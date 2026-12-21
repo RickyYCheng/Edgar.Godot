@@ -89,10 +89,17 @@ func test_generated_paths_reach_all_keys_and_unlock_the_actual_vault() -> void:
 	var generator := RandomGraph.new()
 	var layouts := {}
 	for seed in 30:
+		generator.graph_seed = seed
 		generator.seed = seed
 		generator.generate_layout()
 		var vault := Vault.new(generator.layout, generator.cell_offset())
 		layouts[vault.centers.size()] = true
+		for i in generator.links.size():
+			var hall: Dictionary = vault.floor_map.rooms["Hall %d" % (i + 1)]
+			var targets: Array = hall.doors.map(func(door): return door.to_room)
+			expect_equal(targets.size(), 2)
+			for id in generator.links[i]:
+				expect(id in targets)
 		expect(vault.locked())
 		expect_empty(vault.route(vault.entry, vault.exit))
 		var at := vault.entry
@@ -108,8 +115,43 @@ func test_generated_paths_reach_all_keys_and_unlock_the_actual_vault() -> void:
 	generator.free()
 
 
+func test_walk_stays_in_motion_between_cells_at_different_frame_rates() -> void:
+	var game := _start(0)
+	game.set_physics_process(false)
+	game.set_process(false)
+	for fps in [30, 60, 120, 144]:
+		game.close = fps <= 60
+		game._generate(7)
+		game.walk_to(game.vault.centers.Gallery)
+		var previous: Vector2 = game.player.position
+		var phase := 0.0
+		var remaining := 0.0
+		for frame in floori(1.5 * fps):
+			remaining += 1.0 / fps
+			while remaining >= 1.0 / 60 - 0.000001:
+				game._physics_process(1.0 / 60)
+				remaining -= 1.0 / 60
+			game._process(1.0 / fps)
+			var speed: float = previous.distance_to(game.player.position) * fps / Vault.TILE
+			if frame > fps / 4:
+				expect(speed > 5.8 and speed < 7.4)
+				expect(game.player.stride > phase)
+				expect(game.player.gait > 0.8 and game.player.gait <= 1.0)
+			phase = game.player.stride
+			previous = game.player.position
+		game._clear_route()
+		for frame in fps:
+			game._process(1.0 / fps)
+		expect_equal(game.player.gait, 0.0)
+		expect_equal(game.player.position, Vault.pixel(game.cell) + game.FEET)
+	game.free()
+
+
 func test_map_uses_the_rendered_floor_and_clicks_follow_the_doors() -> void:
 	var game := _start(0)
+	expect(game.close)
+	expect(game.chart.visible)
+	expect_not(game.chart.fogged)
 	var cells: Array = game.edgar_renderer.tile_map_layers[0].get_used_cells()
 	expect_equal(cells.size(), game.vault.floor_map.cells.size())
 	for cell in cells:
@@ -144,7 +186,7 @@ func test_map_uses_the_rendered_floor_and_clicks_follow_the_doors() -> void:
 
 
 func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> void:
-	for page in [0, 1, 2, 4, 6]:
+	for page in [0, 1, 2, 6]:
 		var game := _start(page)
 		var seed: int = game.edgar_renderer.seed
 		var original: Dictionary = game.edgar_renderer.layout
@@ -179,6 +221,88 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 	game.free()
 
 
+func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
+	for page in [0, 1, 6]:
+		var game := _start(page)
+		var chart: EdgarMinimap2D = game.chart
+		var veil: EdgarFogOfWar2D = game.chart.veil
+		var field: EdgarFogGrid = game.fog.field
+		var origin: Vector2i = game.fog_origin
+		var entry: Vector2i = game.vault.entry
+		var forge: Vector2i = game.vault.centers.Forge
+		var initial := field.snapshot()
+		expect_equal(veil.field, field)
+		if page == 0:
+			_press(game, KEY_V)
+			expect_not(game.fog.visible)
+		expect(veil.is_visible_in_tree())
+		chart.cell_pressed.emit(Vector2(forge) + Vector2(0.5, 0.5))
+		expect_empty(game.trail.route)
+		_walk(game, forge)
+		if page == 6:
+			expect_not(game.rooms.chunks.Entry.is_loaded())
+		_press(game, KEY_M)
+		if page == 0:
+			_press(game, KEY_V)
+			expect_not(veil.visible)
+			_press(game, KEY_V)
+		else:
+			_press(game, KEY_F)
+		expect(veil.is_visible_in_tree())
+		for at: Vector2i in [entry, forge, game.vault.exit]:
+			var point := chart.project(Vector2(at) + Vector2(0.5, 0.5))
+			var pixel := chart.get_global_transform() * point
+			expect_equal(veil.global_to_grid(pixel), at - origin)
+		expect_equal(veil.field.state_at(forge - origin), EdgarFogGrid.State.VISIBLE)
+		expect_equal(veil.field.state_at(entry - origin), EdgarFogGrid.State.EXPLORED)
+		expect_equal(veil.field.state_at(game.vault.exit - origin), EdgarFogGrid.State.HIDDEN)
+		chart.cell_pressed.emit(Vector2(entry) + Vector2(0.5, 0.5))
+		expect_equal(game.trail.route.back(), entry)
+		_walk(game, entry)
+		expect_equal(veil.field.state_at(forge - origin), EdgarFogGrid.State.EXPLORED)
+		expect_equal(veil.field.state_at(entry - origin), EdgarFogGrid.State.VISIBLE)
+		_press(game, KEY_R)
+		expect_not_equal(veil.field, field)
+		expect_equal(veil.field, game.fog.field)
+		expect_equal(veil.field.snapshot(), initial)
+		expect_equal(veil.field.state_at(forge - origin), EdgarFogGrid.State.HIDDEN)
+		game.free()
+
+
+func _map_sample(game: Node, frame: Image, cell: Vector2i) -> float:
+	var chart: EdgarMinimap2D = game.chart
+	var pixel := chart.project(Vector2(cell) + Vector2(0.5, 0.5))
+	var to_frame := chart.get_viewport_transform() * chart.get_global_transform()
+	return frame.get_pixelv(Vector2i(to_frame * pixel)).get_luminance()
+
+
+func test_minimap_hides_the_far_end_of_a_partially_seen_hall() -> void:
+	var game := _start(0)
+	_press(game, KEY_V)
+	var entry: Vector2i = game.vault.entry
+	var near_end := entry + Vector2i(6, 0)
+	var far_end := entry + Vector2i(9, 0)
+	var map: EdgarLayoutGrid = game.vault.floor_map
+	expect_equal(map.room_at(near_end), map.room_at(far_end))
+	expect_equal(game.chart.veil.field.state_at(near_end - game.fog_origin), EdgarFogGrid.State.VISIBLE)
+	expect_equal(game.chart.veil.field.state_at(far_end - game.fog_origin), EdgarFogGrid.State.HIDDEN)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var frame := game.get_viewport().get_texture().get_image()
+		expect(_map_sample(game, frame, near_end) > 0.6)
+		expect(_map_sample(game, frame, far_end) < 0.2)
+		var forge: Vector2i = game.vault.centers.Forge
+		_walk(game, forge)
+		game.player.place(Vault.pixel(forge) + game.FEET)
+		await RenderingServer.frame_post_draw
+		frame = game.get_viewport().get_texture().get_image()
+		var seen := _map_sample(game, frame, entry + Vector2i(2, 0))
+		expect(seen > 0.3 and seen < 0.6)
+		expect(_map_sample(game, frame, forge + Vector2i(2, 0)) > 0.8)
+		expect(_map_sample(game, frame, game.vault.exit) < 0.2)
+	game.free()
+
+
 func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	var game := _start(2)
 	var first: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
@@ -198,11 +322,47 @@ func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	game.free()
 
 
+func test_link_rolls_and_layout_rolls_are_independent_and_replayable() -> void:
+	var game := _start(4)
+	var graph: RandomGraph = game.graph
+	var old_links: Array = graph.links.duplicate(true)
+	var source: Dictionary = RandomGraph.VAULT.get_meta("nodes").duplicate(true)
+	for attempt in 5:
+		var layout_seed := graph.seed
+		_press(game, KEY_G)
+		expect_equal(graph.seed, layout_seed)
+		expect_not_equal(graph.links, old_links)
+		var graph_seed := graph.graph_seed
+		var resource := graph.level
+		var cards: Dictionary = game.diagram.cards.duplicate()
+		var centers: Dictionary = game.vault.centers
+		old_links = graph.links.duplicate(true)
+		_press(game, KEY_L)
+		expect_not_equal(graph.seed, layout_seed)
+		expect_equal(graph.graph_seed, graph_seed)
+		expect_equal(graph.level, resource)
+		expect_equal(graph.links, old_links)
+		expect_equal(game.diagram.cards, cards)
+		expect_not_equal(game.vault.centers, centers)
+		var solution := graph.layout.duplicate(true)
+		var next_seed := graph.seed
+		_press(game, KEY_R)
+		expect_equal(graph.seed, next_seed)
+		expect_equal(graph.layout, solution)
+		expect_equal(graph.links, old_links)
+	expect_equal(RandomGraph.VAULT.get_meta("nodes"), source)
+	game.free()
+
+
 func test_graph_view_routes_clicks_by_room_and_toggles_in_place() -> void:
 	var game := _start(4)
 	expect(game.diagram.visible)
 	var destination: Vector2i = game.vault.keys[0]
-	var point: Vector2 = game.world.to_global(Vault.pixel(destination))
+	var id: String = game.vault.floor_map.room_at(destination)
+	var point: Vector2 = game.diagram.cards[id]
+	expect_equal(game.diagram.room_at(point), id)
+	expect(game.rooms.visible)
+	expect(game.world.to_global(Vault.pixel(destination)).x > 620)
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.pressed = pressed
@@ -214,5 +374,13 @@ func test_graph_view_routes_clicks_by_room_and_toggles_in_place() -> void:
 	_press(game, KEY_B)
 	expect_not(game.diagram.visible)
 	expect(game.rooms.visible)
+	expect_equal(game.trail.route.back(), destination)
+	_press(game, KEY_B)
+	expect(game.diagram.visible)
+	_press(game, KEY_M)
+	expect_not(game.diagram.visible)
+	expect(game.chart.visible)
+	_press(game, KEY_M)
+	expect(game.diagram.visible)
 	expect_equal(game.trail.route.back(), destination)
 	game.free()

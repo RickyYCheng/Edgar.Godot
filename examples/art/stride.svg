@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 320 160">
+<g stroke="#201d23" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<!-- Wick. The hip pivot is at (48,88). -->
+<path fill="#f6ebcc" d="M37 68Q26 75 22 95Q36 91 49 96L56 92 71 94 62 71Z"/>
+<path fill="#d6c6a6" stroke="none" d="M33 76Q33 86 55 89L45 92 26 91Z"/>
+<path fill="#fff7dd" stroke-width="6.5" d="M22 37Q22 32 31 32L61 31Q73 29 73 37L74 60 72 71Q44 78 22 71L20 58Z"/>
+<path fill="#d5c4aa" stroke="none" d="M25 43 32 38 34 60Q35 70 52 70L26 68Z"/>
+<path fill="#fff7dd" stroke-width="4.3" d="M24 34Q44 24 70 33Q78 37 71 42Q61 37 54 43L52 51Q46 56 43 46L42 41 32 40Q23 46 24 34Z"/>
+<path stroke-width="5.4" d="M47 35 46 21"/>
+<path stroke-width="6.8" d="M45 59 46 64M63 55 63 62"/>
+<path fill="#ed472c" d="M23 70 46 74 70 69 67 80Q44 86 23 80Z"/>
+<path stroke="#ffca76" stroke-width="2" d="M33 76 42 78"/>
+<path fill="none" stroke-width="1.8" d="M17 44 18 55M31 53 30 62M68 37l5-1"/>
+<!-- Rook. -->
+<g transform="translate(104 0)">
+<path fill="#509a8e" stroke-width="6" d="M34 66Q23 74 17 94L34 92 40 97 50 92 79 94 64 67Z"/>
+<path fill="#34706a" stroke="none" d="M24 89 31 78 45 82 37 89Z"/>
+<path fill="#f5e8c6" stroke-width="6" d="M28 49Q39 22 61 30Q76 34 77 58Q77 75 59 76L34 74 20 59Z"/>
+<path fill="#211e24" d="M26 53Q38 45 67 50L63 67 39 70 25 59Z"/>
+<path fill="#76c4ad" stroke-width="5.6" d="M22 33 14 10 34 20 42 32Q51 28 58 32L73 6 79 26 70 38 82 52Q51 45 16 57Z"/>
+<path d="M34 29 24 19M66 32 73 19M54 36 59 40" stroke-width="3"/>
+<path stroke="#fff7ca" stroke-width="5.5" d="M44 55 44 61M59 54 60 60"/>
+<path fill="#ffd065" d="M41 72 53 69 57 76 47 83Z"/>
+<path fill="none" stroke-width="2" d="M13 18 17 29M53 32 58 29M20 93 32 93M72 76 80 97"/>
+</g>
+<!-- One boot, one mitten and a tongue of fire. -->
+<g transform="translate(208 0)">
+<path fill="#41343a" d="M8 6 21 5 20 16Q33 14 33 26L27 29 7 28 5 23Z"/>
+<path fill="none" stroke="#bd7753" stroke-width="3" d="M10 24 27 25"/>
+<path stroke="#ffe0a3" stroke-width="2.7" d="m25 18 3 2"/>
+</g>
+<g transform="translate(256 0)">
+<path d="M9 9Q5 17 8 22 13 28 23 24L28 17Q28 9 19 10L18 6Z" fill="#fff4d1"/>
+<path d="m9 16 4 5 4 1" stroke="#d6c6a6" stroke-width="3.4" fill="none"/>
+</g>
+<g transform="translate(208 48)">
+<path d="M19 32Q2 27 16 13L28 5 29 16Q39 33 19 32Z" fill="#ff7241"/>
+<path fill="#ffe07a" stroke="none" d="M20 30Q16 26 24 18Q30 30 20 30Z"/>
+</g>
+<!-- Scarf ends trail from (56,19). -->
+<g transform="translate(0 112)">
+<path d="M57 11Q36 5 27 12L17 13 4 6 8 24 25 22 16 32Q30 34 44 27L57 24Z" fill="#ee5336"/>
+<path stroke="#ffaf5d" stroke-width="2.8" d="M18 17Q26 17 35 13" fill="none"/>
+<path stroke-width="1.8" d="m9 16 2 5M31 32l8-3"/>
+</g>
+<g transform="translate(72 112)">
+<path d="M59 15Q36 14 30 8L5 7 16 19 4 30Q22 38 39 27L56 26Z" fill="#4fa295"/>
+<path stroke="#b2e1aa" stroke-width="2.8" d="m19 13 10 1" fill="none"/>
+</g>
+</g></svg>

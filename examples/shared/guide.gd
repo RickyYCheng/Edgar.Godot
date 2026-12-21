@@ -22,13 +22,14 @@ const TITLES := ["THE VAULT", "LANTERN LIGHT", "ROOM BY ROOM", "THE BELFRY",
 	"SECRET PASSAGES", "THE OLD MINE", "TWO WICKS"]
 const TOPICS := ["DUNGEON + MINIMAP", "FOG OF WAR", "ROOM STREAMING", "TILED PLATFORMER",
 	"RANDOM GRAPH", "SCENE PLATFORMER", "SHARED SIGHT"]
-const NOTES := ["CLICK A FLOOR OR MAP TILE TO WALK", "WALLS BLOCK SIGHT. EXPLORED TILES STAY DIM.",
+const NOTES := ["CLICK TO WALK. V TO FOG JUST THE MINIMAP.", "WALLS BLOCK SIGHT. EXPLORED TILES STAY DIM.",
 	"ONLY ROOMS NEAR AN OBSERVER STAY LOADED", "CLIMB THE ROPES AND JUMP BETWEEN LEDGES",
-	"TRACE THE GENERATED ROUTE THROUGH THE HALLS", "TWO GODOT ROOMS MEET AT A DOOR",
+	"G CHANGES THE LINKS. L MOVES THE SAME ROOMS.", "TWO GODOT ROOMS MEET AT A DOOR",
 	"H TO HOST. J TO JOIN A LOCAL HOST. C TO LEAVE."]
 
 var page := 0
 var map_seed := 0
+var seed_label := ""
 var count := 0
 var total := 3
 var won := false:
@@ -109,12 +110,12 @@ func _draw() -> void:
 	if menu:
 		_book()
 		return
-	if page in [1, 2, 3, 5, 6]:
+	if page != 4:
 		draw_texture_rect(_wash, Rect2(0, 0, 1280, 117), false)
 		draw_texture_rect(_wash, Rect2(0, 611, 1280, -109), false)
 	Ink.stamp(self, LOGO, Vector2(96, 50), 63)
 	Ink.write(self, TITLES[page], Vector2(188, 32), 21, Ink.BONE, 0, 0.21)
-	Ink.write(self, "SEED " + str(map_seed), Vector2(189, 64), 10, Ink.FAINT)
+	Ink.write(self, seed_label if seed_label else "SEED " + str(map_seed), Vector2(189, 64), 10, Ink.FAINT)
 	if not detail.is_empty():
 		Ink.write(self, detail, Vector2(704, 36), 15, Ink.MINT, 0.5)
 	for i in total:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cequsrbf4gnet"
-path="res://.godot/imported/rook.svg-6765c40d30f0702b203d65b123f93da1.ctex"
+uid="uid://dkpk577a1tist"
+path="res://.godot/imported/bat_wing.svg-e61d40f6fce11c2d3a495494e6431c74.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://examples/art/rook.svg"
-dest_files=["res://.godot/imported/rook.svg-6765c40d30f0702b203d65b123f93da1.ctex"]
+source_file="res://examples/art/bat_wing.svg"
+dest_files=["res://.godot/imported/bat_wing.svg-e61d40f6fce11c2d3a495494e6431c74.ctex"]
 
 [params]
 

@@ -9,6 +9,9 @@ const CLOUD := preload("../art/cloud.svg")
 const ROOFS := preload("../art/roofs.svg")
 const MINE := preload("../art/pit.svg")
 const BAT := preload("../art/bat.svg")
+const BODY := preload("../art/bat_body.svg")
+const WING := preload("../art/bat_wing.svg")
+const BAT_SCALES := [0.37, 0.255, 0.305]
 const CHAIN := preload("../art/chain.svg")
 const WEB := preload("../art/web.svg")
 const BELL := preload("../art/bell.svg")
@@ -19,10 +22,13 @@ var _frame := 0
 var _time := 0.0
 var _last_scroll := INF
 var _sky := GradientTexture2D.new()
+var _flock := Node2D.new()
 var _specks := PackedVector2Array()
 
 
 func _ready() -> void:
+	add_child(_flock)
+	_flock.draw.connect(_bats)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3731
 	for i in 175:
@@ -31,6 +37,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not mine:
+		_flock.queue_redraw()
 	var tick := floori(_time * 12)
 	if tick == _frame and absf(_last_scroll - scroll) < 0.7:
 		return
@@ -81,13 +89,31 @@ func _town(time: float) -> void:
 	var x := wrapf(-85 - scroll * 0.8, -940, 0)
 	for i in 3:
 		Ink.stamp(self, ROOFS, Vector2(x + 470 + i * 940, 498), 390, 0, Color("b9c8c390"))
-	for i in 3:
-		Ink.stamp(self, BAT, Vector2(453 + i * 58 - scroll * 0.57, 147 - i * 22 + sin(time * 4 + i) * 7),
-			[28, 19, 24][i], 0.18 * sin(time * 5 - i))
 	draw_rect(Rect2(0, 689, 1280, 31), Color("243343"))
 	var anchor := Vector2(742 - scroll * 0.29, 0)
 	Ink.stamp(self, CHAIN, anchor + Vector2(0, 20), 139)
 	Ink.stamp(self, BELL, anchor + Vector2(2, 118), 100, sin(time * 1.8) * 0.15)
+
+
+# Keep the wings and glide smooth between the sky's 12 Hz redraws.
+func _bats() -> void:
+	if mine:
+		return
+	for i in 3:
+		var t := _time + 1.39 * i
+		var x := wrapf(494 + i * 73 - _time * (34 - i) - scroll * 0.51, -46, 1326)
+		var y := 158.0 - i * 19 + 13.0 * sin(t * 0.76) + 3.0 * sin(t * 1.24)
+		var beat := sin(0.82 * t) ** 4 * sin(t * 10.8)
+		var at := Vector2(x, y + 1.15 * beat)
+		var scale_factor: float = BAT_SCALES[i]
+		var lift := 0.13 + 0.37 * beat + 0.07 * sin(t * 1.7)
+		for side in [-1, 1]:
+			var shoulder := at + Vector2(side * 11, 0) * scale_factor
+			_flock.draw_set_transform(shoulder, -side * lift, Vector2(side, 1) * scale_factor)
+			_flock.draw_texture_rect(WING, Rect2(-4, -31, 70, 49), false)
+		_flock.draw_set_transform(at, -0.07, Vector2.ONE * scale_factor)
+		_flock.draw_texture_rect(BODY, Rect2(-25, -27, 50, 55), false)
+	_flock.draw_set_transform(Vector2.ZERO)
 
 
 func _cavern(time: float) -> void:

@@ -4,6 +4,7 @@
 extends VestTest
 
 const Guide := preload("res://examples/shared/guide.gd")
+const Actor := preload("res://examples/shared/actor.gd")
 const TILE := 64
 # Expected landings in authored coordinates. All movement between them uses
 # keyboard-equivalent inputs with the real CharacterBody2D and TileSet.
@@ -140,22 +141,103 @@ func test_every_ladder_recovers_a_drop_through_its_one_way_landing() -> void:
 		game.free()
 
 
-func test_late_jump_and_buffered_landing_use_the_real_collision_floor() -> void:
+func _leave_ledge(game: Node, page: int) -> void:
+	# The last plank on the upper landing in Choir and Scene Room.
+	_stand(game, game.spawn + (Vector2(13, -6) if page == 3 else Vector2(14, -7)) * TILE)
+	for tick in Engine.physics_ticks_per_second:
+		game.drive(1.0 / Engine.physics_ticks_per_second, Vector2.RIGHT, false, false)
+		if not game.player.is_on_floor():
+			return
+	fail("Did not leave the platform")
+
+
+func test_platform_and_dungeon_actors_measure_the_same_step() -> void:
+	var game := _stage(3)
+	var dungeon := _stage(0)
+	dungeon.set_process(false)
+	await Vest.get_tree().physics_frame
+	await Vest.get_tree().physics_frame
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	_stand(game, game.spawn)
+	var runner: Actor = game.player.actor
+	var walker: Actor = dungeon.player
+	var start := walker.position
+	dungeon.walk_to(dungeon.vault.centers.Gallery)
+	for tick in roundi(0.4 / delta):
+		game.drive(delta, Vector2.RIGHT, false, false)
+		dungeon._physics_process(delta)
+		dungeon._process(delta)
+	expect_equal(runner.motion, Actor.Motion.GROUND)
+	expect(runner.gait > 0.9 and walker.gait > 0.9)
+	var first: float = (game.player.position.x - game.spawn.x) / runner.stride
+	var second := walker.position.distance_to(start) / walker.stride
+	expect(absf(first - second) < 0.1)
+	game.drive(delta, Vector2.RIGHT, true, true)
+	expect_equal(runner.motion, Actor.Motion.AIR)
+	expect_equal(walker.motion, Actor.Motion.GROUND)
+	var rail: Vector3i = game.edgar_renderer.ladders[0]
+	_stand(game, Vector2(rail.x + 0.5, rail.z) * TILE)
+	game.drive(delta, Vector2.UP, false, false)
+	expect_equal(runner.motion, Actor.Motion.LADDER)
+	game.free()
+	dungeon.free()
+
+
+func _tap_jump(game: Node, delta: float) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_SPACE
+	for pressed in [true, false]:
+		event.pressed = pressed
+		Vest.get_tree().root.push_input(event, true)
+	game._physics_process(delta)
+
+
+func test_coyote_time_accepts_one_late_space_press_then_expires() -> void:
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for page in [3, 5]:
+		var game := _stage(page)
+		await Vest.get_tree().physics_frame
+		await Vest.get_tree().physics_frame
+		for delay in [0.14, 0.19]:
+			_leave_ledge(game, page)
+			for tick in roundi(delay / delta) - 1:
+				game.drive(delta, Vector2.ZERO, false, false)
+			expect_not(game.player.is_on_floor())
+			expect(game.player.velocity.y > 0)
+			_tap_jump(game, delta)
+			if delay < game.player.COYOTE_TIME:
+				expect(game.player.velocity.y < -700)
+				_tap_jump(game, delta)
+				expect(game.player.velocity.y > -700)
+			else:
+				expect(game.player.velocity.y > 0)
+		_stand(game, game.spawn)
+		game.drive(delta, Vector2.ZERO, true, true)
+		for tick in 3:
+			game.drive(delta, Vector2.ZERO, false, true)
+		var rising: float = game.player.velocity.y
+		game.drive(delta, Vector2.ZERO, true, true)
+		expect(game.player.velocity.y > rising)
+		game.free()
+
+
+func test_dropping_through_a_plank_does_not_grant_a_second_jump() -> void:
 	var game := _stage(3)
 	await Vest.get_tree().physics_frame
 	await Vest.get_tree().physics_frame
 	var delta := 1.0 / Engine.physics_ticks_per_second
-	# Walk off the choir's upper platform, then jump during the grace period.
 	_stand(game, game.spawn + Vector2(13, -6) * TILE)
-	for tick in 20:
-		game.drive(delta, Vector2.RIGHT, false, false)
-		if not game.player.is_on_floor():
-			break
-	expect_not(game.player.is_on_floor())
-	for tick in 3:
-		game.drive(delta, Vector2.ZERO, false, false)
-	game.drive(delta, Vector2.ZERO, true, true)
-	expect(game.player.velocity.y < -700)
+	game.drive(delta, Vector2.DOWN, true, true)
+	_tap_jump(game, delta)
+	expect(game.player.velocity.y > 0)
+	game.free()
+
+
+func test_buffered_landing_uses_the_real_collision_floor() -> void:
+	var game := _stage(3)
+	await Vest.get_tree().physics_frame
+	await Vest.get_tree().physics_frame
+	var delta := 1.0 / Engine.physics_ticks_per_second
 	# One press just above the ground must trigger a jump on landing.
 	game.player.place(game.spawn - Vector2(0, 3 * TILE), game.edgar_renderer.ladders)
 	for tick in 60:

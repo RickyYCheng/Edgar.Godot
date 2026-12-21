@@ -54,12 +54,12 @@ func _plans() -> void:
 		var points := PackedVector2Array()
 		for point in room.outline:
 			points.append(base + point * Vault.TILE)
-		draw_colored_polygon(points, Color("92809219"))
+		draw_colored_polygon(points, Color("c2aa903d"))
 		points.append(points[0])
 		for i in points.size() - 1:
-			draw_dashed_line(points[i], points[i + 1], Color("907e79"), 5, 23, true, true)
+			draw_dashed_line(points[i], points[i + 1], Ink.FAINT, 6, 23, true, true)
 		if not room.is_corridor:
-			Ink.write(self, id.to_upper(), Vault.pixel(vault.centers[id]) - Vector2(0, 12), 24, Ink.FAINT, 0.5)
+			Ink.write(self, id.to_upper(), Vault.pixel(vault.centers[id]) - Vector2(0, 12), 24, Ink.BONE, 0.5)
 
 
 func _emblem() -> void:

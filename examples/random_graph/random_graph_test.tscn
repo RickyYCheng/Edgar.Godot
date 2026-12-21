@@ -10,4 +10,4 @@ page = 4
 
 [node name="EdgarRenderer2D" parent="." index="1"]
 script = ExtResource("3")
-seed = 36
+seed = 4

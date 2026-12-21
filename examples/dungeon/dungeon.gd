@@ -6,7 +6,7 @@ extends Node2D
 const Ink := preload("../shared/ink.gd")
 const Vault := preload("vault.gd")
 const CHARCOAL := preload("../fog_of_war/charcoal.gdshader")
-const STEP := 0.105
+const STEP := preload("walker.gd").STEP
 const FEET := Vector2(0, 38)
 
 @export_enum("Vault:0", "Sight:1", "Streaming:2", "Graph:4", "Co-op:6") var page := 0
@@ -36,15 +36,17 @@ var _has_fog := false
 var _streams := false
 var _zoom := 1.0
 var _focus := Vector2.ZERO
+var _anchor := Vector2.ZERO
+var _frame := Rect2()
 
 
 func _ready() -> void:
 	hud.page = page
 	_has_fog = page in [1, 6]
 	_streams = page in [2, 6]
-	close = _has_fog or _streams
+	close = page != 4
 	chart.fogged = _has_fog
-	chart.cell_pressed.connect(func(p: Vector2): walk_to(Vector2i(p.floor())))
+	chart.cell_pressed.connect(_map_pressed)
 	companion.guest = true
 	if _has_fog:
 		fog.material = ShaderMaterial.new()
@@ -68,19 +70,19 @@ func _generate(value: int) -> void:
 	rooms.build(vault, edgar_renderer, _streams)
 	cell = vault.entry
 	remote_cell = cell + Vector2i.RIGHT
-	player.position = Vault.pixel(cell) + FEET
-	companion.position = Vault.pixel(remote_cell) + FEET
-	player.face = 1
+	player.place(Vault.pixel(cell) + FEET)
+	companion.place(Vault.pixel(remote_cell) + FEET)
 	_cooldown = 0
 	_clear_route()
-	chart.discovered.clear()
 	chart.active.clear()
 	fog.visible = _has_fog
-	if _has_fog:
-		var bounds := vault.floor_map.bounds.grow(3)
+	if _has_fog or page == 0:
+		# Include the chains and other ink hanging outside the floor.
+		var bounds := vault.floor_map.bounds.grow(5)
 		fog_origin = bounds.position
 		fog.position = Vector2(fog_origin * Vault.TILE)
 		fog.field = EdgarFogGrid.new(bounds.size)
+		chart.bind_sight(fog.field, fog_origin)
 		_sight()
 	hud.map_seed = value
 	hud.total = vault.keys.size()
@@ -93,22 +95,12 @@ func _generate(value: int) -> void:
 
 
 func _sight() -> void:
-	if not _has_fog:
+	if not _has_fog and page != 0:
 		return
 	var observers: Array[Vector2i] = [cell]
 	if companion.visible:
 		observers.append(remote_cell)
 	vault.update_sight(fog.field, observers, fog_origin, 8)
-	_update_discovery()
-
-
-func _update_discovery() -> void:
-	# Positions can be newer than a manual fog update. Use the local mask on both peers.
-	chart.discovered.clear()
-	for at in vault.floor_map.cells:
-		if fog.field.state_at(at - fog_origin) != EdgarFogGrid.State.HIDDEN:
-			chart.discovered[vault.floor_map.room_at(at)] = true
-	chart.queue_redraw()
 
 
 func _refresh_rooms() -> void:
@@ -128,14 +120,21 @@ func _refresh_rooms() -> void:
 
 func _framing(snap := false) -> void:
 	var bounds := Rect2(vault.floor_map.bounds)
-	var ratio := Vector2(1184, 509) / (bounds.size + Vector2(1.4, 1.4))
+	chart.visible = close or page in [0, 1, 6]
+	_frame = _view_rect()
+	var ratio := _frame.size / (bounds.size + Vector2(1.4, 1.4))
 	_zoom = (0.74 if close else minf(ratio.x, ratio.y) / Vault.TILE)
-	chart.visible = close
 	margins.overview = not close and not _has_fog and page == 0
 	margins.queue_redraw()
 	if snap:
 		world.scale = Vector2.ONE * _zoom
 		_camera(1.0)
+
+
+func _view_rect() -> Rect2:
+	if not close and chart.visible:
+		return Rect2(38, 111, 912, 508)
+	return Rect2(48, 111, 1184, 508)
 
 
 func _camera(weight: float) -> void:
@@ -144,10 +143,14 @@ func _camera(weight: float) -> void:
 	world.scale = world.scale.lerp(Vector2.ONE * _zoom, weight)
 	var wanted := bounds.get_center()
 	if close:
-		var span := (bounds.size * 0.5 - Vector2(500, 234) / _zoom).max(Vector2.ZERO)
-		wanted = (player.position - FEET).clamp(wanted - span, wanted + span)
+		# Leave room for the chart even at the upper-right edge.
+		var first := (bounds.position + Vector2(500, 214) / _zoom).min(wanted)
+		var last := (bounds.end - Vector2(230, 222) / _zoom).max(wanted)
+		wanted = (player.position - FEET).clamp(first, last)
 	_focus = _focus.lerp(wanted, weight)
-	world.position = (Vector2(640, 365) - _focus * world.scale).round()
+	_anchor = _anchor.lerp(_frame.get_center(), weight)
+	world.position = _anchor - _focus * world.scale
+	chart.position.y = lerpf(chart.position.y, 90.0 if close else 271.0, weight)
 
 
 func _guide() -> void:
@@ -159,6 +162,8 @@ func _guide() -> void:
 		hud.detail = "SIGHT  8"
 	if _has_fog:
 		hud.hints.insert(2, "F BRUSH")
+	elif page == 0:
+		hud.hints.insert(2, "V " + ("FULL MAP" if chart.fogged else "MAP FOG"))
 	hud.queue_redraw()
 
 
@@ -169,6 +174,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_G: _generate((edgar_renderer.seed + 1) % 10000)
 			KEY_R: _generate(edgar_renderer.seed)
+			KEY_V:
+				if page == 0:
+					chart.fogged = not chart.fogged
+					_guide()
 			KEY_F:
 				if _has_fog:
 					fog.material.shader = null if fog.material.shader else CHARCOAL
@@ -184,6 +193,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _clear_route() -> void:
 	trail.route.clear()
 	trail.queue_redraw()
+
+
+func _map_pressed(point: Vector2) -> void:
+	var destination := Vector2i(point.floor())
+	if chart.fogged and fog.field.state_at(destination - fog_origin) == EdgarFogGrid.State.HIDDEN:
+		return
+	walk_to(destination)
 
 
 func walk_to(destination: Vector2i) -> void:
@@ -212,8 +228,8 @@ func _direction() -> Vector2i:
 func _physics_process(delta: float) -> void:
 	if not vault or hud.menu or vault.escaped:
 		return
-	_cooldown = maxf(0, _cooldown - delta)
-	if _cooldown > 0:
+	_cooldown = _cooldown - delta if _cooldown > 0 else 0.0
+	if _cooldown > 0.000001:
 		return
 	var dir := _direction()
 	if dir != Vector2i.ZERO:
@@ -223,7 +239,8 @@ func _physics_process(delta: float) -> void:
 		trail.queue_redraw()
 	if dir != Vector2i.ZERO:
 		_step(dir)
-		_cooldown = STEP
+		# Carry the partial tick so walking speed is independent of tick rate.
+		_cooldown += STEP
 
 
 func _step(dir: Vector2i) -> void:
@@ -258,19 +275,8 @@ func _rewards() -> void:
 func _process(delta: float) -> void:
 	if not vault:
 		return
-	_animate(player, cell, delta)
+	player.walk(Vault.pixel(cell) + FEET, delta)
 	if companion.visible:
-		_animate(companion, remote_cell, delta)
-		chart.companion = Vector2(remote_cell) + Vector2(0.5, 0.5)
+		companion.walk(Vault.pixel(remote_cell) + FEET, delta)
+		chart.companion = (companion.position - FEET) / Vault.TILE
 	_camera(1.0 - exp(-delta * 10.0))
-
-
-func _animate(actor: Node2D, at: Vector2i, delta: float) -> void:
-	var target := Vault.pixel(at) + FEET
-	if actor.position == target:
-		actor.stride = 0.0
-		return
-	if actor.position.x != target.x:
-		actor.face = signf(target.x - actor.position.x)
-	actor.stride += delta * PI / STEP
-	actor.position = actor.position.move_toward(target, delta * Vault.TILE / STEP)

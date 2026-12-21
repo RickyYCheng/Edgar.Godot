@@ -2,39 +2,94 @@
 # SPDX-License-Identifier: MIT
 
 extends EdgarMinimap2D
+## Project a second view of the world's visibility grid onto the plan.
+## Pins and lettering stay above the veil, even between network updates.
 
 const Ink := preload("../shared/ink.gd")
+const FRAME := preload("../art/chart.svg")
+const PAPER := Color("1c1821")
 
-var discovered := {}
-var fogged := false
+@onready var veil: EdgarFogOfWar2D = $Veil
+@onready var pins: Node2D = $Pins
+
 var active := {}
+var fogged: bool:
+	get: return veil.visible
+	set(value):
+		veil.visible = value
+		queue_redraw()
 var companion := Vector2.INF:
 	set(value):
 		if companion != value:
 			companion = value
-			queue_redraw()
+			pins.queue_redraw()
+
+var _origin := Vector2i.ZERO
+
+
+func _ready() -> void:
+	super()
+	veil.fog_color = PAPER
+	projection_changed.connect(_fit_veil)
+	pins.draw.connect(_draw_pins)
+
+
+func bind_sight(field: EdgarFogGrid, origin: Vector2i) -> void:
+	_origin = origin
+	veil.field = field
+	_fit_veil()
+
+
+func _fit_veil() -> void:
+	veil.position = project(_origin)
+	veil.scale = (project(Vector2.ONE) - project(Vector2.ZERO)) / veil.tile_size
 
 
 func _draw() -> void:
-	draw_colored_polygon(PackedVector2Array([Vector2(6, 5), Vector2(size.x - 5, 1),
-		size - Vector2(2, 8), Vector2(1, size.y - 3)]), Color("19151ee6"))
+	draw_rect(Rect2(Vector2(6, 6), size - Vector2(13, 14)), PAPER)
 	super()
-	if companion.is_finite():
-		draw_circle(project(companion), 4, Ink.MINT, true, -1, true)
+	pins.queue_redraw()
 
 
 func draw_room(room: Dictionary, polygon: PackedVector2Array) -> void:
-	if fogged and room.room not in discovered:
-		return
-	var tint := Ink.FAINT if room.is_corridor else Ink.BONE
-	if not active.is_empty() and room.room not in active:
-		tint = Color("5f5560")
+	var tint := Color("d1b887") if room.is_corridor else Ink.BONE
+	if not fogged and not active.is_empty() and room.room not in active:
+		tint = Color("695d68")
 	draw_colored_polygon(polygon, tint)
 	var stroke := polygon.duplicate()
 	stroke.append(polygon[0])
-	draw_polyline(stroke, Ink.INK, 1.5, true)
+	draw_polyline(stroke, PAPER, 1.5, true)
 
 
-func draw_marker(pixel: Vector2) -> void:
-	draw_circle(pixel, 5.4, Ink.INK, true, -1, true)
-	draw_circle(pixel, 3.6, Ink.VERMILION, true, -1, true)
+func draw_marker(_pixel: Vector2) -> void:
+	# The marker belongs to the upper drawing layer.
+	pass
+
+
+func _draw_pins() -> void:
+	pins.draw_texture_rect(FRAME, Rect2(Vector2.ZERO, size), false)
+	Ink.write(pins, "MINIMAP", Vector2(32, 16), 10, Ink.GOLD)
+	if fogged:
+		_swatch(45, Ink.BONE, "IN SIGHT")
+		_swatch(154, Ink.BONE.lerp(PAPER, veil.explored_opacity), "EXPLORED")
+	elif not active.is_empty():
+		_swatch(42, Ink.BONE, "LOADED")
+		_swatch(140, Color("695d68"), "UNLOADED")
+	else:
+		Ink.write(pins, "CLICK TO WALK", Vector2(size.x * 0.5, size.y - 28), 10, Ink.FAINT, 0.5)
+	if companion.is_finite():
+		_pin(project(companion), Ink.MINT)
+	if marker.is_finite():
+		_pin(project(marker), Ink.VERMILION)
+
+
+func _swatch(x: float, color: Color, label: String) -> void:
+	var p := Vector2(x, size.y - 29)
+	pins.draw_rect(Rect2(p, Vector2(11, 10)), color)
+	Ink.write(pins, label, p + Vector2(19, 1), 9, Ink.BONE)
+
+
+func _pin(p: Vector2, color: Color) -> void:
+	pins.draw_circle(p, 6.1, Ink.INK, true, -1, true)
+	pins.draw_circle(p, 4.3, color, true, -1, true)
+	pins.draw_circle(p - Vector2(1, 1.5), 1.2, Ink.BONE, true, -1, true)

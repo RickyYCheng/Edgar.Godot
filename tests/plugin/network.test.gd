@@ -72,7 +72,9 @@ func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 		await Vest.get_tree().process_frame
 		expect_equal(transfers, [1])
 		expect_not(host.sync.pending)
-		expect_equal(host.chart.discovered, guest.chart.discovered)
+		expect_equal(host.chart.veil.field, host.fog.field)
+		expect_equal(guest.chart.veil.field, guest.fog.field)
+		expect_equal(host.chart.veil.field.snapshot(), guest.chart.veil.field.snapshot())
 		expect("PKT" in host.hud.detail)
 		expect_equal(host.edgar_renderer.layout, guest.edgar_renderer.layout)
 		expect_equal(guest.hud.count, 1)
@@ -112,6 +114,7 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 	if joined:
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
 		var before: Vector2i = host.remote_cell
+		var seen: PackedByteArray = guest.chart.veil.field.snapshot()
 		guest.party._request_step.rpc_id(1, host.generation, Vector2i(30, 0))
 		guest.party._request_step.rpc_id(1, host.generation - 1, Vector2i.UP)
 		guest._step(Vector2i.RIGHT)
@@ -119,13 +122,16 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		expect_equal(host.remote_cell, before + Vector2i.RIGHT)
 		expect_equal(guest.cell, host.remote_cell)
 		expect_not(_equal_fog(host, guest))
+		expect_equal(guest.chart.veil.field.snapshot(), seen)
 		var bytes: int = host.sync.flush()
 		expect(bytes > 64)
 		expect("FOG %d B" % bytes in host.hud.detail)
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
 		expect_equal(guest.sync.revision, host.sync.revision)
 		expect("FOG REV %d" % host.sync.revision in guest.hud.detail)
-		expect_equal(host.chart.discovered, guest.chart.discovered)
+		expect_equal(host.chart.veil.field, host.fog.field)
+		expect_equal(guest.chart.veil.field, guest.fog.field)
+		expect_equal(host.chart.veil.field.snapshot(), guest.chart.veil.field.snapshot())
 		host.sync.timing = EdgarFogSync.Timing.INTERVAL
 		host.sync.interval = 0.06
 		var next: int = host.sync.revision + 1

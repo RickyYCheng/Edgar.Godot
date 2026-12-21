@@ -7,7 +7,7 @@
 [ext_resource type="TileSet" path="res://examples/dungeon/floor.tres" id="5"]
 [ext_resource type="Script" path="res://examples/dungeon/rooms.gd" id="6"]
 [ext_resource type="Script" path="res://examples/dungeon/trail.gd" id="7"]
-[ext_resource type="Script" path="res://examples/shared/actor.gd" id="8"]
+[ext_resource type="Script" path="res://examples/dungeon/walker.gd" id="8"]
 [ext_resource type="Script" uid="uid://nmm371y0kjra" path="res://addons/edgar.godot/fog_of_war/edgar_fog_of_war_2d.gd" id="9"]
 [ext_resource type="Script" path="res://examples/minimap/plan.gd" id="10"]
 [ext_resource type="Script" path="res://examples/shared/guide.gd" id="11"]
@@ -62,16 +62,26 @@ script = ExtResource("8")
 
 [node name="Minimap" type="Control" parent="." node_paths=PackedStringArray("renderer", "source_layer", "target")]
 visible = false
-offset_left = 1031.0
-offset_top = 102.0
-offset_right = 1254.0
-offset_bottom = 244.0
+offset_left = 980.0
+offset_top = 90.0
+offset_right = 1256.0
+offset_bottom = 278.0
 script = ExtResource("10")
 renderer = NodePath("../EdgarRenderer2D")
 target = NodePath("../World/Wick/MapPosition")
 source_layer = NodePath("../World/col")
-padding = 14.0
+padding = 36.0
 door_color = Color(0, 0, 0, 0)
+
+[node name="Veil" type="Sprite2D" parent="Minimap"]
+visible = false
+centered = false
+script = ExtResource("9")
+tile_size = 1
+soft_edges = false
+explored_opacity = 0.56
+
+[node name="Pins" type="Node2D" parent="Minimap"]
 
 [node name="Guide" type="Control" parent="."]
 offset_right = 1280.0
