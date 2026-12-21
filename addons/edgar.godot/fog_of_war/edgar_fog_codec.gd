@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
+class_name EdgarFogCodec
+extends Resource
+## Stateless save/replication format. Override encode and apply together for
+## a project's own wire format. No scene, clock, or transport is required.
+
+## Exploration alone costs one bit per cell. Current visibility adds a second.
+@export var include_visibility := true:
+	set(value):
+		if include_visibility != value:
+			include_visibility = value
+			emit_changed()
+## Use Zstandard only when the resulting payload is smaller.
+@export var compress := true
+
+const MAGIC := 0x31474645 # EFG1
+const HEADER := 16
+const VISIBILITY := 1
+const COMPRESSED := 2
+const REGION_HEADER := 8
+
+
+## Empty regions select a complete save. Regions are in grid coordinates.
+func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray:
+	var areas: Array[Rect2i] = regions.duplicate()
+	if areas.is_empty():
+		areas.append(Rect2i(Vector2i.ZERO, field.size))
+	if areas.size() > 65535:
+		return PackedByteArray()
+	var payload := PackedByteArray()
+	var cells := 0
+	for area in areas:
+		cells += area.get_area()
+		if cells > field.size.x * field.size.y:
+			return PackedByteArray()
+		var data := field.read_region(area)
+		if data.is_empty():
+			return PackedByteArray()
+		var start := payload.size()
+		payload.resize(start + REGION_HEADER)
+		payload.encode_u16(start, area.position.x)
+		payload.encode_u16(start + 2, area.position.y)
+		payload.encode_u16(start + 4, area.size.x)
+		payload.encode_u16(start + 6, area.size.y)
+		payload.append_array(data)
+		if include_visibility:
+			payload.append_array(field.read_region(area, true))
+	var output := PackedByteArray()
+	output.resize(HEADER)
+	output.encode_u32(0, MAGIC)
+	output.encode_u16(4, field.size.x)
+	output.encode_u16(6, field.size.y)
+	output.encode_u16(10, areas.size())
+	output.encode_u32(12, payload.size())
+	var flags := VISIBILITY if include_visibility else 0
+	if compress and payload.size() >= 32:
+		var packed := payload.compress(FileAccess.COMPRESSION_ZSTD)
+		if not packed.is_empty() and packed.size() < payload.size():
+			flags |= COMPRESSED
+			payload = packed
+	output.encode_u16(8, flags)
+	output.append_array(payload)
+	return output
+
+
+## Reject an incompatible size, bad bit mask or truncated batch before mutation.
+func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
+	if data.size() <= HEADER or data.decode_u32(0) != MAGIC:
+		return false
+	if Vector2i(data.decode_u16(4), data.decode_u16(6)) != field.size:
+		return false
+	var flags := data.decode_u16(8)
+	var count := data.decode_u16(10)
+	var length := data.decode_u32(12)
+	var planes := 2 if flags & VISIBILITY else 1
+	var capacity := EdgarFogGrid.mask_bytes(field.size) * planes + count * (REGION_HEADER + 4 * planes)
+	if not count or flags & ~(VISIBILITY | COMPRESSED) or length > capacity:
+		return false
+	var payload := data.slice(HEADER)
+	if flags & COMPRESSED:
+		if length <= payload.size():
+			return false
+		payload = payload.decompress(length, FileAccess.COMPRESSION_ZSTD)
+	if payload.size() != length:
+		return false
+	var offset := 0
+	var changes: Array[Dictionary] = []
+	for i in count:
+		if offset + REGION_HEADER > length:
+			return false
+		var area := Rect2i(payload.decode_u16(offset), payload.decode_u16(offset + 2),
+			payload.decode_u16(offset + 4), payload.decode_u16(offset + 6))
+		offset += REGION_HEADER
+		var size := EdgarFogGrid.mask_bytes(area.size)
+		if offset + size * planes > length:
+			return false
+		var explored := payload.slice(offset, offset + size)
+		offset += size
+		var visible := PackedByteArray()
+		if planes == 2:
+			visible = payload.slice(offset, offset + size)
+			offset += size
+		if not field.valid_region(area, explored, visible):
+			return false
+		changes.append({"area": area, "explored": explored, "visible": visible})
+	if offset != length:
+		return false
+	for change in changes:
+		field.restore_region(change.area, change.explored, change.visible)
+	return true

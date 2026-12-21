@@ -35,6 +35,12 @@ signal load_failed(reason: String)
 	set(value):
 		target = value
 		update_configuration_warnings()
+## In target mode any of these observers can keep a chunk active. A server
+## can include all players while each client includes just its own avatars.
+@export var targets: Array[Node2D] = []:
+	set(value):
+		targets = value
+		update_configuration_warnings()
 ## Local-space rectangle covered by this chunk.
 @export var bounds := Rect2(-256, -256, 512, 512):
 	set(value):
@@ -91,23 +97,52 @@ func _process(_delta: float) -> void:
 		refresh_streaming()
 
 
-## Override for an alternate streaming policy, e.g. room adjacency.
-func wants_content() -> bool:
+func interest_area() -> Rect2:
 	var margin := maxf(preload_margin, 0.0)
 	if is_loaded():
 		margin += maxf(unload_margin, 0.0)
-	var area := bounds.grow(margin)
+	return bounds.grow(margin)
+
+
+func _inside(observer: Node2D, area: Rect2) -> bool:
+	return observer.is_inside_tree() \
+		and not observer.is_queued_for_deletion() and area.has_point(to_local(observer.global_position))
+
+
+## Override for an alternate streaming policy, e.g. room adjacency.
+func wants_content() -> bool:
+	var area := interest_area()
 	match stream_mode:
 		StreamMode.TARGET:
-			return is_instance_valid(target) and target.is_inside_tree() and area.has_point(to_local(target.global_position))
+			if is_instance_valid(target) and _inside(target, area):
+				return true
+			for observer in targets:
+				if is_instance_valid(observer) and _inside(observer, area):
+					return true
+			return false
 		StreamMode.VIEWPORT:
 			return is_inside_tree() and (get_global_transform_with_canvas() * area).intersects(get_viewport_rect())
 	return is_loaded()
 
 
+## Call in manual mode with the latest global positions in your simulation.
+## An empty set releases the chunk. No avatar nodes or network peer required.
+func refresh_for_positions(positions: PackedVector2Array) -> void:
+	var area := interest_area()
+	for point in positions:
+		if point.is_finite() and area.has_point(to_local(point)):
+			_set_active(true)
+			return
+	_set_active(false)
+
+
 ## Also retries a failed automatic load after the caller repairs the configuration.
 func refresh_streaming() -> void:
-	if wants_content():
+	_set_active(wants_content())
+
+
+func _set_active(active: bool) -> void:
+	if active:
 		if not is_loaded() and load_content() and not layout.is_empty():
 			render()
 	else:
@@ -214,6 +249,6 @@ func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
 	if not payload_scene:
 		warnings.append("Assign a payload scene containing at least one TileMapLayer.")
-	if stream_mode == StreamMode.TARGET and not is_instance_valid(target):
-		warnings.append("Choose the Node2D that should activate this chunk.")
+	if stream_mode == StreamMode.TARGET and not is_instance_valid(target) and not targets.any(is_instance_valid):
+		warnings.append("Assign at least one target that should activate this chunk.")
 	return warnings

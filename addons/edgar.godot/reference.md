@@ -22,10 +22,25 @@ if generator:
 
 ## Streaming
 
-Assign a **Payload Scene** on `LoadableEdgarRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. Target and viewport modes use local **Bounds**, **Preload Margin** and **Unload Margin**. Override `wants_content()` for other policies. In manual mode, `render()` mounts and draws, and `unload_content()` releases the instance. Listen for `content_loaded`, `content_unloaded` and `load_failed`.
+Assign a **Payload Scene** on `LoadableEdgarRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. Use local **Bounds**, **Preload Margin** and **Unload Margin**. In target mode any live **Target** or member of **Targets** keeps the chunk active. Supply local players on clients and all relevant players on the server. In manual mode call `refresh_for_positions(global_points)` at your simulation tick, or call `render()` and `unload_content()` explicitly. Override `wants_content()` for other policies.
 
 ## Fog
 
 Set pixel dimensions and cell size on `FogOfWarSprite2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
+
+## Saves and multiplayer
+
+`EdgarFogCodec.encode(field)` and `apply(field, bytes)` save and restore a same-sized grid. Disable **Include Visibility** to keep exploration only. Optional compression retains the smaller representation. Override both methods for another format.
+
+Use one **EdgarFogSync** per shared field. Bind the publisher and readers with the same map generation ID. Route bytes only to members of that team over a reliable ordered channel.
+
+```gdscript
+publisher.bind_field(team_field, generation)
+publisher.packet_ready.connect(send_to_team)
+reader.bind_field(local_field, generation, false)
+# Feed received bytes to reader.receive_packet(packet).
+```
+
+**On Change** batches edits per frame. **Interval** limits frequency. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. Send `publisher.snapshot_packets()` to an individual late joiner or a reader that emits `snapshot_needed`. Assign the same local field to any number of views.

@@ -156,3 +156,65 @@ func test_viewport_activation_and_deferred_generation() -> void:
 	host.refresh_streaming()
 	expect_not(host.is_loaded())
 	host.free()
+
+
+func test_last_observer_leaving_releases_chunk_including_disconnects() -> void:
+	var host := LoadableEdgarRenderer2D.new()
+	host.payload_scene = _scene()
+	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.TARGET
+	host.bounds = Rect2(0, 0, 100, 100)
+	host.preload_margin = 0
+	host.unload_margin = 5
+	var a := Node2D.new()
+	var b := Node2D.new()
+	var parent := Node2D.new()
+	Vest.get_tree().root.add_child(parent)
+	parent.add_child(a)
+	parent.add_child(b)
+	parent.add_child(host)
+	host.targets = [a, b]
+	a.position = Vector2(30, 50)
+	b.position = Vector2(300, 40)
+	host.refresh_streaming()
+	expect(host.is_loaded())
+	var initial := host.payload
+	a.position.x = -55
+	b.position.x = 103
+	host.refresh_streaming()
+	expect_equal(host.payload, initial)
+	b.queue_free()
+	host.refresh_streaming()
+	expect_not(host.is_loaded())
+	await Vest.get_tree().process_frame
+	a.position.x = 26
+	host.refresh_streaming()
+	expect(host.is_loaded())
+	a.free()
+	host.refresh_streaming()
+	expect_not(host.is_loaded())
+	parent.free()
+
+
+func test_manual_stream_accepts_simulation_positions_and_no_avatar_nodes() -> void:
+	var chunk := LoadableEdgarRenderer2D.new()
+	chunk.payload_scene = _scene()
+	chunk.bounds = Rect2(50, 100, 25, 25)
+	chunk.preload_margin = 0
+	chunk.unload_margin = 5
+	chunk.position = Vector2(412, 280)
+	chunk.scale = Vector2(0.75, 1.25)
+	chunk.rotation = 0.4
+	Vest.get_tree().root.add_child(chunk)
+	var near := chunk.to_global(Vector2(60, 105))
+	var far := chunk.to_global(Vector2(82, 105))
+	chunk.refresh_for_positions([far, near])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([chunk.to_global(Vector2(78, 105))])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([far, Vector2.INF])
+	expect_not(chunk.is_loaded())
+	chunk.refresh_for_positions([near])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([])
+	expect_not(chunk.is_loaded())
+	chunk.free()

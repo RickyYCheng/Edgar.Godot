@@ -45,7 +45,7 @@ func resize(dimensions: Vector2i) -> void:
 		return
 	_size = dimensions
 	# Preserve the original 32-bit aligned, row-major save format.
-	var bytes := ((_size.x * _size.y + 31) >> 5) * 4
+	var bytes := mask_bytes(_size)
 	_explored.resize(bytes)
 	_visible.resize(bytes)
 	reset()
@@ -80,39 +80,113 @@ func modified_regions() -> Array[Rect2i]:
 	return _coverage.values()
 
 
+## One bit per cell in row-major order, padded to 32 bits for old saves.
+static func mask_bytes(dimensions: Vector2i) -> int:
+	return ((dimensions.x * dimensions.y + 31) >> 5) * 4
+
+
 func snapshot() -> PackedByteArray:
 	return _explored.duplicate()
 
 
 ## Restore a saved exploration mask. Pass false to start with no active observers.
 func restore(data: PackedByteArray, visible := true) -> bool:
-	if data.size() != _explored.size():
+	return restore_region(Rect2i(Vector2i.ZERO, _size), data, data if visible else PackedByteArray())
+
+
+## Return a tightly packed, independent copy even for non-byte-aligned rows.
+func read_region(area: Rect2i, visibility := false) -> PackedByteArray:
+	var result := PackedByteArray()
+	if not area.has_area() or not Rect2i(Vector2i.ZERO, _size).encloses(area):
+		return result
+	var source := _visible if visibility else _explored
+	if area.size == _size:
+		return source.duplicate()
+	result.resize(mask_bytes(area.size))
+	_copy_rows(source, _size.x, area.position, result, area.size.x, Vector2i.ZERO, area.size)
+	return result
+
+
+## An absent visibility mask makes the restored cells explored or hidden.
+## Callers can validate a batch with valid_region before applying any part.
+func valid_region(area: Rect2i, explored: PackedByteArray, visible := PackedByteArray()) -> bool:
+	if not area.has_area() or not Rect2i(Vector2i.ZERO, _size).encloses(area):
 		return false
-	_explored = data.duplicate()
-	if visible:
-		_visible = data.duplicate()
-	else:
-		_visible.fill(0)
-	_base = State.HIDDEN
-	if data.count(255) > data.size() / 2:
-		_base = State.VISIBLE if visible else State.EXPLORED
-	_index_snapshot(0 if _base == State.HIDDEN else 255)
-	_sight.clear()
-	if visible and _base == State.HIDDEN:
-		_sight.assign(_coverage)
-	changed.emit(Rect2i(Vector2i.ZERO, _size))
+	if explored.size() != mask_bytes(area.size):
+		return false
+	if visible.is_empty() or visible == explored:
+		return true
+	if visible.size() != explored.size():
+		return false
+	for i in visible.size():
+		if visible[i] & ~explored[i]:
+			return false
 	return true
 
 
-func _index_snapshot(background: int) -> void:
+func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedByteArray()) -> bool:
+	if not valid_region(area, explored, visible):
+		return false
+	if area.size == _size:
+		_explored = explored.duplicate()
+		if visible.is_empty():
+			_visible.fill(0)
+		else:
+			_visible = visible.duplicate()
+		_reindex()
+		changed.emit(area)
+		return true
+	_copy_rows(explored, area.size.x, Vector2i.ZERO, _explored, _size.x, area.position, area.size)
+	_copy_rows(visible, area.size.x, Vector2i.ZERO, _visible, _size.x, area.position, area.size)
+	_notify(area, not visible.is_empty())
+	return true
+
+
+static func _copy_rows(source: PackedByteArray, width: int, from: Vector2i,
+		target: PackedByteArray, stride: int, to: Vector2i, extent: Vector2i) -> void:
+	for row in extent.y:
+		var src := (from.y + row) * width + from.x
+		var dest := (to.y + row) * stride + to.x
+		var remaining := extent.x
+		while remaining > 0:
+			var count := mini(remaining, 8 - (dest & 7))
+			var mask := (1 << count) - 1
+			var value := 0
+			if not source.is_empty():
+				value = source[src >> 3] >> (src & 7)
+				if (src & 7) + count > 8:
+					value |= source[(src >> 3) + 1] << (8 - (src & 7))
+			var old := target[dest >> 3] & ~(mask << (dest & 7))
+			target[dest >> 3] = old | ((value & mask) << (dest & 7))
+			src += count
+			dest += count
+			remaining -= count
+
+
+func _reindex() -> void:
 	_coverage.clear()
-	if _explored.count(background) == _explored.size():
+	_sight.clear()
+	_base = State.HIDDEN
+	if _explored.count(255) > _explored.size() / 2:
+		_base = State.VISIBLE if _visible.count(255) > _visible.size() / 2 else State.EXPLORED
+	_index_mask(_explored, 0 if _base == State.HIDDEN else 255, _coverage)
+	if _base == State.VISIBLE:
+		_index_mask(_visible, 255, _coverage)
+	elif _visible == _explored:
+		_sight.assign(_coverage)
+	else:
+		_index_mask(_visible, 0, _sight)
+		for cells in _sight.values():
+			merge_region(_coverage, cells)
+
+
+func _index_mask(mask: PackedByteArray, background: int, regions: Dictionary[Vector2i, Rect2i]) -> void:
+	if mask.count(background) == mask.size():
 		return
-	# Skip unchanged rows in native code. Non-byte-aligned rows share an
-	# edge byte, so clip each candidate run to this row.
+	# Adjacent rows can share an edge byte. Clip each candidate run to this row.
 	for y in _size.y:
 		var start := y * _size.x
-		var row := _explored.slice(start >> 3, (start + _size.x + 7) >> 3)
+		var row := mask.slice(start >> 3, (start + _size.x + 7) >> 3)
 		if row.count(background) == row.size():
 			continue
 		var i := 0
@@ -124,7 +198,7 @@ func _index_snapshot(background: int) -> void:
 			var end := row.find(background, i)
 			i = end if end >= 0 else row.size()
 			var last := mini(_size.x, i * 8 - (start & 7))
-			_remember(_coverage, Rect2i(first, y, last - first, 1))
+			merge_region(regions, Rect2i(first, y, last - first, 1))
 
 
 func begin_visibility_pass() -> void:
@@ -208,14 +282,14 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:
-	_remember(_coverage, bounds)
+	merge_region(_coverage, bounds)
 	if reveal and _base != State.VISIBLE:
-		_remember(_sight, bounds)
+		merge_region(_sight, bounds)
 	changed.emit(bounds)
 
 
 ## Keep distant observers separate and bound memory by the number of regions.
-func _remember(regions: Dictionary[Vector2i, Rect2i], bounds: Rect2i) -> void:
+static func merge_region(regions: Dictionary[Vector2i, Rect2i], bounds: Rect2i) -> void:
 	var first := bounds.position / REGION_SIDE
 	var last := (bounds.end - Vector2i.ONE) / REGION_SIDE
 	for y in range(first.y, last.y + 1):
