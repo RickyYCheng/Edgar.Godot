@@ -73,6 +73,8 @@ func _emblem() -> void:
 	Ink.stamp(self, WARDEN, pos - Vector2(0, 33), 488, -0.065)
 	var at := pos + Vector2(0, 304)
 	var message := "FIND %d KEYS" % vault.keys.size() if vault.locked() else "TO THE VAULT"
+	if vault.escaped:
+		message = "FREE AT LAST"
 	Ink.write(self, message, at, 42, Ink.BONE, 0.5)
 	Ink.star(self, at + Vector2(-292, 8), 36)
 	Ink.star(self, at + Vector2(281, 26), 26)

@@ -70,6 +70,12 @@ static func _static_init() -> void:
 				var xy: PackedStringArray = vertex.split(",")
 				var p := Vector2(float(xy[0]), float(xy[1]))
 				advance = maxf(advance, p.x)
+				# Lift and round the pen at sharp reversals, especially N and W.
+				if points.size() > 1:
+					var incoming := points[-2].direction_to(points[-1])
+					if incoming.dot(points[-1].direction_to(p)) < -0.32:
+						segments.append(points)
+						points = PackedVector2Array([points[-1]])
 				points.append(p)
 			segments.append(points)
 		_pens[letter] = segments

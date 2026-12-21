@@ -188,6 +188,8 @@ func _clear_route() -> void:
 
 func walk_to(destination: Vector2i) -> void:
 	_clear_route()
+	if vault.escaped:
+		return
 	if _has_fog and fog.field.state_at(destination - fog_origin) == EdgarFogGrid.State.HIDDEN:
 		return
 	trail.route = vault.route(cell, destination)
@@ -246,6 +248,9 @@ func _rewards() -> void:
 		hud.count = count
 		chimes.pickup(count, vault.keys.size())
 		player.squash = 0.15
+	if vault.escaped and not hud.won:
+		_clear_route()
+		margins.queue_redraw()
 	hud.won = vault.escaped
 	_guide()
 

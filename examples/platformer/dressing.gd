@@ -69,10 +69,11 @@ func _draw() -> void:
 	for x in lowest:
 		var p := Vector2(x, lowest[x] + 1) * TILE
 		var tone := Color("231b25") if _mine else Color("272432")
-		draw_rect(Rect2(p, Vector2(TILE + 2, 950)), tone)
-		for j in 3:
-			var a := p + Vector2(17 + j * 17, 12 + abs((x * 53 + j * 19) % 41))
-			draw_line(a, a + Vector2(-10, 14), Color("15131b"), 4, true)
+		draw_rect(Rect2(p, Vector2(TILE + 2, 36 * TILE)), tone)
+		for j in 5:
+			var a := p + Vector2(10 + j * 13, 4 + abs((x * 53 + j * 19) % 32))
+			var length := 18 + posmod(hash(Vector2i(x, j)), 48)
+			draw_line(a, a + Vector2(-length * 0.42, length), Color("18151e"), 5, true)
 	for point in _joints:
 		_arch(Vector2(point * TILE))
 	for cell in _props:
@@ -83,16 +84,23 @@ func _draw() -> void:
 		if _mine:
 			object = [CRYSTAL, CART, BONES][variant]
 			h = [106, 112, 40][variant]
-		Ink.stamp(self, object, here - Vector2(0, h * 0.43), h, -0.07)
+		var extent := minf(h, _clearance(cell))
+		Ink.stamp(self, object, here - Vector2(0, extent * 0.43), extent, -0.07)
 	for cell in _lights:
-		var p := _foot(cell)
-		_brazier(p)
-	_bollard(_start - Vector2(66, 0), 137)
-	_bollard(_start - Vector2(119, 0), 96)
+		_brazier(_foot(cell), minf(1.0, _clearance(cell) / 156.0))
+	_bollard(_start - Vector2(66, 0), 137, 232)
+	_bollard(_start - Vector2(119, 0), 96, 206)
 
 
 func _foot(cell: Vector2i) -> Vector2:
 	return Vector2(cell * TILE) + Vector2(TILE * 0.5, TILE)
+
+
+func _clearance(cell: Vector2i) -> float:
+	for above in range(1, 3):
+		if _terrain.get_cell_source_id(cell + Vector2i.UP * above) >= 0:
+			return (above + 1) * TILE - 36
+	return 3 * TILE
 
 
 func _support(cell: Vector2i, at: Vector2) -> void:
@@ -124,17 +132,17 @@ func _grass(p: Vector2, variant: int) -> void:
 			draw_circle(tip, 6, Ink.VERMILION if not _mine else Ink.GOLD, true, -1, true)
 
 
-func _brazier(at: Vector2) -> void:
-	draw_texture_rect(_glow, Rect2(at - Vector2(142, 264), Vector2(284, 284)), false)
-	draw_line(at, at + Vector2(-5, -71), Ink.INK, 23, true)
-	draw_line(at, at + Vector2(-5, -71), Color("916449"), 10, true)
-	Ink.stamp(self, TORCH, at - Vector2(4, 92), 121, -0.075)
+func _brazier(at: Vector2, factor: float) -> void:
+	draw_texture_rect(_glow, Rect2(at - Vector2(142, 264) * factor, Vector2(284, 284) * factor), false)
+	draw_line(at, at + Vector2(-5, -71) * factor, Ink.INK, 23 * factor, true)
+	draw_line(at, at + Vector2(-5, -71) * factor, Color("916449"), 10 * factor, true)
+	Ink.stamp(self, TORCH, at - Vector2(4, 92) * factor, 121 * factor, -0.075)
 
 
-func _bollard(at: Vector2, extent: float) -> void:
+func _bollard(at: Vector2, extent: float, depth := 0.0) -> void:
 	var top := at - Vector2(0, extent)
-	draw_line(at + Vector2(0, 515), top, Ink.INK, 39, true)
-	draw_line(at + Vector2(0, 511), top, Color("774b3b"), 26, true)
+	draw_line(at + Vector2(0, depth + 5), top, Ink.INK, 39, true)
+	draw_line(at + Vector2(0, depth), top, Color("774b3b"), 26, true)
 	draw_line(at - Vector2(6, 10), top - Vector2(6, 0), Color("ae7650"), 5, true)
 	draw_line(top - Vector2(17, 0), top + Vector2(17, 2), Ink.INK, 11, true)
 	draw_line(top - Vector2(10, 2), top + Vector2(12, 0), Color("ecba7a"), 5, true)

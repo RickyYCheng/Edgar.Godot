@@ -22,6 +22,47 @@ func _press(scene: Node, key: Key) -> void:
 	scene._unhandled_input(event)
 
 
+func _tap(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	Vest.get_tree().root.push_input(event, true)
+	event.pressed = false
+	Vest.get_tree().root.push_input(event, true)
+
+
+func test_switching_real_scenes_by_key_menu_and_click() -> void:
+	var tree := Vest.get_tree()
+	var previous := tree.current_scene
+	tree.current_scene = _start(0)
+	for index in [1, 2, 6, 3, 4, 5, 0]:
+		_tap(KEY_1 + index)
+		await tree.process_frame
+		await tree.process_frame
+		expect_equal(tree.current_scene.hud.page, index)
+	_tap(KEY_TAB)
+	_tap(KEY_UP)
+	_tap(KEY_ENTER)
+	await tree.process_frame
+	await tree.process_frame
+	expect_equal(tree.current_scene.hud.page, 6)
+	_tap(KEY_TAB)
+	var click := InputEventMouseButton.new()
+	click.position = Vector2(480, 202)
+	click.global_position = click.position
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	tree.root.push_input(click, true)
+	click.pressed = false
+	tree.root.push_input(click, true)
+	await tree.process_frame
+	await tree.process_frame
+	expect_equal(tree.current_scene.hud.page, 0)
+	var last := tree.current_scene
+	tree.current_scene = previous
+	last.free()
+
+
 func _walk(scene: Node, destination: Vector2i) -> void:
 	var path: Array = scene.vault.route(scene.cell, destination)
 	for next in path:

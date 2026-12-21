@@ -4,6 +4,8 @@
 extends Control
 
 const Ink := preload("ink.gd")
+const BOOK := preload("../art/notebook.svg")
+const PENNANT := preload("../art/pennant.svg")
 const LOGO := preload("../art/wordmark.svg")
 const EMPTY_KEY := preload("../art/empty_key.svg")
 const KEY := preload("../art/key.svg")
@@ -29,17 +31,26 @@ var page := 0
 var map_seed := 0
 var count := 0
 var total := 3
-var won := false
+var won := false:
+	set(value):
+		if won == value:
+			return
+		won = value
+		_arrival = 0.0
+		set_process(won)
+		queue_redraw()
 var restart_hint := "G   NEW SEED"
 var menu := false
 var hints: Array[String] = []
 var detail := ""
 var status := ""
+var _arrival := 0.0
 var _cursor := 0
 var _wash := GradientTexture2D.new()
 
 
 func _ready() -> void:
+	set_process(won)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fade := Gradient.new()
 	fade.colors = PackedColorArray([Color("19141cdb"), Color("19141c00")])
@@ -49,14 +60,22 @@ func _ready() -> void:
 	_wash.fill_to = Vector2.DOWN
 
 
+func _process(delta: float) -> void:
+	_arrival = minf(1.0, _arrival + delta * 3.2)
+	if _arrival >= 1.0:
+		set_process(false)
+	queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
+	var selection := -1
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_TAB, KEY_ESCAPE:
 				menu = not menu
 				_cursor = page
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
-				_choose(event.keycode - KEY_1)
+				selection = event.keycode - KEY_1
 			KEY_UP, KEY_DOWN:
 				if not menu:
 					return
@@ -64,26 +83,25 @@ func _input(event: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER:
 				if not menu:
 					return
-				_choose(_cursor)
+				selection = _cursor
 			_:
 				return
-		get_viewport().set_input_as_handled()
-		queue_redraw()
 	elif menu and event is InputEventMouse:
-		var p := get_local_mouse_position()
+		var p: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		var row := floori((p.y - 171) / 57.0)
 		if row >= 0 and row < SCENES.size() and absf(p.x - 640) < 350:
 			_cursor = row
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-				_choose(_cursor)
-			queue_redraw()
-		get_viewport().set_input_as_handled()
-
-
-func _choose(index: int) -> void:
-	menu = false
-	if index != page:
-		get_tree().change_scene_to_file(SCENES[index])
+				selection = _cursor
+	else:
+		return
+	# Changing the scene immediately detaches this Control from its viewport.
+	get_viewport().set_input_as_handled()
+	if selection >= 0:
+		menu = false
+		if selection != page:
+			get_tree().change_scene_to_file(SCENES[selection])
+			return
 	queue_redraw()
 
 
@@ -107,14 +125,22 @@ func _draw() -> void:
 			Ink.stamp(self, EMPTY_KEY, p, 38, sin(i) * 0.14)
 	_hints()
 	if won:
-		Ink.write(self, "VAULT OPEN!", Vector2(640, 308), 47, Ink.INK, 0.5, 0.52)
-		Ink.write(self, "VAULT OPEN!", Vector2(640, 305), 47, Ink.GOLD, 0.5, 0.24)
-		Ink.write(self, restart_hint, Vector2(640, 386), 20, Ink.INK, 0.5, 0.6)
-		Ink.write(self, restart_hint, Vector2(640, 386), 20, Ink.BONE, 0.5)
+		_victory()
+
+
+func _victory() -> void:
+	var drop := float(Tween.interpolate_value(-146.0, 146.0, _arrival, 1.0, Tween.TRANS_BACK, Tween.EASE_OUT))
+	var center := Vector2(640, 346 + drop)
+	Ink.stamp(self, PENNANT, center, 163)
+	Ink.write(self, "VAULT OPEN!", center - Vector2(0, 42), 39, Ink.GOLD, 0.5, 0.214)
+	Ink.write(self, restart_hint, center + Vector2(0, 47), 18, Ink.INK, 0.5, 0.55)
+	Ink.write(self, restart_hint, center + Vector2(0, 47), 18, Ink.BONE, 0.5)
 
 
 func _hints() -> void:
 	var items := hints.duplicate()
+	if won:
+		items = ["M MAP"]
 	items.append("TAB EXAMPLES")
 	var length := 0.0
 	var height := 13.5
@@ -138,15 +164,13 @@ func _hints() -> void:
 
 func _book() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color("1c1920e6"))
-	draw_colored_polygon(PackedVector2Array([Vector2(256, 57), Vector2(687, 65), Vector2(1015, 55),
-		Vector2(1021, 174), Vector2(1010, 411), Vector2(1025, 643), Vector2(883, 658),
-		Vector2(605, 649), Vector2(255, 662), Vector2(267, 329)]), Ink.BONE)
+	Ink.stamp(self, BOOK, Vector2(640, 360), 640)
 	Ink.write(self, "FIELD NOTES", Vector2(640, 96), 34, Ink.INK, 0.5, 0.22)
 	for i in TITLES.size():
 		var top := 190.0 + i * 57
 		var color := Color("a93d2c") if i == _cursor else Ink.INK
 		if i == _cursor:
-			Ink.star(self, Vector2(308, top + 10), 13, color)
+			Ink.star(self, Vector2(319, top + 10), 11, color)
 			draw_line(Vector2(336, top + 33), Vector2(936, top + 29), Color("c06137"), 2, true)
 		Ink.write(self, str(i + 1), Vector2(343, top), 17, color)
 		Ink.write(self, TITLES[i], Vector2(387, top), 17, color, 0, 0.195)

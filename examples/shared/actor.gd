@@ -7,6 +7,7 @@ extends Node2D
 const Ink := preload("ink.gd")
 const WICK := preload("../art/wick.svg")
 const ROOK := preload("../art/rook.svg")
+const DUST := preload("../art/dust.svg")
 
 var guest := false
 var height := 132.0
@@ -16,18 +17,33 @@ var air := false
 var squash := 0.0
 var _frame := 0
 var _clock := 0.0
+var _impact := 0.0
+var _origin := Vector2.ZERO
+var _age := 1.0
+
+
+func kick_dust(strength: float) -> void:
+	_origin = global_position
+	_impact = strength
+	_age = 0.0 if strength > 0 else 1.0
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
 	squash = move_toward(squash, 0.0, delta * 1.8)
 	var next := floori(_clock * 16.0)
+	if _age < 1.0:
+		_age = minf(1.0, _age + delta * 3.7)
+		queue_redraw()
 	if _frame != next or stride != 0 or squash != 0:
 		_frame = next
 		queue_redraw()
 
 
 func _draw() -> void:
+	if _age < 1.0:
+		_dust()
 	var t := _frame / 16.0
 	var step := sin(stride) if not air else -0.35
 	var squash_now := squash + sin(t * 4) * 0.018 - absf(step) * 0.065
@@ -52,3 +68,14 @@ func _draw() -> void:
 		var drift := Vector2(sin(t * 6 + i * 5.1) * 0.088, -0.89 - 0.25 * age)
 		draw_circle(drift * height, height * (1.0 - age) * 0.024,
 			Ink.GOLD if i < 2 else Ink.VERMILION, true, -1, true)
+
+
+func _dust() -> void:
+	var start := to_local(_origin)
+	var spread := (1.0 - (1.0 - _age) ** 2) * _impact
+	var size := height * 0.28 * _impact * (1.0 - _age ** 2)
+	for side in [-1, 1]:
+		var at := start + Vector2(side * (0.23 + spread * 0.55), -0.09 - 0.09 * _age) * height
+		Ink.stamp(self, DUST, at, size, side * _age * 0.3, Color.WHITE, side > 0)
+		var tip := at + Vector2(side * size * 0.56, -size * 0.86)
+		draw_line(tip, tip + Vector2(side, -0.62) * size * 0.47, Ink.BONE, size * 0.14, true)

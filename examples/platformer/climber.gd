@@ -35,6 +35,10 @@ func place(at: Vector2, rails: Array[Vector3i]) -> void:
 	_buffer = 0
 	_drop = 0
 	_detach = 0
+	_stride = 0
+	actor.stride = 0
+	actor.air = false
+	actor.kick_dust(0.0)
 	actor.height = 111
 	actor.squash = 0.14
 	actor.face = 1
@@ -71,6 +75,9 @@ func drive(delta: float, axis: Vector2, jump: bool, held: bool) -> void:
 		_buffer = 0
 		_grace = 0
 		velocity.y = -JUMP
+		actor.squash = -0.09
+		if grounded:
+			actor.kick_dust(0.65)
 	elif not held and velocity.y < -320:
 		velocity.y = -320
 	velocity.y = minf(velocity.y + GRAVITY * delta, 1280.0)
@@ -78,6 +85,7 @@ func drive(delta: float, axis: Vector2, jump: bool, held: bool) -> void:
 	move_and_slide()
 	if not grounded and is_on_floor() and falling > 320:
 		actor.squash = 0.17
+		actor.kick_dust(clampf(falling / 850.0, 0.5, 1.24))
 	_animate(axis, delta)
 
 
