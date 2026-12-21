@@ -1,6 +1,6 @@
-[gd_scene load_steps=5 format=3 uid="uid://lqudrgj64q3x"]
+[gd_scene format=3 uid="uid://lqudrgj64q3x"]
 
-[ext_resource type="Script" path="res://addons/vest/ui/results-panel.gd" id="1_ujqyc"]
+[ext_resource type="Script" uid="uid://brlr0bv7le1uq" path="res://addons/vest/ui/results-panel.gd" id="1_ujqyc"]
 [ext_resource type="Texture2D" uid="uid://dwhlyf5eyiect" path="res://addons/vest/icons/debug.svg" id="2_1y2jb"]
 
 [sub_resource type="Animation" id="Animation_wkibd"]
@@ -22,10 +22,10 @@ tracks/0/keys = {
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_ne2nn"]
 _data = {
-"spin": SubResource("Animation_wkibd")
+&"spin": SubResource("Animation_wkibd")
 }
 
-[node name="Results Panel" type="Panel"]
+[node name="Results Panel" type="Panel" unique_id=1637834479]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -34,7 +34,7 @@ grow_vertical = 2
 size_flags_vertical = 3
 script = ExtResource("1_ujqyc")
 
-[node name="PanelContainer" type="PanelContainer" parent="."]
+[node name="PanelContainer" type="PanelContainer" parent="." unique_id=1908884671]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -42,7 +42,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Tree" type="Tree" parent="PanelContainer"]
+[node name="Tree" type="Tree" parent="PanelContainer" unique_id=429009941]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -50,27 +50,25 @@ size_flags_vertical = 3
 columns = 2
 hide_root = true
 
-[node name="Spinner" type="HBoxContainer" parent="PanelContainer"]
+[node name="Spinner" type="HBoxContainer" parent="PanelContainer" unique_id=1176722325]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
 
-[node name="Spinner Icon" type="TextureRect" parent="PanelContainer/Spinner"]
+[node name="Spinner Icon" type="TextureRect" parent="PanelContainer/Spinner" unique_id=1598056627]
 unique_name_in_owner = true
 layout_mode = 2
 texture = ExtResource("2_1y2jb")
 expand_mode = 3
 stretch_mode = 5
 
-[node name="Spinner Label" type="Label" parent="PanelContainer/Spinner"]
+[node name="Spinner Label" type="Label" parent="PanelContainer/Spinner" unique_id=2048061062]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Waiting for results..."
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="PanelContainer/Spinner"]
-autoplay = "spin"
-libraries = {
-"": SubResource("AnimationLibrary_ne2nn")
-}
+[node name="AnimationPlayer" type="AnimationPlayer" parent="PanelContainer/Spinner" unique_id=2093381428]
+libraries/ = SubResource("AnimationLibrary_ne2nn")
+autoplay = &"spin"

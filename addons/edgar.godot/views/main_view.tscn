@@ -3,10 +3,9 @@
 [ext_resource type="Script" uid="uid://d25v8oqrem2pm" path="res://addons/edgar.godot/views/main_view.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://bgvssxmr2slqt" path="res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn" id="2_edit"]
 [ext_resource type="Script" uid="uid://bfuk5g54kj6ib" path="res://addons/edgar.godot/views/layers_panel.gd" id="3_layers"]
+[ext_resource type="Texture2D" uid="uid://bidy0fiegld0k" path="res://addons/edgar.godot/icons/sketch.svg" id="4_sketch"]
 
-[ext_resource type="Texture2D" path="res://addons/edgar.godot/icons/sketch.svg" id="4_sketch"]
-
-[sub_resource type="DPITexture" id="DPITexture_5s6bw"]
+[sub_resource type="DPITexture" id="DPITexture_aki4x"]
 _source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path fill=\"#ff5d5d\" d=\"M2 1v8.586l1.293-1.293a1 1 0 0 1 1.414 0L7 10.587l2.293-2.293a1 1 0 0 1 1.414 0L13 10.586l1-1V6H9V1H2zm8 0v4h4zm-6 9.414-2 2V15h12v-2.586l-.293.293a1 1 0 0 1-1.414 0L10 10.414l-2.293 2.293a1 1 0 0 1-1.414 0L4 10.414z\"/></svg>
 "
 
@@ -67,17 +66,17 @@ layout_mode = 2
 [node name="CreateButton" type="Button" parent="Margin/MainVBox/TopBar" unique_id=1698436109]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Create a new file"
 text = "New"
-tooltip_text = "Create a new graph"
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 flat = true
 
 [node name="OpenButton" type="MenuButton" parent="Margin/MainVBox/TopBar" unique_id=617649748]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Open a file"
 text = "Open"
-tooltip_text = "Open a graph"
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 item_count = 2
 popup/item_0/text = "Open..."
 popup/item_0/id = 100
@@ -87,10 +86,10 @@ popup/item_1/id = 101
 [node name="SaveAllButton" type="Button" parent="Margin/MainVBox/TopBar" unique_id=1423008032]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "Save all files"
+tooltip_text = "Save the current graph"
 disabled = true
 text = "Save"
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 flat = true
 
 [node name="Spacer" type="Control" parent="Margin/MainVBox/TopBar" unique_id=1952507448]
@@ -101,7 +100,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.49)
 layout_mode = 2
-text = ""
+text = "v0.6.0"
 vertical_alignment = 1
 
 [node name="Content" type="HSplitContainer" parent="Margin/MainVBox" unique_id=127335377]
@@ -132,7 +131,7 @@ theme_override_constants/separation = 4
 [node name="PropertyCollapseButton" type="Button" parent="Margin/MainVBox/Content/SidePanel/PropertyConfig/PropertyHeader/PropertyHeaderHBox" unique_id=953661237]
 unique_name_in_owner = true
 layout_mode = 2
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 flat = true
 
 [node name="PropertyHeaderLabel" type="Label" parent="Margin/MainVBox/Content/SidePanel/PropertyConfig/PropertyHeader/PropertyHeaderHBox" unique_id=953661238]
@@ -227,7 +226,7 @@ unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "Filter files"
 clear_button_enabled = true
-right_icon = SubResource("DPITexture_5s6bw")
+right_icon = SubResource("DPITexture_aki4x")
 
 [node name="ItemList" type="ItemList" parent="Margin/MainVBox/Content/SidePanel/LayersSplit/FilesPanel" unique_id=1751635860]
 unique_name_in_owner = true
@@ -262,7 +261,7 @@ unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Add layer"
 text = "Add layer"
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 flat = true
 
 [node name="LayerFileDialog" type="FileDialog" parent="Margin/MainVBox/Content/SidePanel/LayersSplit/LayersPanel" unique_id=661482509]
@@ -299,7 +298,7 @@ mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Sketch" type="TextureRect" parent="Banner/BannerVBox"]
+[node name="Sketch" type="TextureRect" parent="Banner/BannerVBox" unique_id=223864103]
 layout_mode = 2
 texture = ExtResource("4_sketch")
 stretch_mode = 3
@@ -325,13 +324,13 @@ alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 text = "New Graph..."
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 
 [node name="BannerOpenButton" type="Button" parent="Banner/BannerVBox/BannerButtons" unique_id=1312339766]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Quick Open..."
-icon = SubResource("DPITexture_5s6bw")
+icon = SubResource("DPITexture_aki4x")
 
 [node name="NewDialog" type="FileDialog" parent="." unique_id=557568601]
 size = Vector2i(900, 750)

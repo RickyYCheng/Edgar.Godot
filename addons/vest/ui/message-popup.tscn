@@ -1,10 +1,11 @@
 [gd_scene format=3 uid="uid://dhly5ta07dd6r"]
 
-[node name="message-popup" type="Window"]
+[node name="message-popup" type="Window" unique_id=176835274]
+oversampling_override = 1.0
 initial_position = 1
 size = Vector2i(384, 256)
 
-[node name="Panel" type="Panel" parent="."]
+[node name="Panel" type="Panel" parent="." unique_id=1376583569]
 custom_minimum_size = Vector2(384, 256)
 anchors_preset = 15
 anchor_right = 1.0
@@ -12,7 +13,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="VBoxContainer" type="VBoxContainer" parent="Panel"]
+[node name="VBoxContainer" type="VBoxContainer" parent="Panel" unique_id=1273559210]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,21 +21,21 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Contents" type="TextEdit" parent="Panel/VBoxContainer"]
+[node name="Contents" type="TextEdit" parent="Panel/VBoxContainer" unique_id=1537495119]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="Tools" type="HBoxContainer" parent="Panel/VBoxContainer"]
+[node name="Tools" type="HBoxContainer" parent="Panel/VBoxContainer" unique_id=1098024857]
 layout_mode = 2
 alignment = 1
 
-[node name="Reset Button" type="Button" parent="Panel/VBoxContainer/Tools"]
+[node name="Reset Button" type="Button" parent="Panel/VBoxContainer/Tools" unique_id=80699691]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Reset"
 
-[node name="OK Button" type="Button" parent="Panel/VBoxContainer/Tools"]
+[node name="OK Button" type="Button" parent="Panel/VBoxContainer/Tools" unique_id=1955415530]
 unique_name_in_owner = true
 layout_mode = 2
 text = "OK"

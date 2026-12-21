@@ -1,6 +1,6 @@
-[gd_scene load_steps=16 format=3 uid="uid://bp8g7j7774mwi"]
+[gd_scene format=3 uid="uid://bp8g7j7774mwi"]
 
-[ext_resource type="Script" path="res://addons/vest/ui/vest-ui.gd" id="1_cct3x"]
+[ext_resource type="Script" uid="uid://i36by1fk3oss" path="res://addons/vest/ui/vest-ui.gd" id="1_cct3x"]
 [ext_resource type="Texture2D" uid="uid://r4y6ihamgino" path="res://addons/vest/icons/run.svg" id="2_q3lni"]
 [ext_resource type="PackedScene" uid="uid://lqudrgj64q3x" path="res://addons/vest/ui/results-panel.tscn" id="2_r41u0"]
 [ext_resource type="Texture2D" uid="uid://dwhlyf5eyiect" path="res://addons/vest/icons/debug.svg" id="3_mcbjt"]
@@ -33,10 +33,10 @@ tracks/0/keys = {
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_ed1ow"]
 _data = {
-"spin": SubResource("Animation_cyqg3")
+&"spin": SubResource("Animation_cyqg3")
 }
 
-[node name="Vest UI" type="Control"]
+[node name="Vest UI" type="Control" unique_id=1061441121]
 custom_minimum_size = Vector2(0, 144)
 layout_mode = 3
 anchors_preset = 15
@@ -46,7 +46,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_cct3x")
 
-[node name="VBoxContainer" type="VBoxContainer" parent="."]
+[node name="VBoxContainer" type="VBoxContainer" parent="." unique_id=1776839333]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -55,17 +55,17 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 
-[node name="Results Panel" parent="VBoxContainer" instance=ExtResource("2_r41u0")]
+[node name="Results Panel" parent="VBoxContainer" unique_id=517142879 instance=ExtResource("2_r41u0")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Bottom Line" type="HBoxContainer" parent="VBoxContainer"]
+[node name="Bottom Line" type="HBoxContainer" parent="VBoxContainer" unique_id=747116806]
 layout_mode = 2
 
-[node name="Buttons" type="HBoxContainer" parent="VBoxContainer/Bottom Line"]
+[node name="Buttons" type="HBoxContainer" parent="VBoxContainer/Bottom Line" unique_id=1042569090]
 layout_mode = 2
 
-[node name="Run All Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Run All Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=1644403877]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Run tests"
@@ -74,7 +74,7 @@ icon = ExtResource("2_q3lni")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Debug Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Debug Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=662825090]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Debug tests"
@@ -83,7 +83,7 @@ icon = ExtResource("3_mcbjt")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Clear Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Clear Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=1193922530]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Clear results"
@@ -92,7 +92,7 @@ icon = ExtResource("4_rjham")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Run on Save Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Run on Save Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=1064544193]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Run on Save"
@@ -102,7 +102,7 @@ icon = ExtResource("6_wy3v7")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Filter Results Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Filter Results Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=768585192]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Filter results"
@@ -111,11 +111,11 @@ icon = ExtResource("6_xkbs5")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Visibility Popup" parent="VBoxContainer/Bottom Line/Buttons/Filter Results Button" instance=ExtResource("13_72bup")]
+[node name="Visibility Popup" parent="VBoxContainer/Bottom Line/Buttons/Filter Results Button" unique_id=1456067224 instance=ExtResource("13_72bup")]
 unique_name_in_owner = true
 visible = false
 
-[node name="Search Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Search Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=768408384]
 unique_name_in_owner = true
 layout_mode = 2
 text = "      "
@@ -123,14 +123,14 @@ icon = ExtResource("10_2uogy")
 icon_alignment = 1
 expand_icon = true
 
-[node name="Search Input" type="LineEdit" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Search Input" type="LineEdit" parent="VBoxContainer/Bottom Line/Buttons" unique_id=1285777502]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(192, 0)
 layout_mode = 2
 placeholder_text = "Search..."
 
-[node name="Expand Toggle Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons"]
+[node name="Expand Toggle Button" type="Button" parent="VBoxContainer/Bottom Line/Buttons" unique_id=2096391723]
 unique_name_in_owner = true
 layout_mode = 2
 text = "      "
@@ -138,15 +138,15 @@ icon = ExtResource("9_hg4sy")
 icon_alignment = 1
 expand_icon = true
 
-[node name="VSeparator3" type="VSeparator" parent="VBoxContainer/Bottom Line"]
+[node name="VSeparator3" type="VSeparator" parent="VBoxContainer/Bottom Line" unique_id=1930238063]
 layout_mode = 2
 
-[node name="Run Summary" type="HBoxContainer" parent="VBoxContainer/Bottom Line"]
+[node name="Run Summary" type="HBoxContainer" parent="VBoxContainer/Bottom Line" unique_id=444122143]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Test Summary Icon" type="TextureRect" parent="VBoxContainer/Bottom Line/Run Summary"]
+[node name="Test Summary Icon" type="TextureRect" parent="VBoxContainer/Bottom Line/Run Summary" unique_id=1577120428]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(16, 16)
@@ -156,22 +156,22 @@ texture = ExtResource("6_mef67")
 expand_mode = 5
 stretch_mode = 4
 
-[node name="Tests Summary Label" type="Label" parent="VBoxContainer/Bottom Line/Run Summary"]
+[node name="Tests Summary Label" type="Label" parent="VBoxContainer/Bottom Line/Run Summary" unique_id=1023253212]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 
-[node name="Progress Indicator" type="HBoxContainer" parent="VBoxContainer/Bottom Line"]
+[node name="Progress Indicator" type="HBoxContainer" parent="VBoxContainer/Bottom Line" unique_id=1470807695]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Control" type="Control" parent="VBoxContainer/Bottom Line/Progress Indicator"]
+[node name="Control" type="Control" parent="VBoxContainer/Bottom Line/Progress Indicator" unique_id=376779365]
 custom_minimum_size = Vector2(32, 0)
 layout_mode = 2
 
-[node name="Spinner" type="TextureRect" parent="VBoxContainer/Bottom Line/Progress Indicator/Control"]
+[node name="Spinner" type="TextureRect" parent="VBoxContainer/Bottom Line/Progress Indicator/Control" unique_id=1574995689]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -191,38 +191,36 @@ expand_mode = 5
 stretch_mode = 5
 flip_h = true
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="VBoxContainer/Bottom Line/Progress Indicator/Control"]
-autoplay = "spin"
-libraries = {
-"": SubResource("AnimationLibrary_ed1ow")
-}
+[node name="AnimationPlayer" type="AnimationPlayer" parent="VBoxContainer/Bottom Line/Progress Indicator/Control" unique_id=542725675]
+libraries/ = SubResource("AnimationLibrary_ed1ow")
+autoplay = &"spin"
 
-[node name="Label" type="Label" parent="VBoxContainer/Bottom Line/Progress Indicator"]
+[node name="Label" type="Label" parent="VBoxContainer/Bottom Line/Progress Indicator" unique_id=717444239]
 layout_mode = 2
 text = "Running tests..."
 
-[node name="VSeparator2" type="VSeparator" parent="VBoxContainer/Bottom Line"]
+[node name="VSeparator2" type="VSeparator" parent="VBoxContainer/Bottom Line" unique_id=2047961562]
 layout_mode = 2
 
-[node name="Glob" type="HBoxContainer" parent="VBoxContainer/Bottom Line"]
+[node name="Glob" type="HBoxContainer" parent="VBoxContainer/Bottom Line" unique_id=1545327728]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 3.0
 
-[node name="Glob Label" type="Label" parent="VBoxContainer/Bottom Line/Glob"]
+[node name="Glob Label" type="Label" parent="VBoxContainer/Bottom Line/Glob" unique_id=1517498310]
 layout_mode = 2
 text = "Test glob:"
 
-[node name="Glob LineEdit" type="LineEdit" parent="VBoxContainer/Bottom Line/Glob"]
+[node name="Glob LineEdit" type="LineEdit" parent="VBoxContainer/Bottom Line/Glob" unique_id=1408685706]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "res://tests/*.test.gd"
+text = "res://*.test.gd"
 
-[node name="VSeparator4" type="VSeparator" parent="VBoxContainer/Bottom Line"]
+[node name="VSeparator4" type="VSeparator" parent="VBoxContainer/Bottom Line" unique_id=314530653]
 layout_mode = 2
 
-[node name="Refresh Mixins Button" type="Button" parent="VBoxContainer/Bottom Line"]
+[node name="Refresh Mixins Button" type="Button" parent="VBoxContainer/Bottom Line" unique_id=1068834290]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Refresh Mixins"

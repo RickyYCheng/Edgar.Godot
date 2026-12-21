@@ -19,14 +19,15 @@ menu_button = NodePath("GraphEdit/MenuButton")
 edgar_graph_node_scene = ExtResource("2_x13w6")
 
 [node name="GraphEdit" type="GraphEdit" parent="." unique_id=232295725]
+visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-minimap_enabled = false
 right_disconnects = true
+minimap_enabled = false
 show_zoom_label = true
 
 [node name="MenuButton" type="MenuButton" parent="GraphEdit" unique_id=846755603]

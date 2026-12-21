@@ -13,17 +13,22 @@ corner_radius_top_right = 2
 corner_radius_bottom_right = 2
 corner_radius_bottom_left = 2
 
+[sub_resource type="DPITexture" id="DPITexture_aki4x"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path fill=\"#ff5d5d\" d=\"M2 1v8.586l1.293-1.293a1 1 0 0 1 1.414 0L7 10.587l2.293-2.293a1 1 0 0 1 1.414 0L13 10.586l1-1V6H9V1H2zm8 0v4h4zm-6 9.414-2 2V15h12v-2.586l-.293.293a1 1 0 0 1-1.414 0L10 10.414l-2.293 2.293a1 1 0 0 1-1.414 0L4 10.414z\"/></svg>
+"
+
 [node name="LayerFileRow" type="PanelContainer" unique_id=1567194346]
 theme_override_styles/panel = SubResource("StyleBoxFlat_row")
 script = ExtResource("1")
 
-[node name="RowHBox" type="HBoxContainer" parent="."]
+[node name="RowHBox" type="HBoxContainer" parent="." unique_id=5043643]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="FileIcon" type="TextureRect" parent="RowHBox"]
+[node name="FileIcon" type="TextureRect" parent="RowHBox" unique_id=1231228386]
 unique_name_in_owner = true
 layout_mode = 2
+texture = SubResource("DPITexture_aki4x")
 stretch_mode = 3
 
 [node name="PathLabel" type="Label" parent="RowHBox" unique_id=1402242438]
@@ -35,9 +40,13 @@ clip_text = true
 [node name="BrowseButton" type="Button" parent="RowHBox" unique_id=1761783124]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Browse"
+icon = SubResource("DPITexture_aki4x")
 flat = true
 
 [node name="RemoveButton" type="Button" parent="RowHBox" unique_id=82554970]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Remove"
+icon = SubResource("DPITexture_aki4x")
 flat = true

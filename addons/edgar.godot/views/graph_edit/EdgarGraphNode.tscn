@@ -1,43 +1,143 @@
 [gd_scene format=3 uid="uid://bcrt34q8x2dta"]
 
 [ext_resource type="Script" uid="uid://bf0xdiq7xi6sd" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd" id="1_ompx8"]
-[node name="Room" type="GraphNode"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vf1ww"]
+content_margin_left = 7.0
+content_margin_top = 7.0
+content_margin_right = 7.0
+content_margin_bottom = 7.0
+bg_color = Color(0.1979608, 0.22807844, 0.30745098, 1)
+border_width_left = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.30494118, 0.49380392, 0.4972549, 1)
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fpkxi"]
+content_margin_left = 7.0
+content_margin_top = 7.0
+content_margin_right = 7.0
+content_margin_bottom = 7.0
+bg_color = Color(0.1979608, 0.22807844, 0.30745098, 1)
+border_width_left = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.43137255, 0.80784315, 0.72156864, 1)
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j4h0m"]
+content_margin_left = 7.0
+content_margin_top = 7.0
+content_margin_right = 7.0
+content_margin_bottom = 7.0
+bg_color = Color(0.24658823, 0.34886277, 0.3937255, 1)
+border_width_left = 1
+border_width_top = 3
+border_width_right = 1
+border_color = Color(0.30494118, 0.49380392, 0.4972549, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_44bqi"]
+content_margin_left = 7.0
+content_margin_top = 7.0
+content_margin_right = 7.0
+content_margin_bottom = 7.0
+bg_color = Color(0.24658823, 0.34886277, 0.3937255, 1)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 2
+border_color = Color(0.43137255, 0.80784315, 0.72156864, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+
+[node name="Room" type="GraphNode" unique_id=309511346]
 custom_minimum_size = Vector2(184, 0)
+theme_override_styles/panel = SubResource("StyleBoxFlat_vf1ww")
+theme_override_styles/panel_selected = SubResource("StyleBoxFlat_fpkxi")
+theme_override_styles/titlebar = SubResource("StyleBoxFlat_j4h0m")
+theme_override_styles/titlebar_selected = SubResource("StyleBoxFlat_44bqi")
 title = "Room"
 slot/0/left_enabled = true
+slot/0/left_type = 0
+slot/0/left_color = Color(0.43137255, 0.80784315, 0.72156864, 1)
+slot/0/left_icon = null
 slot/0/right_enabled = true
+slot/0/right_type = 0
+slot/0/right_color = Color(0.43137255, 0.80784315, 0.72156864, 1)
+slot/0/right_icon = null
+slot/0/draw_stylebox = true
+slot/1/left_enabled = false
+slot/1/left_type = 0
+slot/1/left_color = Color(1, 1, 1, 1)
+slot/1/left_icon = null
+slot/1/right_enabled = false
+slot/1/right_type = 0
+slot/1/right_color = Color(1, 1, 1, 1)
+slot/1/right_icon = null
+slot/1/draw_stylebox = true
+slot/2/left_enabled = false
+slot/2/left_type = 0
+slot/2/left_color = Color(1, 1, 1, 1)
+slot/2/left_icon = null
+slot/2/right_enabled = false
+slot/2/right_type = 0
+slot/2/right_color = Color(1, 1, 1, 1)
+slot/2/right_icon = null
+slot/2/draw_stylebox = true
+slot/3/left_enabled = false
+slot/3/left_type = 0
+slot/3/left_color = Color(1, 1, 1, 1)
+slot/3/left_icon = null
+slot/3/right_enabled = false
+slot/3/right_type = 0
+slot/3/right_color = Color(1, 1, 1, 1)
+slot/3/right_icon = null
+slot/3/draw_stylebox = true
+slot/4/left_enabled = false
+slot/4/left_type = 0
+slot/4/left_color = Color(1, 1, 1, 1)
+slot/4/left_icon = null
+slot/4/right_enabled = false
+slot/4/right_type = 0
+slot/4/right_color = Color(1, 1, 1, 1)
+slot/4/right_icon = null
+slot/4/draw_stylebox = true
 script = ExtResource("1_ompx8")
 
-[node name="RoomTypeButton" type="OptionButton" parent="."]
-fit_to_longest_item = false
-clip_text = true
+[node name="RoomTypeButton" type="OptionButton" parent="." unique_id=634197035]
 layout_mode = 2
 flat = true
+clip_text = true
 selected = 0
+fit_to_longest_item = false
 item_count = 2
 popup/item_0/text = "Room"
 popup/item_0/id = 0
 popup/item_1/text = "Corridor"
 popup/item_1/id = 1
 
-[node name="EdgarLayerButton" type="OptionButton" parent="."]
-fit_to_longest_item = false
-clip_text = true
+[node name="EdgarLayerButton" type="OptionButton" parent="." unique_id=658525202]
 layout_mode = 2
+clip_text = true
 selected = 0
+fit_to_longest_item = false
 item_count = 2
 popup/item_0/text = "combat"
 popup/item_0/id = 0
 popup/item_1/text = "limit"
 popup/item_1/id = 1
 
-[node name="RepeatModeButton" type="OptionButton" parent="."]
-fit_to_longest_item = false
-clip_text = true
-tooltip_text = "How often this template may repeat."
+[node name="RepeatModeButton" type="OptionButton" parent="." unique_id=1433864818]
 layout_mode = 2
+tooltip_text = "How often this template may repeat."
 flat = true
+clip_text = true
 selected = 0
+fit_to_longest_item = false
 item_count = 4
 popup/item_0/text = "Inherit rule"
 popup/item_0/id = 0
@@ -48,15 +148,14 @@ popup/item_2/id = 2
 popup/item_3/text = "No repeats"
 popup/item_3/id = 3
 
-[node name="IsPivotButton" type="CheckButton" parent="."]
+[node name="IsPivotButton" type="CheckButton" parent="." unique_id=85669194]
 layout_mode = 2
-text = "Pivot"
 tooltip_text = "Align this room's anchor with the renderer origin."
+text = "Pivot"
 
-[node name="LineEdit" type="LineEdit" parent="."]
+[node name="LineEdit" type="LineEdit" parent="." unique_id=537112015]
 visible = false
 layout_mode = 2
 placeholder_text = "Room name"
-
 
 [connection signal="text_submitted" from="LineEdit" to="." method="_on_line_edit_text_submitted"]

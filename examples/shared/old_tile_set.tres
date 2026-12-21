@@ -1,6 +1,6 @@
 [gd_resource type="TileSet" format=3 uid="uid://bqe8wtumbebnm"]
 
-[ext_resource type="Texture2D" path="res://examples/shared/col.svg" id="1_y8njq"]
+[ext_resource type="Texture2D" uid="uid://8bgsk0gag4of" path="res://examples/shared/col.svg" id="1_y8njq"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_xtivw"]
 texture = ExtResource("1_y8njq")
@@ -14,7 +14,6 @@ texture = ExtResource("1_y8njq")
 1:0/0/custom_data_0 = Vector4i(-1, 0, 0, 0)
 2:0/0 = 0
 2:0/0/custom_data_0 = Vector4i(-1, 0, 0, 0)
-
 5:0/0 = 0
 6:0/0 = 0
 7:0/0 = 0

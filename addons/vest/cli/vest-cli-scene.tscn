@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3 uid="uid://dopwc3211i1ce"]
+[gd_scene format=3 uid="uid://dopwc3211i1ce"]
 
 [sub_resource type="GDScript" id="GDScript_de1pc"]
 script/source = "extends Node
@@ -17,5 +17,5 @@ func _ready():
 	get_tree().quit(exit_code)
 "
 
-[node name="vest-cli-scene" type="Node"]
+[node name="vest-cli-scene" type="Node" unique_id=950900757]
 script = SubResource("GDScript_de1pc")
