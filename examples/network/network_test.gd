@@ -11,6 +11,7 @@ var _remote_step := Vector2i.ZERO
 var _remote_cooldown := 0.0
 var _snap_next := false
 var _status := ""
+var _transfer := ""
 
 
 func _ready() -> void:
@@ -23,6 +24,7 @@ func _ready() -> void:
 	party.fog_received.connect(sync.receive_packet)
 	party.snapshot_requested.connect(_snapshot)
 	sync.packet_ready.connect(party.send_fog)
+	sync.published.connect(_published)
 	sync.snapshot_needed.connect(party.request_snapshot)
 	sync.applied.connect(_discovered)
 	super()
@@ -52,12 +54,12 @@ func _welcome() -> void:
 
 func _left(message: String) -> void:
 	_status = message
+	_transfer = ""
 	companion.visible = false
 	player.guest = false
 	companion.guest = true
 	include_companion = true
 	chart.companion = Vector2.INF
-	chart.queue_redraw()
 	_remote_step = Vector2i.ZERO
 	_clear_route()
 	if _has_fog:
@@ -120,18 +122,22 @@ func _sight() -> void:
 
 func _snapshot() -> void:
 	if _has_fog and party.hosting and party.paired:
-		for packet in sync.snapshot_packets():
+		var packets := sync.snapshot_packets()
+		var bytes := 0
+		for packet in packets:
+			bytes += packet.size()
 			party.send_fog(packet)
+		_published(sync.revision, packets.size(), bytes)
+
+
+func _published(_revision: int, packet_count: int, byte_count: int) -> void:
+	if party.hosting and party.paired:
+		_transfer = "FOG %d B / %d PKT" % [byte_count, packet_count]
+		_guide()
 
 
 func _discovered(_revision: int) -> void:
-	# Use the received mask only. Player positions may be newer than the
-	# latest manual reveal, or the server may have just reset exploration.
-	chart.discovered.clear()
-	for at in vault.floor_map.cells:
-		if fog.field.state_at(at - fog_origin) != EdgarFogGrid.State.HIDDEN:
-			chart.discovered[vault.floor_map.room_at(at)] = true
-	chart.queue_redraw()
+	_update_discovery()
 	_guide()
 
 
@@ -205,10 +211,13 @@ func _guide() -> void:
 	if _streams and party.paired:
 		info.append("U " + ("TEAM" if include_companion else "LOCAL"))
 	if _has_fog:
+		if party.paired:
+			hud.detail += "    " + ("FOG REV %d" % sync.revision if party.guest else _transfer)
 		var mode: String = ["ON CHANGE", "0.5 S", "MANUAL"][sync.timing]
 		info.append(("T " if not party.guest else "") + mode)
 		if not party.guest and sync.timing == EdgarFogSync.Timing.MANUAL:
 			info.append("P SEND")
 	if party.guest:
 		hud.hints.erase("G NEW SEED")
+	hud.restart_hint = "WAITING FOR HOST" if party.guest else "G   NEW SEED"
 	hud.status = "    /    ".join(info)

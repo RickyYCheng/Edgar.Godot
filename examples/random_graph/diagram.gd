@@ -7,6 +7,7 @@ const Vault := preload("../dungeon/vault.gd")
 const Ink := preload("../shared/ink.gd")
 const KEY := preload("../art/key.svg")
 const GATE := preload("../art/gate.svg")
+const EXIT := preload("../art/exit.svg")
 const WARDEN := preload("../art/warden.svg")
 
 var vault: Vault
@@ -44,7 +45,7 @@ func _card(id: String) -> void:
 	Ink.write(self, id.to_upper(), center + Vector2(0, 70), 46, Ink.INK, 0.5, 0.2)
 	var index := vault.keys.find(vault.centers[id])
 	if id == "Vault":
-		Ink.stamp(self, GATE, center - Vector2(0, 46), 172)
+		Ink.stamp(self, GATE if vault.locked() else EXIT, center - Vector2(0, 46), 172)
 	elif index >= 0 and not (vault.collected & (1 << index)):
 		Ink.stamp(self, KEY, center - Vector2(0, 44), 151)
 	elif id != "Entry":

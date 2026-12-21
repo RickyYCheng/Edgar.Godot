@@ -30,6 +30,7 @@ var map_seed := 0
 var count := 0
 var total := 3
 var won := false
+var restart_hint := "G   NEW SEED"
 var menu := false
 var hints: Array[String] = []
 var detail := ""
@@ -108,8 +109,8 @@ func _draw() -> void:
 	if won:
 		Ink.write(self, "VAULT OPEN!", Vector2(640, 308), 47, Ink.INK, 0.5, 0.52)
 		Ink.write(self, "VAULT OPEN!", Vector2(640, 305), 47, Ink.GOLD, 0.5, 0.24)
-		Ink.write(self, "G   NEW SEED", Vector2(640, 386), 20, Ink.INK, 0.5, 0.6)
-		Ink.write(self, "G   NEW SEED", Vector2(640, 386), 20, Ink.BONE, 0.5)
+		Ink.write(self, restart_hint, Vector2(640, 386), 20, Ink.INK, 0.5, 0.6)
+		Ink.write(self, restart_hint, Vector2(640, 386), 20, Ink.BONE, 0.5)
 
 
 func _hints() -> void:

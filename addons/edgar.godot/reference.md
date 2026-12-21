@@ -18,6 +18,7 @@ if generator:
 - `EdgarRenderer2D.generate_and_render()` returns success. Use `generate_layout()` and `render()` separately to inspect or modify the layout. Listen to `layout_generated`, `room_rendered`, `marker_post_process`, `post_process` or `render_failed` for custom behavior.
 - A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Filter by `room_inclusions`, `edgar_layer_inclusions` or `tile_inclusions` dictionaries. The corresponding `*_exceptions` apply when the inclusion dictionary is empty. Tile keys are `Vector4i(source, atlas_x, atlas_y, alternative)`.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
+- `EdgarLayoutGrid.from_layout(renderer.layout, renderer.cell_offset())` indexes floor cells and paired doors. Use `room_at(cell)`, `can_step(a, b)` or `path(start, goal, blocked)`. The optional blocker receives one cell.
 - `EdgarMinimap2D` fits the renderer's rooms. Assign **Target** and **Source Layer** for tracking. Use `cell_pressed`, `project()`, `unproject()` and `draw_room()` for interaction and styling.
 
 ## Streaming
@@ -43,4 +44,6 @@ reader.bind_field(local_field, generation, false)
 # Feed received bytes to reader.receive_packet(packet).
 ```
 
-**On Change** batches edits per frame. **Interval** limits frequency. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. Send `publisher.snapshot_packets()` to an individual late joiner or a reader that emits `snapshot_needed`. Assign the same local field to any number of views.
+**On Change** batches edits per frame. **Interval** limits frequency. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. The `published` signal reports the revision, packet count and bytes before transport overhead. Send `publisher.snapshot_packets()` to an individual late joiner or a reader that emits `snapshot_needed`. Assign the same local field to any number of views.
+
+In **Two Wicks**, **T** changes the host's timing and **P** sends pending changes. **U** toggles local and team loading. **F** toggles the optional hatching shader without changing the field.

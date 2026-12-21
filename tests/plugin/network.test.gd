@@ -65,6 +65,8 @@ func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 	expect(joined)
 	if joined:
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		expect_equal(host.chart.discovered, guest.chart.discovered)
+		expect("PKT" in host.hud.detail)
 		expect_equal(host.edgar_renderer.layout, guest.edgar_renderer.layout)
 		expect_equal(guest.hud.count, 1)
 		expect_equal(host.remote_cell, guest.cell)
@@ -108,9 +110,13 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		expect_equal(host.remote_cell, before + Vector2i.RIGHT)
 		expect_equal(guest.cell, host.remote_cell)
 		expect_not(_equal_fog(host, guest))
-		expect(host.sync.flush() > 64)
+		var bytes: int = host.sync.flush()
+		expect(bytes > 64)
+		expect("FOG %d B" % bytes in host.hud.detail)
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
 		expect_equal(guest.sync.revision, host.sync.revision)
+		expect("FOG REV %d" % host.sync.revision in guest.hud.detail)
+		expect_equal(host.chart.discovered, guest.chart.discovered)
 		host.sync.timing = EdgarFogSync.Timing.INTERVAL
 		host.sync.interval = 0.06
 		host._step(Vector2i.DOWN)

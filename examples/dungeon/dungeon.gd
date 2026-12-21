@@ -99,8 +99,15 @@ func _sight() -> void:
 	if companion.visible:
 		observers.append(remote_cell)
 	vault.update_sight(fog.field, observers, fog_origin, 8)
-	for observer in observers:
-		chart.discovered[vault.floor_map.room_at(observer)] = true
+	_update_discovery()
+
+
+func _update_discovery() -> void:
+	# Positions can be newer than a manual fog update. Use the local mask on both peers.
+	chart.discovered.clear()
+	for at in vault.floor_map.cells:
+		if fog.field.state_at(at - fog_origin) != EdgarFogGrid.State.HIDDEN:
+			chart.discovered[vault.floor_map.room_at(at)] = true
 	chart.queue_redraw()
 
 
@@ -150,6 +157,7 @@ func _guide() -> void:
 		hud.detail = "%d / %d LOADED" % [loaded, rooms.chunks.size()]
 	elif _has_fog:
 		hud.detail = "SIGHT  8"
+	if _has_fog:
 		hud.hints.insert(2, "F BRUSH")
 	hud.queue_redraw()
 
@@ -234,6 +242,7 @@ func _rewards() -> void:
 			count += 1
 	if hud.count != count:
 		rooms.update_keys()
+		margins.queue_redraw()
 		hud.count = count
 		chimes.pickup(count, vault.keys.size())
 		player.squash = 0.15

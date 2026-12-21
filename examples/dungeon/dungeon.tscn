@@ -53,6 +53,9 @@ explored_opacity = 0.63
 [node name="Wick" type="Node2D" parent="World"]
 script = ExtResource("8")
 
+[node name="MapPosition" type="Marker2D" parent="World/Wick"]
+position = Vector2(0, -38)
+
 [node name="Rook" type="Node2D" parent="World"]
 visible = false
 script = ExtResource("8")
@@ -65,7 +68,7 @@ offset_right = 1254.0
 offset_bottom = 244.0
 script = ExtResource("10")
 renderer = NodePath("../EdgarRenderer2D")
-target = NodePath("../World/Wick")
+target = NodePath("../World/Wick/MapPosition")
 source_layer = NodePath("../World/col")
 padding = 14.0
 door_color = Color(0, 0, 0, 0)

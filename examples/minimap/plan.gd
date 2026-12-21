@@ -8,7 +8,11 @@ const Ink := preload("../shared/ink.gd")
 var discovered := {}
 var fogged := false
 var active := {}
-var companion := Vector2.INF
+var companion := Vector2.INF:
+	set(value):
+		if companion != value:
+			companion = value
+			queue_redraw()
 
 
 func _draw() -> void:
