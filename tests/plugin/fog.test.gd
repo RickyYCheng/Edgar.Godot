@@ -1,5 +1,9 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends VestTest
 
+const Mask := preload("res://addons/edgar.godot/fog_of_war/edgar_fog_mask.gd")
 const State := EdgarFogGrid.State
 
 
@@ -78,7 +82,7 @@ func test_transformed_partial_edge_cells_and_shared_map() -> void:
 		fog.unfog(last)
 		expect_equal(map.field.state_at(last), State.VISIBLE)
 		fog.update_shader_grid_data()
-		expect_equal(fog._patches[Vector2i.ZERO].image.get_pixelv(last + Vector2i.ONE).a, 0.0)
+		expect_equal(fog._mask.patches[Vector2i.ZERO].image.get_pixelv(last + Vector2i.ONE * Mask.GUTTER), Color.BLACK)
 	map.width = 2
 	expect_equal(fog.field.size, Vector2i(4, 3))
 	map.free()
@@ -93,16 +97,16 @@ func test_patch_boundary_shares_samples_and_resets_without_textures() -> void:
 	fog.refog_all()
 	fog.unfog(Vector2i(127, 22), 2)
 	fog.update_shader_grid_data()
-	expect_equal(fog._patches.size(), 2)
-	var left: Image = fog._patches[Vector2i.ZERO].image
-	var right: Image = fog._patches[Vector2i.RIGHT].image
-	expect_equal(left.get_pixel(129, 23), right.get_pixel(1, 23))
-	expect_equal(left.get_pixel(128, 23), right.get_pixel(0, 23))
-	expect(left.get_pixel(129, 23).a < 1)
-	expect(left.get_pixel(129, 23).a > 0)
+	expect_equal(fog._mask.patches.size(), 2)
+	var left: Image = fog._mask.patches[Vector2i.ZERO].image
+	var right: Image = fog._mask.patches[Vector2i.RIGHT].image
+	for x in 2 * Mask.GUTTER:
+		expect_equal(left.get_pixel(Mask.SIDE + x, 25), right.get_pixel(x, 25))
+	expect_equal(right.get_pixel(Mask.GUTTER, 25), Color.BLACK)
+	expect_equal(right.get_pixel(Mask.GUTTER + 2, 25), Color.RED)
 	fog.unfog_all()
 	fog.update_shader_grid_data()
-	expect_empty(fog._patches)
+	expect_empty(fog._mask.patches)
 	fog.field.begin_visibility_pass()
 	expect_equal(fog.field.state_at(Vector2i(500, 800)), State.EXPLORED)
 	fog.free()
@@ -116,30 +120,30 @@ func test_distant_observers_remain_sparse_after_sharing_and_restore() -> void:
 	grid.paint_circle(right, 7)
 	var map := EdgarFogOfWar2D.new()
 	map.field = grid
-	expect_equal(map._dirty.size(), 2)
+	expect_equal(map._mask.dirty.size(), 2)
 	map.update_shader_grid_data()
 	grid.begin_visibility_pass()
-	expect_equal(map._dirty.size(), 2)
+	expect_equal(map._mask.dirty.size(), 2)
 	map.soft_edges = false
-	expect_equal(map._dirty.size(), 2)
+	expect_equal(map._mask.dirty.size(), 2)
 	var explored := grid.snapshot()
 	grid.reset(true)
 	grid.paint_circle(left, 4, false)
 	grid.begin_visibility_pass()
-	expect_equal(map._dirty.size(), 1)
+	expect_equal(map._mask.dirty.size(), 1)
 	expect_equal(grid.state_at(right), State.EXPLORED)
 	expect_equal(grid.state_at(left), State.HIDDEN)
 	expect(grid.restore(explored, false))
-	expect_equal(map._dirty.size(), 2)
+	expect_equal(map._mask.dirty.size(), 2)
 	expect_equal(grid.state_at(right), State.EXPLORED)
 	expect_equal(grid.state_at(left), State.EXPLORED)
 	grid.paint_circle(Vector2i.ZERO, 20000)
 	expect_equal(grid.uniform_state, State.VISIBLE)
-	expect_empty(map._dirty)
+	expect_empty(map._mask.dirty)
 	map.free()
 
 
-func test_incremental_alpha_matches_full_blur_including_edge_gutters() -> void:
+func test_incremental_coverage_matches_both_masks_including_edge_gutters() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.field = EdgarFogGrid.new(Vector2i(137, 9))
 	view.explored_opacity = 0.4
@@ -153,16 +157,105 @@ func test_incremental_alpha_matches_full_blur_including_edge_gutters() -> void:
 		view.update_shader_grid_data()
 		view.field.paint_circle(Vector2i(129, 3), 2)
 		view.update_shader_grid_data()
-		var max_error := 0.0
-		for patch in view._patches.values():
+		var palette := [Color.RED, Color.GREEN, Color.BLACK]
+		for patch in view._mask.patches.values():
 			var image: Image = patch.image
 			for y in image.get_height():
 				for x in image.get_width():
-					var cell: Vector2i = patch.rect.position + Vector2i(x, y) - Vector2i.ONE
-					max_error = maxf(max_error, absf(image.get_pixel(x, y).a - _alpha(view.field, cell)))
-		expect_equal(view._patches.size(), 2)
-		expect(max_error <= 1.0 / 255.0 + 0.00001)
+					var cell: Vector2i = patch.rect.position + Vector2i(x, y) - Vector2i.ONE * Mask.GUTTER
+					var sample := cell.clamp(Vector2i.ZERO, view.field.size - Vector2i.ONE)
+					if image.get_pixel(x, y) != palette[view.field.state_at(sample)]:
+						fail("Stale coverage at %s" % cell)
+						view.free()
+						return
+		expect_equal(view._mask.patches.size(), 2)
 	view.free()
+
+
+func test_views_share_one_upload_but_keep_independent_ink() -> void:
+	var field := EdgarFogGrid.new(Vector2i(512, 64))
+	var world := EdgarFogOfWar2D.new()
+	var map := EdgarFogOfWar2D.new()
+	world.field = field
+	map.field = field
+	expect_equal(world._mask, map._mask)
+	field.paint_circle(Vector2i(127, 9), 3)
+	expect_equal(world._mask.dirty.size(), 2)
+	map.update_shader_grid_data()
+	expect_empty(world._mask.dirty)
+	var patch: Mask.Patch = world._mask.patches[Vector2i.ZERO]
+	world.soft_edges = false
+	map.explored_opacity = 0.8
+	expect_empty(world._mask.dirty)
+	field.begin_visibility_pass()
+	world.update_shader_grid_data()
+	expect_equal(patch.texture, map._mask.patches[Vector2i.ZERO].texture)
+	expect_empty(map._mask.dirty)
+	var cache: WeakRef = weakref(map._mask)
+	world.free()
+	map.free()
+	expect_equal(cache.get_ref(), null)
+	var later := EdgarFogOfWar2D.new()
+	later.field = field
+	expect_equal(later._mask.dirty.size(), 2)
+	later.free()
+
+
+func test_gpu_soft_edges_match_the_five_tap_kernel_across_patches() -> void:
+	var field := EdgarFogGrid.new(Vector2i(260, 9))
+	field.paint_circle(Vector2i(128, 0), 4)
+	field.paint_circle(Vector2i(0, 8), 2)
+	field.begin_visibility_pass()
+	field.paint_circle(Vector2i(129, 3), 2)
+	var viewport := SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.disable_3d = true
+	viewport.size = field.size * Vector2i(3, 6)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	Vest.get_tree().root.add_child(viewport)
+	var fog := EdgarFogOfWar2D.new()
+	fog.tile_size = 3
+	fog.centered = false
+	fog.explored_opacity = 0.4
+	fog.field = field
+	viewport.add_child(fog)
+	var map := EdgarFogOfWar2D.new()
+	map.tile_size = 3
+	map.centered = false
+	map.soft_edges = false
+	map.explored_opacity = 0.7
+	map.position.y = field.size.y * 3
+	map.field = field
+	map.material = fog.material
+	viewport.add_child(map)
+	fog.update_shader_grid_data()
+	expect_equal(fog.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
+	expect_equal(fog._mask.patches.size(), 2)
+	expect_equal(map._mask, fog._mask)
+	if DisplayServer.get_name() == "headless":
+		viewport.free()
+		return
+	for edit in [false, true]:
+		if edit:
+			field.paint_circle(Vector2i(127, 3), 3, false)
+			field.paint_circle(Vector2i(128, 7), 1)
+		await RenderingServer.frame_post_draw
+		var frame := viewport.get_texture().get_image()
+		var error := 0.0
+		for y in field.size.y:
+			for x in [0, 1, 3, 120, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 259]:
+				var cell := Vector2i(x, y)
+				var pixel := cell * 3 + Vector2i.ONE
+				var expected := _alpha(field, cell)
+				error = maxf(error, absf(frame.get_pixelv(pixel).a - expected))
+				# Test the in-between sample, including the 127 to 128 seam.
+				var right := _alpha(field, cell + Vector2i.RIGHT)
+				var between := frame.get_pixelv(pixel + Vector2i.RIGHT).a
+				error = maxf(error, absf(between - lerpf(expected, right, 1.0 / 3.0)))
+				var hard := frame.get_pixelv(pixel + Vector2i(0, field.size.y * 3)).a
+				error = maxf(error, absf(hard - [1.0, 0.7, 0.0][field.state_at(cell)]))
+		expect(error <= 0.012, "GPU coverage error %f" % error)
+	viewport.free()
 
 
 func _alpha(grid: EdgarFogGrid, cell: Vector2i) -> float:

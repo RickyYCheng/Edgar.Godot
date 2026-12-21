@@ -218,9 +218,25 @@ func begin_visibility_pass() -> void:
 		return
 	var previous := _sight.values()
 	_sight.clear()
-	_visible.fill(0)
+	_clear_visibility(previous)
 	for cells in previous:
 		changed.emit(cells)
+
+
+func _clear_visibility(previous: Array[Rect2i]) -> void:
+	# A native fill wins on small or dense grids. On very large sparse maps,
+	# touch only the rows seen last turn. Every bit in a shared byte expires.
+	var budget := _visible.size() / 64
+	for area in previous:
+		budget -= (area.size.x / 8 + 2) * area.size.y
+		if budget <= 0:
+			_visible.fill(0)
+			return
+	for area in previous:
+		for y in range(area.position.y, area.end.y):
+			var start := y * _size.x + area.position.x
+			for byte in range(start >> 3, (start + area.size.x + 7) >> 3):
+				_visible[byte] = 0
 
 
 ## Reveal the first wall on each sight line and hide cells behind it.

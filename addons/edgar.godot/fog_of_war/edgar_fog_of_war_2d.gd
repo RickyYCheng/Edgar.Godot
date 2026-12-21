@@ -7,7 +7,8 @@ extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
-const Patch := preload("edgar_fog_mask.gd")
+const Mask := preload("edgar_fog_mask.gd")
+const DEFAULT_SHADER := preload("edgar_fog.gdshader")
 
 var _extent := Vector2i(1152, 648)
 
@@ -67,15 +68,16 @@ var _extent := Vector2i(1152, 648)
 @export_range(0, 1) var explored_opacity := 0.48:
 	set(value):
 		explored_opacity = clampf(value, 0, 1)
-		_invalidate()
+		_apply_filter()
+		queue_redraw()
 @export var soft_edges := true:
 	set(value):
 		soft_edges = value
 		_apply_filter()
-		_invalidate()
 @export var editor_preview := false:
 	set(value):
 		editor_preview = value
+		_apply_filter()
 		queue_redraw()
 
 var field: EdgarFogGrid:
@@ -89,7 +91,7 @@ var field: EdgarFogGrid:
 		_bind(value)
 		_last_cell = Vector2i.MAX
 		_match_size()
-		_invalidate()
+		queue_redraw()
 
 var grid_cols: int:
 	get: return ceili(float(width) / tile_size)
@@ -102,9 +104,7 @@ var grid: PackedByteArray:
 
 var _last_cell := Vector2i.MAX
 var _field: EdgarFogGrid
-var _patches := {}
-var _dirty := {}
-var _base := EdgarFogGrid.State.HIDDEN
+var _mask: Mask
 var _with_walls := false
 var _samples: Dictionary[Vector2i, bool] = {}
 var _elapsed := 0.0
@@ -182,12 +182,21 @@ func blocks_sight(cell: Vector2i) -> bool:
 
 func _apply_filter() -> void:
 	texture_filter = TEXTURE_FILTER_LINEAR if soft_edges else TEXTURE_FILTER_NEAREST
+	if not is_inside_tree() or (Engine.is_editor_hint() and not editor_preview):
+		return
+	if not material:
+		var ink := ShaderMaterial.new()
+		ink.shader = DEFAULT_SHADER
+		material = ink
+	set_instance_shader_parameter(&"explored_opacity", explored_opacity)
+	set_instance_shader_parameter(&"soft_edges", soft_edges)
 
 
 func _bind(value: EdgarFogGrid) -> void:
 	if _field:
 		_field.changed.disconnect(_on_changed)
 	_field = value
+	_mask = Mask.acquire(_field)
 	_field.changed.connect(_on_changed)
 
 
@@ -197,7 +206,6 @@ func _resize() -> void:
 	var dimensions := Vector2i(grid_cols, grid_rows)
 	if _field and _field.size != dimensions:
 		_bind(EdgarFogGrid.new(dimensions))
-		_invalidate()
 	queue_redraw()
 
 
@@ -207,73 +215,52 @@ func _match_size() -> void:
 		_last_cell = Vector2i.MAX
 
 
-func _invalidate() -> void:
-	_patches.clear()
-	_dirty.clear()
-	queue_redraw()
-	if _field:
-		_base = _field.base_state
-		for region in _field.modified_regions():
-			_mark(region)
-
-
-func _on_changed(cells: Rect2i) -> void:
+func _on_changed(_cells: Rect2i) -> void:
 	_match_size()
-	if cells.size == _field.size:
-		_invalidate()
-		return
-	_mark(cells)
 	queue_redraw()
-
-
-func _mark(cells: Rect2i) -> void:
-	# Keep off-grid samples for the outer gutters, too.
-	var samples := cells.grow(3 if soft_edges else 1)
-	var area := samples.intersection(Rect2i(Vector2i.ZERO, _field.size))
-	if not area.has_area():
-		return
-	var first := area.position / Patch.SIDE
-	var last := (area.end - Vector2i.ONE) / Patch.SIDE
-	for y in range(first.y, last.y + 1):
-		for x in range(first.x, last.x + 1):
-			var key := Vector2i(x, y)
-			_dirty[key] = samples.merge(_dirty[key]) if _dirty.has(key) else samples
 
 
 func _draw() -> void:
 	if Engine.is_editor_hint() and not editor_preview:
 		return
-	update_shader_grid_data()
 	var area := fog_rect()
 	var solid := fog_color
-	if _base == EdgarFogGrid.State.EXPLORED:
-		solid.a *= explored_opacity
-	elif _base == EdgarFogGrid.State.VISIBLE:
-		solid.a = 0
-	if _patches.is_empty():
+	if not _mask:
 		draw_rect(area, solid)
 		return
-	for y in range(0, grid_rows, Patch.SIDE):
-		for x in range(0, grid_cols, Patch.SIDE):
-			var key := Vector2i(x, y) / Patch.SIDE
-			var start := area.position + Vector2(x, y) * tile_size
-			var extent := (area.end - start).min(Vector2.ONE * Patch.SIDE * tile_size)
-			var target := Rect2(start, extent)
-			var patch: Patch = _patches.get(key)
-			if patch:
-				draw_texture_rect_region(patch.texture, target, Rect2(Vector2.ONE, extent / tile_size), fog_color)
-			elif solid.a > 0:
-				draw_rect(target, solid)
+	update_shader_grid_data()
+	if _field.base_state == EdgarFogGrid.State.EXPLORED:
+		solid.a *= explored_opacity
+	elif _field.base_state == EdgarFogGrid.State.VISIBLE:
+		solid.a = 0.0
+	if _mask.patches.is_empty():
+		if solid.a > 0.0:
+			draw_rect(area, solid)
+		return
+	var stride := Mask.SIDE * tile_size
+	# Emit one rectangle per unmodified run instead of drawing over patches.
+	for y in range(0, height, stride):
+		var row_height := mini(stride, height - y)
+		var start := 0
+		for x in range(0, width, stride):
+			var key := Vector2i(x, y) / stride
+			if not _mask.patches.has(key):
+				continue
+			if start < x and solid.a > 0.0:
+				draw_rect(Rect2(area.position + Vector2(start, y), Vector2(x - start, row_height)), solid)
+			var extent := Vector2(mini(stride, width - x), row_height)
+			var dest := Rect2(area.position + Vector2(x, y), extent)
+			var source := Rect2(Vector2.ONE * Mask.GUTTER, extent / tile_size)
+			draw_texture_rect_region(_mask.patches[key].texture, dest, source, fog_color, false, false)
+			start = x + stride
+		if start < width and solid.a > 0.0:
+			draw_rect(Rect2(area.position + Vector2(start, y), Vector2(width - start, row_height)), solid)
 
 
-## Legacy explicit flush. Normally changes are coalesced until the next draw.
+## Explicit flush for callers that need a texture before the next draw.
 func update_shader_grid_data() -> void:
-	for key: Vector2i in _dirty:
-		if not _patches.has(key):
-			var region := Rect2i(key * Patch.SIDE, Vector2i.ONE * Patch.SIDE)
-			_patches[key] = Patch.new(region.intersection(Rect2i(Vector2i.ZERO, field.size)))
-		_patches[key].update(field, _dirty[key], explored_opacity, soft_edges)
-	_dirty.clear()
+	if _mask:
+		_mask.flush()
 
 
 func fog_rect() -> Rect2:

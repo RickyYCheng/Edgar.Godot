@@ -176,7 +176,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R: _generate(edgar_renderer.seed)
 			KEY_F:
 				if _has_fog:
-					fog.material.shader = null if fog.material.shader else CHARCOAL
+					fog.material.shader = EdgarFogOfWar2D.DEFAULT_SHADER if fog.material.shader == CHARCOAL else CHARCOAL
 			KEY_M:
 				close = not close
 				_framing()

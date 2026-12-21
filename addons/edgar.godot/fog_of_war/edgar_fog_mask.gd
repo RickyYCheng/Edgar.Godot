@@ -3,60 +3,99 @@
 
 @tool
 extends RefCounted
-## One small GPU texture per modified patch. An extra texel on all sides
-## lets linear filtering sample across patch boundaries without a seam.
+## One sparse upload cache for all views of a grid. Red is hidden coverage,
+## green is explored coverage. Opacity and smoothing belong to each view.
 
 const SIDE := EdgarFogGrid.REGION_SIDE
-const WEIGHTS := [1, 4, 6, 4, 1]
+const GUTTER := 3
+const CACHE := &"_edgar_fog_mask"
+const PALETTE := [Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 0)]
 
-var image: Image
-var texture: ImageTexture
-var rect: Rect2i
-
-
-func _init(region: Rect2i) -> void:
-	rect = region
-	var extent := rect.size + Vector2i(2, 2)
-	image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_LA8)
+var patches: Dictionary[Vector2i, Patch] = {}
+var dirty: Dictionary[Vector2i, Rect2i] = {}
+var _grid: EdgarFogGrid
 
 
-func update(grid: EdgarFogGrid, dirty: Rect2i, opacity: float, smooth: bool) -> void:
-	var pixels := rect.grow(1)
-	var area := pixels.intersection(dirty)
+## The field owns no GPU resources. Drop the textures with the last view.
+static func acquire(grid: EdgarFogGrid):
+	if grid.has_meta(CACHE):
+		var reference: WeakRef = grid.get_meta(CACHE)
+		var existing = reference.get_ref()
+		if existing:
+			return existing
+	var mask = new(grid)
+	grid.set_meta(CACHE, weakref(mask))
+	return mask
+
+
+func _init(grid: EdgarFogGrid) -> void:
+	_grid = grid
+	grid.changed.connect(_on_changed)
+	_reset()
+
+
+func _reset() -> void:
+	patches.clear()
+	dirty.clear()
+	for region in _grid.modified_regions():
+		_mark(region)
+
+
+func _on_changed(cells: Rect2i) -> void:
+	if cells.size == _grid.size:
+		_reset()
+	else:
+		_mark(cells)
+
+
+func _mark(cells: Rect2i) -> void:
+	# A border edit also changes neighboring gutters. Only the outer edges
+	# of the grid duplicate samples beyond the bounds of the world.
+	var area := cells.grow(GUTTER).intersection(Rect2i(Vector2i.ZERO, _grid.size))
 	if not area.has_area():
 		return
-	var palette := [1.0, opacity, 0.0]
-	if not texture:
-		image.fill(Color(1, 1, 1, palette[grid.base_state]))
-	var edge := grid.size - Vector2i.ONE
-	var margin := 2 if smooth else 0
-	var horizontal := PackedFloat32Array()
-	horizontal.resize(area.size.x * (area.size.y + margin * 2))
-	var samples := PackedFloat32Array()
-	samples.resize(area.size.x + margin * 2)
-	# Separable five-tap blur. Only sample cells within two steps of the dirty patch.
-	for row in range(-margin, area.size.y + margin):
-		var y := clampi(area.position.y + row, 0, edge.y)
-		for i in samples.size():
-			var x := clampi(area.position.x + i - margin, 0, edge.x)
-			samples[i] = palette[grid.state_at(Vector2i(x, y))]
-		for column in area.size.x:
-			var alpha := samples[column]
-			if smooth:
-				for dx in range(1, 5):
-					alpha += samples[column + dx] * WEIGHTS[dx]
-			horizontal[(row + margin) * area.size.x + column] = alpha
-	for row in area.size.y:
-		for column in area.size.x:
-			var index := row * area.size.x + column
-			var alpha := horizontal[index]
-			if smooth:
-				for dy in range(1, 5):
-					alpha += horizontal[index + dy * area.size.x] * WEIGHTS[dy]
-				alpha /= 256.0
-			var pixel := area.position + Vector2i(column, row) - pixels.position
-			image.set_pixelv(pixel, Color(1, 1, 1, alpha))
-	if texture:
-		texture.update(image)
-	else:
-		texture = ImageTexture.create_from_image(image)
+	var samples := cells.grow_individual(
+		GUTTER if cells.position.x == 0 else 0, GUTTER if cells.position.y == 0 else 0,
+		GUTTER if cells.end.x == _grid.size.x else 0, GUTTER if cells.end.y == _grid.size.y else 0)
+	var first := area.position / SIDE
+	var last := (area.end - Vector2i.ONE) / SIDE
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var key := Vector2i(x, y)
+			dirty[key] = samples.merge(dirty[key]) if dirty.has(key) else samples
+
+
+func flush() -> void:
+	for key in dirty:
+		if not patches.has(key):
+			var origin := key * SIDE
+			var rect := Rect2i(origin, (_grid.size - origin).mini(SIDE))
+			patches[key] = Patch.new(rect, PALETTE[_grid.base_state])
+		patches[key].update(_grid, dirty[key])
+	dirty.clear()
+
+
+class Patch:
+	var image: Image
+	var texture: ImageTexture
+	var rect: Rect2i
+
+	func _init(region: Rect2i, base: Color) -> void:
+		rect = region
+		var extent := rect.grow(GUTTER).size
+		image = Image.create_empty(extent.x, extent.y, false, Image.FORMAT_RG8)
+		image.fill(base)
+
+	func update(grid: EdgarFogGrid, cells: Rect2i) -> void:
+		var pixels := rect.grow(GUTTER)
+		var area := pixels.intersection(cells)
+		var edge := grid.size - Vector2i.ONE
+		for y in range(area.position.y, area.end.y):
+			var row := clampi(y, 0, edge.y)
+			for x in range(area.position.x, area.end.x):
+				var cell := Vector2i(clampi(x, 0, edge.x), row)
+				image.set_pixel(x - pixels.position.x, y - pixels.position.y, PALETTE[grid.state_at(cell)])
+		if texture:
+			texture.update(image)
+		else:
+			texture = ImageTexture.create_from_image(image)

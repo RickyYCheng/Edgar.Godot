@@ -31,6 +31,8 @@ Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for 
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
+Assign the same field to a world view and a minimap. They share GPU masks while **Soft Edges**, **Fog Color** and **Explored Opacity** stay local to each view. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/fog_of_war/charcoal.gdshader). Visibility queries and saves work without a renderer.
+
 ## Saves and multiplayer
 
 `EdgarFogCodec.encode(field)` and `apply(field, bytes)` save and restore a same-sized grid. Disable **Include Visibility** to keep exploration only. Optional compression retains the smaller representation. Override both methods for another format.
