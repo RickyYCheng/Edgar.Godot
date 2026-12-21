@@ -101,3 +101,73 @@ func test_tiled_platforms_keys_doors_and_return_with_physics() -> void:
 
 func test_scene_rooms_and_mirrored_ladders_both_directions() -> void:
 	await _traverse(5, [11, 0, 3, 4])
+
+
+func _stand(game: Node, position: Vector2) -> void:
+	game.player.place(position, game.edgar_renderer.ladders)
+	for frame in 3:
+		game.drive(1.0 / Engine.physics_ticks_per_second, Vector2.ZERO, false, false)
+	expect(game.player.is_on_floor())
+
+
+func test_every_ladder_recovers_a_drop_through_its_one_way_landing() -> void:
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for page in [3, 5]:
+		var game := _stage(page)
+		for seed in [1, 0, 11]:
+			game._generate(seed)
+			await Vest.get_tree().physics_frame
+			await Vest.get_tree().physics_frame
+			var rails: Array = game.edgar_renderer.ladders
+			expect_equal(rails.size(), 5 if page == 3 else 4)
+			for rail: Vector3i in rails:
+				var top := Vector2(rail.x + 0.5, rail.y) * TILE
+				_stand(game, top)
+				game.drive(delta, Vector2.DOWN, true, true)
+				for tick in Engine.physics_ticks_per_second:
+					game.drive(delta, Vector2.ZERO, false, false)
+					if game.player.is_on_floor():
+						break
+				expect(game.player.is_on_floor())
+				expect(absf(game.player.position.y - rail.z * TILE) < 2)
+				for tick in Engine.physics_ticks_per_second * 2:
+					game.drive(delta, Vector2.UP, false, false)
+					if not game.player.climbing and game.player.is_on_floor():
+						break
+				expect(game.player.position.distance_to(top) < 2)
+				expect(game.player.is_on_floor())
+				expect(game.player.get_collision_mask_value(2))
+		game.free()
+
+
+func test_late_jump_and_buffered_landing_use_the_real_collision_floor() -> void:
+	var game := _stage(3)
+	await Vest.get_tree().physics_frame
+	await Vest.get_tree().physics_frame
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	# Walk off the choir's upper platform, then jump during the grace period.
+	_stand(game, game.spawn + Vector2(13, -6) * TILE)
+	for tick in 20:
+		game.drive(delta, Vector2.RIGHT, false, false)
+		if not game.player.is_on_floor():
+			break
+	expect_not(game.player.is_on_floor())
+	for tick in 3:
+		game.drive(delta, Vector2.ZERO, false, false)
+	game.drive(delta, Vector2.ZERO, true, true)
+	expect(game.player.velocity.y < -700)
+	# One press just above the ground must trigger a jump on landing.
+	game.player.place(game.spawn - Vector2(0, 3 * TILE), game.edgar_renderer.ladders)
+	for tick in 60:
+		game.drive(delta, Vector2.ZERO, false, false)
+		if game.player.position.y > game.spawn.y - 40:
+			break
+	expect_not(game.player.is_on_floor())
+	game.drive(delta, Vector2.ZERO, true, true)
+	expect(game.player.velocity.y > 0)
+	for tick in 8:
+		game.drive(delta, Vector2.ZERO, false, true)
+		if game.player.velocity.y < 0:
+			break
+	expect(game.player.velocity.y < -700)
+	game.free()
