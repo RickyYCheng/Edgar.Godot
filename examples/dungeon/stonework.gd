@@ -62,7 +62,7 @@ func _draw_shadows(shade: Node2D) -> void:
 	var batch := InkBatch.new()
 	for edge in _edges:
 		_shadow(batch, edge[0], edge[1], edge[2])
-	batch.draw(shade)
+	batch.flush(shade)
 
 
 func _draw() -> void:
@@ -71,7 +71,7 @@ func _draw() -> void:
 		_stone(batch, edge[0], edge[1], edge[2], edge[3])
 	for edge in _edges:
 		_lip(batch, edge[0], edge[1], edge[2])
-	batch.draw(self)
+	batch.flush(self)
 	for door in _doors:
 		_threshold(door[0], door[1])
 	if _room in FURNITURE:

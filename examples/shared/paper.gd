@@ -22,4 +22,4 @@ func _draw() -> void:
 		for j in rng.randi_range(3, 9):
 			var q := p + Vector2(j * 5, rng.randf_range(-4, 4))
 			batch.line(q, q + Vector2(9, -11), Color("17131a63"), 2)
-	batch.draw(self)
+	batch.flush(self)

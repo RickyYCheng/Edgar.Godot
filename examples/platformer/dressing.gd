@@ -5,6 +5,7 @@ extends Node2D
 ## Background supports, foliage and light sources use the authored marker
 ## tiles and the final positions of the real exposed surfaces.
 
+const InkBatch := preload("../shared/ink_batch.gd")
 const Ink := preload("../shared/ink.gd")
 const TORCH := preload("../art/torch.svg")
 const CHAIN := preload("../art/chain.svg")
@@ -55,25 +56,27 @@ func build(renderer: EdgarRenderer2D, layer: TileMapLayer, mine: bool, spawn: Ve
 func _draw() -> void:
 	if not _terrain:
 		return
+	var ink := InkBatch.new()
 	var lowest := {}
 	for cell in _terrain.get_used_cells():
 		var at := Vector2(cell * TILE)
 		var variant := posmod(hash(cell), 12)
 		if _terrain.get_cell_atlas_coords(cell).y == 0:
-			_support(cell, at)
+			_support(ink, cell, at)
 			continue
 		if not lowest.has(cell.x) or lowest[cell.x] < cell.y:
 			lowest[cell.x] = cell.y
 		if _terrain.get_cell_source_id(cell + Vector2i.UP) == -1:
-			_grass(at, variant)
+			_grass(ink, at, variant)
 	for x in lowest:
 		var p := Vector2(x, lowest[x] + 1) * TILE
 		var tone := Color("231b25") if _mine else Color("272432")
-		draw_rect(Rect2(p, Vector2(TILE + 2, 36 * TILE)), tone)
+		ink.box(p, Vector2(TILE + 2, 36 * TILE), tone)
 		for j in 5:
 			var a := p + Vector2(10 + j * 13, 4 + abs((x * 53 + j * 19) % 32))
 			var length := 18 + posmod(hash(Vector2i(x, j)), 48)
-			draw_line(a, a + Vector2(-length * 0.42, length), Color("18151e"), 5, true)
+			ink.line(a, a + Vector2(-length * 0.42, length), Color("18151e"), 5)
+	ink.flush(self)
 	for point in _joints:
 		_arch(Vector2(point * TILE))
 	for cell in _props:
@@ -103,33 +106,33 @@ func _clearance(cell: Vector2i) -> float:
 	return 3 * TILE
 
 
-func _support(cell: Vector2i, at: Vector2) -> void:
+func _support(ink: InkBatch, cell: Vector2i, at: Vector2) -> void:
 	for dir in [-1, 1]:
 		if _terrain.get_cell_atlas_coords(cell + Vector2i(dir, 0)) == Vector2i(1, 0):
 			continue
 		var p := at + Vector2(32 + dir * 19, 11)
 		var t := Vector2(-dir, 0)
 		var base := p + Vector2(0, 68)
-		draw_line(base, p + t * 63, BRICK, 17, true)
-		draw_line(base, p + t * 63, Color("976045"), 8, true)
-		draw_line(p, base + Vector2(1, 16), BRICK, 23, true)
-		draw_line(p, base + Vector2(0, 13), Color("764938"), 13, true)
-		draw_line(p + Vector2(2, 21), base, Color("bd8054"), 3.5, true)
-		Ink.dot(self, base - Vector2(0, 10), 4, Color("ebac62"))
+		ink.line(base, p + t * 63, BRICK, 17)
+		ink.line(base, p + t * 63, Color("976045"), 8)
+		ink.line(p, base + Vector2(1, 16), BRICK, 23)
+		ink.line(p, base + Vector2(0, 13), Color("764938"), 13)
+		ink.line(p + Vector2(2, 21), base, Color("bd8054"), 3.5)
+		ink.dot(base - Vector2(0, 10), 4, Color("ebac62"))
 
 
-func _grass(p: Vector2, variant: int) -> void:
+func _grass(ink: InkBatch, p: Vector2, variant: int) -> void:
 	if variant % 3 == 0:
 		return
 	for i in (variant % 5) + 1:
 		var start := p + Vector2(6 + i * 10, 6)
 		var tip := start + Vector2((variant + 5 * i) % 25 - 13, -16 - (variant * 7 + i * 9) % 26)
 		var color := Color("c68057") if _mine else Color("70ad81")
-		draw_line(start, tip, BRICK, 9, true)
-		draw_line(start, tip + Vector2(0, 3), color, 3.8, true)
+		ink.line(start, tip, BRICK, 9)
+		ink.line(start, tip + Vector2(0, 3), color, 3.8)
 		if i == 1 and variant % 2:
-			Ink.dot(self, tip, 10, BRICK)
-			Ink.dot(self, tip, 6, Ink.VERMILION if not _mine else Ink.GOLD)
+			ink.dot(tip, 10, BRICK)
+			ink.dot(tip, 6, Ink.VERMILION if not _mine else Ink.GOLD)
 
 
 func _brazier(at: Vector2, factor: float) -> void:
