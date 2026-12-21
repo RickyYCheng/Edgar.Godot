@@ -82,7 +82,7 @@ func _clear(origin: Vector2i, target: Vector2i, walls: Dictionary) -> bool:
 
 
 func test_a_stationary_observer_reacts_to_edits_on_a_transformed_tile_layer() -> void:
-	var fog := FogOfWarSprite2D.new()
+	var fog := EdgarFogOfWar2D.new()
 	fog.centered = false
 	fog.width = 72
 	fog.height = 56

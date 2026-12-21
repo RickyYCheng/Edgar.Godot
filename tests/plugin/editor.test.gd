@@ -1,5 +1,7 @@
 extends VestTest
 
+const GraphView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_edit.gd")
+const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn")
 const ROOM := preload("res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn")
 
@@ -18,11 +20,11 @@ func _level() -> EdgarGraphResource:
 
 
 func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
-	var editor: EdgarGraphEdit = GRAPH.instantiate()
+	var editor: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(editor)
 	var first := _level()
 	editor.graph_resource = first
-	var a: EdgarGraphNode = editor.graph_nodes["A"]
+	var a: GraphNodeView = editor.graph_nodes["A"]
 	expect_equal(a.edgar_layer_button.selected, 2)
 	a.room_name = "B"
 	expect_equal(a.room_name, "A")
@@ -43,10 +45,10 @@ func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
 
 
 func test_graph_nodes_follow_the_host_theme() -> void:
-	var editor: EdgarGraphEdit = GRAPH.instantiate()
+	var editor: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(editor)
 	editor.graph_resource = _level()
-	var node: EdgarGraphNode = editor.graph_nodes["A"]
+	var node: GraphNodeView = editor.graph_nodes["A"]
 	for style in ["panel", "panel_selected", "titlebar", "titlebar_selected"]:
 		expect_not(node.has_theme_stylebox_override(style))
 	var theme := Theme.new()
@@ -62,8 +64,8 @@ func test_graph_nodes_follow_the_host_theme() -> void:
 
 
 func test_pivots_are_scoped_to_each_graph_and_changes_are_idempotent() -> void:
-	var first: EdgarGraphEdit = GRAPH.instantiate()
-	var second: EdgarGraphEdit = GRAPH.instantiate()
+	var first: GraphView = GRAPH.instantiate()
+	var second: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(first)
 	Vest.get_tree().root.add_child(second)
 	first.graph_resource = _level()
@@ -127,7 +129,7 @@ func test_graph_import_validation_and_document_round_trip() -> void:
 	file.close()
 	var level := importer.import_external(path)
 	level.take_over_path(path)
-	var view: EdgarGraphEdit = GRAPH.instantiate()
+	var view: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(view)
 	view.graph_resource = level
 	expect_equal(view.get_layer_names().size(), 3)
@@ -141,3 +143,19 @@ func test_graph_import_validation_and_document_round_trip() -> void:
 	expect_equal(parsed.edges.size(), 1)
 	view.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
+	var public_names := []
+	for entry in ProjectSettings.get_global_class_list():
+		var path: String = entry.path
+		if not path.begins_with("res://addons/edgar.godot/") or "/kernel/" in path:
+			continue
+		var global: String = entry["class"]
+		expect(global.begins_with("Edgar"), global)
+		expect_not("/views/" in path, path)
+		public_names.append(global)
+	for type in [EdgarFogGrid, EdgarFogCodec, EdgarFogSync, EdgarLayoutGrid, EdgarLoadableRenderer2D, EdgarFogOfWar2D]:
+		expect(type.get_global_name() in public_names)
+	expect_equal(load("uid://nmm371y0kjra"), EdgarFogOfWar2D)
+	expect_equal(load("uid://cjess7w71ko5d"), EdgarLoadableRenderer2D)

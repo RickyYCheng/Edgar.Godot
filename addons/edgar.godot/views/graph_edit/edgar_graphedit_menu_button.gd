@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name EdgarGraphEditMenuButton
 extends MenuButton
 
 var popup : PopupMenu

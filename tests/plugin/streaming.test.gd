@@ -20,7 +20,7 @@ func _scene(paths: Variant = null) -> PackedScene:
 
 
 func test_same_frame_reload_rename_and_name_collision() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	var permanent := TileMapLayer.new()
 	permanent.name = host.payload_name
 	host.add_child(permanent)
@@ -44,7 +44,7 @@ func test_same_frame_reload_rename_and_name_collision() -> void:
 
 
 func test_bad_paths_are_atomic_and_recoverable() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	var failures := []
 	host.load_failed.connect(func(reason): failures.append(reason))
 	for paths in [[], ["Floor"], [^"Rooms"], [^"Missing"], [^"Rooms/Floor", ^"Rooms/Floor"], [^"/root"]]:
@@ -62,12 +62,12 @@ func test_bad_paths_are_atomic_and_recoverable() -> void:
 
 
 func test_target_hysteresis_and_tree_exit() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	var target := Node2D.new()
 	host.target = target
 	host.position = Vector2(-120, 66)
 	host.scale = Vector2(2, 1)
-	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.TARGET
+	host.stream_mode = EdgarLoadableRenderer2D.StreamMode.TARGET
 	host.bounds = Rect2(0, 0, 100, 100)
 	host.preload_margin = 5
 	host.unload_margin = 10
@@ -93,7 +93,7 @@ func test_target_hysteresis_and_tree_exit() -> void:
 
 
 func test_external_payload_removal_and_recovery() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	host.payload_scene = _scene()
 	Vest.get_tree().root.add_child(host)
 	expect(host.load_content())
@@ -117,14 +117,14 @@ func test_root_layer_keeps_source_name_after_mount_and_replacement() -> void:
 	var scene := PackedScene.new()
 	expect_equal(scene.pack(root), OK)
 	root.free()
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
 	host.payload_scene = _scene()
 	Vest.get_tree().root.add_child(host)
 	expect(host.load_content())
 	# A listener may immediately refresh a still-visible chunk.
 	host.content_unloaded.connect(host.refresh_streaming, CONNECT_ONE_SHOT)
-	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.VIEWPORT
+	host.stream_mode = EdgarLoadableRenderer2D.StreamMode.VIEWPORT
 	host.payload_scene = scene
 	expect(host.generate_and_render())
 	expect_equal(host.tile_map_layers, [host.payload])
@@ -134,10 +134,10 @@ func test_root_layer_keeps_source_name_after_mount_and_replacement() -> void:
 
 
 func test_viewport_activation_and_deferred_generation() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
 	host.generate_on_ready = true
-	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.VIEWPORT
+	host.stream_mode = EdgarLoadableRenderer2D.StreamMode.VIEWPORT
 	host.payload_scene = preload("res://examples/loadable/payload.tscn")
 	host.bounds = Rect2(0, 0, 120, 120)
 	host.position = Vector2(-400, 0)
@@ -159,9 +159,9 @@ func test_viewport_activation_and_deferred_generation() -> void:
 
 
 func test_last_observer_leaving_releases_chunk_including_disconnects() -> void:
-	var host := LoadableEdgarRenderer2D.new()
+	var host := EdgarLoadableRenderer2D.new()
 	host.payload_scene = _scene()
-	host.stream_mode = LoadableEdgarRenderer2D.StreamMode.TARGET
+	host.stream_mode = EdgarLoadableRenderer2D.StreamMode.TARGET
 	host.bounds = Rect2(0, 0, 100, 100)
 	host.preload_margin = 0
 	host.unload_margin = 5
@@ -196,7 +196,7 @@ func test_last_observer_leaving_releases_chunk_including_disconnects() -> void:
 
 
 func test_manual_stream_accepts_simulation_positions_and_no_avatar_nodes() -> void:
-	var chunk := LoadableEdgarRenderer2D.new()
+	var chunk := EdgarLoadableRenderer2D.new()
 	chunk.payload_scene = _scene()
 	chunk.bounds = Rect2(50, 100, 25, 25)
 	chunk.preload_margin = 0

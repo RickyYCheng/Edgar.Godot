@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool @icon("res://addons/edgar.godot/icons/fog_of_war_sprite_2d.svg")
-class_name FogOfWarSprite2D
+class_name EdgarFogOfWar2D
 extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.

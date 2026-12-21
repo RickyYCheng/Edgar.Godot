@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name LoadableEdgarRenderer2D
+class_name EdgarLoadableRenderer2D
 extends EdgarRenderer2D
 ## Keep the generated layout while releasing an entire scene and its layers.
 ## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.

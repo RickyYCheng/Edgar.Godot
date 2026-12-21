@@ -124,7 +124,7 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 
 func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	var game := _start(2)
-	var first: LoadableEdgarRenderer2D = game.rooms.chunks.Entry
+	var first: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
 	expect(first.is_loaded())
 	expect(game.loaded < game.rooms.chunks.size())
 	expect_not(first.tile_map_layers[0].get_used_cells().is_empty())

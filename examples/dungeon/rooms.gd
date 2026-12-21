@@ -8,7 +8,7 @@ const Stonework := preload("stonework.gd")
 const Relic := preload("../shared/relic.gd")
 const PAYLOAD := preload("../loadable/payload.tscn")
 
-var chunks: Dictionary[String, LoadableEdgarRenderer2D] = {}
+var chunks: Dictionary[String, EdgarLoadableRenderer2D] = {}
 var relics: Dictionary[String, Relic] = {}
 var vault: Vault
 
@@ -26,7 +26,7 @@ func build(model: Vault, renderer: EdgarRenderer2D, streamed: bool) -> void:
 	for id in vault.centers:
 		var room := vault.floor_map.rooms[id]
 		var rect := EdgarRoomTransform2D.bounds(room.outline, room.position)
-		var chunk := LoadableEdgarRenderer2D.new()
+		var chunk := EdgarLoadableRenderer2D.new()
 		chunk.name = id
 		chunk.payload_scene = PAYLOAD
 		chunk.layout = {"rooms": [room]}

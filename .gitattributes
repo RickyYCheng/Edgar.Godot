@@ -1,5 +1,7 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+# Godot writes a trailing blank line after an empty [params] section.
+*.edgar-graph.import whitespace=-blank-at-eof
 
 # Only include the addons folder when downloading from the Asset Library.
 /** export-ignore

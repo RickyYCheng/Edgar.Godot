@@ -22,11 +22,11 @@ if generator:
 
 ## Streaming
 
-Assign a **Payload Scene** on `LoadableEdgarRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. Use local **Bounds**, **Preload Margin** and **Unload Margin**. In target mode any live **Target** or member of **Targets** keeps the chunk active. Supply local players on clients and all relevant players on the server. In manual mode call `refresh_for_positions(global_points)` at your simulation tick, or call `render()` and `unload_content()` explicitly. Override `wants_content()` for other policies.
+Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. Use local **Bounds**, **Preload Margin** and **Unload Margin**. In target mode any live **Target** or member of **Targets** keeps the chunk active. Supply local players on clients and all relevant players on the server. In manual mode call `refresh_for_positions(global_points)` at your simulation tick, or call `render()` and `unload_content()` explicitly. Override `wants_content()` for other policies.
 
 ## Fog
 
-Set pixel dimensions and cell size on `FogOfWarSprite2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 

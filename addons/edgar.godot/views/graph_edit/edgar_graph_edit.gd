@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name EdgarGraphEdit
 extends Control
+
+const GraphNodeView := preload("edgar_graph_node.gd")
 
 @export var graph_edit: GraphEdit
 @export var menu_button: MenuButton
@@ -139,7 +140,7 @@ func handle_layer_deleted(deleted_index: int) -> void:
 	Nodes on the deleted layer move to layer 0.
 	Nodes above the deleted layer shift down by 1."""
 	for node_name in graph_nodes:
-		var node: EdgarGraphNode = graph_nodes[node_name]
+		var node: GraphNodeView = graph_nodes[node_name]
 		var current_layer: int = node.edgar_layer_button.selected
 		if current_layer == deleted_index:
 			node.edgar_layer_button.select(0)
@@ -150,7 +151,7 @@ func refresh_node_layer_options() -> void:
 	"""Update all node layer dropdowns from current resource data."""
 	var layer_names := get_layer_names()
 	for node_name in graph_nodes:
-		var node: EdgarGraphNode = graph_nodes[node_name]
+		var node: GraphNodeView = graph_nodes[node_name]
 		node.refresh_layer_options(layer_names)
 
 func _unload_graph_resource() -> void:
@@ -247,8 +248,8 @@ func _on_graph_edit_popup_request(at_position: Vector2) -> void:
 func _on_graph_edit_delete_nodes_request(nodes: Array[StringName]) -> void:
 	_remove_all_nodes(nodes)
 
-func _add_new_node(node_name := "") -> EdgarGraphNode:
-	var node: EdgarGraphNode = edgar_graph_node_scene.instantiate()
+func _add_new_node(node_name := "") -> GraphNodeView:
+	var node: GraphNodeView = edgar_graph_node_scene.instantiate()
 	if node_name.is_empty():
 		var number := graph_nodes.size() + 1
 		while graph_nodes.has("Room %d" % number):

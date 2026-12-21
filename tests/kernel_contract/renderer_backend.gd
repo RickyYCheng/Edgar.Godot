@@ -23,7 +23,7 @@ static func check() -> bool:
 	var level := renderer.level.duplicate(true) as EdgarGraphResource
 	scene.free()
 	_exercise(EdgarRenderer2D.new(), level, id)
-	_exercise(LoadableEdgarRenderer2D.new(), level, id)
+	_exercise(EdgarLoadableRenderer2D.new(), level, id)
 	_recovery(level, id)
 	print("Renderer backend: editor_hint=", Engine.is_editor_hint(), " installed=", id,
 			" checks=", checks, " failures=", failures)

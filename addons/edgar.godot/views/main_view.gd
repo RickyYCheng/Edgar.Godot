@@ -5,6 +5,8 @@
 extends Control
 
 
+const GraphView := preload("graph_edit/edgar_graph_edit.gd")
+const LayersPanel := preload("layers_panel.gd")
 const OPEN_OPEN = 100
 const OPEN_QUICK = 101
 
@@ -27,7 +29,7 @@ const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 @onready var content: HSplitContainer = %Content
 @onready var filter_edit: LineEdit = %FilterEdit
 @onready var item_list: ItemList = %ItemList
-@onready var edgar_graph_edit: EdgarGraphEdit = %EdgarGraphEdit
+@onready var edgar_graph_edit: GraphView = %EdgarGraphEdit
 @onready var layers_panel: LayersPanel = $"Margin/MainVBox/Content/SidePanel/LayersSplit/LayersPanel"
 @onready var minimum_room_distance_spinbox: SpinBox = %MinimumRoomDistanceSpinBox
 @onready var repeat_default_option: OptionButton = %RepeatDefaultOption

@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name LayerSection
 extends PanelContainer
 
 signal add_pressed(layer_index: int)
@@ -11,6 +10,7 @@ signal remove_pressed(layer_index: int, file_index: int)
 signal rename_pressed(layer_index: int, new_name: String)
 signal delete_pressed(layer_index: int)
 
+const LayerFileRow := preload("layer_file_row.gd")
 const FileRowScene = preload("res://addons/edgar.godot/views/layer_file_row.tscn")
 
 @onready var name_label: Label = $"SectionVBox/Header/HeaderHBox/NameLabel"

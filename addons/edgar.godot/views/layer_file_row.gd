@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name LayerFileRow
 extends PanelContainer
 
 signal browse_pressed(layer_index: int, file_index: int)

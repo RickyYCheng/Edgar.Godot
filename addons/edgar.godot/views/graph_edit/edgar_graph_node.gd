@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name EdgarGraphNode
 extends GraphNode
 
 signal change_name(old_name: String, new_name: String)

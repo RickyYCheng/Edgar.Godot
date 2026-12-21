@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name LayersPanel
 extends VBoxContainer
 
 signal layers_changed(layers: Array)
 signal layer_deleted(deleted_index: int)
 signal layer_structure_changed()
 
+const LayerSection := preload("layer_section.gd")
 const SectionScene = preload("res://addons/edgar.godot/views/layer_section.tscn")
 
 @onready var layers_vbox: VBoxContainer = $"LayersScroll/LayersVBox"

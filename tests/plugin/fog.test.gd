@@ -55,7 +55,7 @@ func test_brush_clipping_and_noop_notifications() -> void:
 
 
 func test_transformed_partial_edge_cells_and_shared_map() -> void:
-	var fog := FogOfWarSprite2D.new()
+	var fog := EdgarFogOfWar2D.new()
 	fog.soft_edges = false
 	fog.width = 31
 	fog.height = 25
@@ -65,7 +65,7 @@ func test_transformed_partial_edge_cells_and_shared_map() -> void:
 	fog.position = Vector2(125, 63)
 	fog.scale = Vector2(2, 3)
 	Vest.get_tree().root.add_child(fog)
-	var map := FogOfWarSprite2D.new()
+	var map := EdgarFogOfWar2D.new()
 	map.tile_size = 2
 	map.field = fog.field
 	expect_equal(map.field.size, Vector2i(4, 3))
@@ -86,7 +86,7 @@ func test_transformed_partial_edge_cells_and_shared_map() -> void:
 
 
 func test_patch_boundary_shares_samples_and_resets_without_textures() -> void:
-	var fog := FogOfWarSprite2D.new()
+	var fog := EdgarFogOfWar2D.new()
 	fog.tile_size = 1
 	fog.width = 10000
 	fog.height = 1000
@@ -114,7 +114,7 @@ func test_distant_observers_remain_sparse_after_sharing_and_restore() -> void:
 	var right := Vector2i(9900, 950)
 	grid.paint_circle(left, 7)
 	grid.paint_circle(right, 7)
-	var map := FogOfWarSprite2D.new()
+	var map := EdgarFogOfWar2D.new()
 	map.field = grid
 	expect_equal(map._dirty.size(), 2)
 	map.update_shader_grid_data()
@@ -140,7 +140,7 @@ func test_distant_observers_remain_sparse_after_sharing_and_restore() -> void:
 
 
 func test_incremental_alpha_matches_full_blur_including_edge_gutters() -> void:
-	var view := FogOfWarSprite2D.new()
+	var view := EdgarFogOfWar2D.new()
 	view.field = EdgarFogGrid.new(Vector2i(137, 9))
 	view.explored_opacity = 0.4
 	for revealed in [false, true]:
@@ -178,7 +178,7 @@ func _alpha(grid: EdgarFogGrid, cell: Vector2i) -> float:
 
 
 func test_resize_and_extreme_coordinates() -> void:
-	var fog := FogOfWarSprite2D.new()
+	var fog := EdgarFogOfWar2D.new()
 	fog.width = 12
 	fog.height = 13
 	fog.tile_size = 32
@@ -195,7 +195,7 @@ func test_resize_and_extreme_coordinates() -> void:
 
 
 func test_observer_tracks_partial_cells_and_exits_bounds() -> void:
-	var fog := FogOfWarSprite2D.new()
+	var fog := EdgarFogOfWar2D.new()
 	fog.width = 41
 	fog.height = 18
 	fog.tile_size = 10
