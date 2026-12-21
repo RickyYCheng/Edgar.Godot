@@ -147,11 +147,43 @@ func test_walk_stays_in_motion_between_cells_at_different_frame_rates() -> void:
 	game.free()
 
 
+func test_walk_moves_the_pin_without_repainting_the_plan_or_guide() -> void:
+	var game := _start(0)
+	game.set_physics_process(false)
+	game.set_process(false)
+	var tree := Vest.get_tree()
+	await tree.process_frame
+	await tree.process_frame
+	var repaints := []
+	var positions := []
+	game.chart.draw.connect(func(): repaints.append("rooms"))
+	game.chart.legend.draw.connect(func(): repaints.append("legend"))
+	game.hud.draw.connect(func(): repaints.append("guide"))
+	game.chart.pins.draw.connect(func(): positions.append(game.chart.marker))
+	for i in 4:
+		game._step(Vector2i.RIGHT)
+		game._process(game.STEP)
+		await tree.process_frame
+	await tree.process_frame
+	expect_empty(repaints)
+	expect(positions.size() >= 3)
+	if positions.size() > 1:
+		expect(positions.back().x > positions.front().x)
+	expect_equal(game.fog._field, null)
+	expect_equal(game.chart.veil._field, null)
+	_press(game, KEY_M)
+	await tree.process_frame
+	await tree.process_frame
+	expect("guide" in repaints)
+	game.free()
+
+
 func test_map_uses_the_rendered_floor_and_clicks_follow_the_doors() -> void:
 	var game := _start(0)
 	expect(game.close)
 	expect(game.chart.visible)
 	expect_not(game.chart.fogged)
+	expect_not(game.fog.visible)
 	var cells: Array = game.edgar_renderer.tile_map_layers[0].get_used_cells()
 	expect_equal(cells.size(), game.vault.floor_map.cells.size())
 	for cell in cells:
@@ -222,7 +254,7 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 
 
 func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
-	for page in [0, 1, 6]:
+	for page in [1, 6]:
 		var game := _start(page)
 		var chart: EdgarMinimap2D = game.chart
 		var veil: EdgarFogOfWar2D = game.chart.veil
@@ -232,9 +264,6 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		var forge: Vector2i = game.vault.centers.Forge
 		var initial := field.snapshot()
 		expect_equal(veil.field, field)
-		if page == 0:
-			_press(game, KEY_V)
-			expect_not(game.fog.visible)
 		expect(veil.is_visible_in_tree())
 		chart.cell_pressed.emit(Vector2(forge) + Vector2(0.5, 0.5))
 		expect_empty(game.trail.route)
@@ -242,12 +271,7 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		if page == 6:
 			expect_not(game.rooms.chunks.Entry.is_loaded())
 		_press(game, KEY_M)
-		if page == 0:
-			_press(game, KEY_V)
-			expect_not(veil.visible)
-			_press(game, KEY_V)
-		else:
-			_press(game, KEY_F)
+		_press(game, KEY_F)
 		expect(veil.is_visible_in_tree())
 		for at: Vector2i in [entry, forge, game.vault.exit]:
 			var point := chart.project(Vector2(at) + Vector2(0.5, 0.5))
@@ -277,8 +301,7 @@ func _map_sample(game: Node, frame: Image, cell: Vector2i) -> float:
 
 
 func test_minimap_hides_the_far_end_of_a_partially_seen_hall() -> void:
-	var game := _start(0)
-	_press(game, KEY_V)
+	var game := _start(1)
 	var entry: Vector2i = game.vault.entry
 	var near_end := entry + Vector2i(6, 0)
 	var far_end := entry + Vector2i(9, 0)

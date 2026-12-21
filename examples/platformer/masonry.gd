@@ -76,4 +76,4 @@ func _plank(start: Vector2, tiles: int, noise: int) -> void:
 	for edge in [start, start + Vector2(span - 15, 0)]:
 		draw_line(edge + Vector2(7, -4), edge + Vector2(10, 26), Ink.INK, 14, true)
 		draw_line(edge + Vector2(7, -3), edge + Vector2(10, 25), Color("8f7661"), 7.5, true)
-		draw_circle(edge + Vector2(8, 7), 3.5, Ink.INK, true, -1, true)
+		Ink.dot(self, edge + Vector2(8, 7), 3.5, Ink.INK)

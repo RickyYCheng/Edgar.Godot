@@ -20,6 +20,7 @@ texture_filter = 4
 script = ExtResource("1")
 
 [node name="Paper" type="Node2D" parent="."]
+z_index = -4
 script = ExtResource("2")
 
 [node name="EdgarRenderer2D" type="Node2D" parent="." node_paths=PackedStringArray("tile_map_layers")]
@@ -31,9 +32,11 @@ seed = 7
 [node name="World" type="Node2D" parent="."]
 
 [node name="Margins" type="Node2D" parent="World"]
+z_index = -3
 script = ExtResource("14")
 
 [node name="col" type="TileMapLayer" parent="World"]
+z_index = -2
 tile_set = ExtResource("5")
 
 [node name="Rooms" type="Node2D" parent="World"]
@@ -80,6 +83,8 @@ script = ExtResource("9")
 tile_size = 1
 soft_edges = false
 explored_opacity = 0.56
+
+[node name="Legend" type="Node2D" parent="Minimap"]
 
 [node name="Pins" type="Node2D" parent="Minimap"]
 

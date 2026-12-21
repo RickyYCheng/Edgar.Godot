@@ -12,6 +12,8 @@ signal packet_ready(packet: PackedByteArray)
 ## One notification per flush, after the last packet. Excludes transport overhead.
 signal published(revision: int, packet_count: int, byte_count: int)
 signal applied(revision: int)
+## Emitted when the publication mode or its interval changes.
+signal schedule_changed
 ## A missing baseline or gap requires a fresh snapshot from the publisher.
 signal snapshot_needed
 
@@ -29,10 +31,18 @@ const MAX_FRAME := 72 * 1024 * 1024
 		_request_full()
 @export var timing := Timing.ON_CHANGE:
 	set(value):
+		if timing == value:
+			return
 		timing = value
 		_elapsed = 0.0
 		_update_clock()
-@export_range(0.01, 60, 0.01, "or_greater", "suffix:s") var interval := 0.25
+		schedule_changed.emit()
+@export_range(0.01, 60, 0.01, "or_greater", "suffix:s") var interval := 0.25:
+	set(value):
+		value = maxf(0.01, value)
+		if interval != value:
+			interval = value
+			schedule_changed.emit()
 @export var send_deltas := true
 ## Includes this node's fragment header. Reserve space for your transport.
 @export_range(64, 60000, 1, "suffix:B") var max_packet_bytes := 1000:

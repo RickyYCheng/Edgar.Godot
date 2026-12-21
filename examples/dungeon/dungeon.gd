@@ -76,7 +76,7 @@ func _generate(value: int) -> void:
 	_clear_route()
 	chart.active.clear()
 	fog.visible = _has_fog
-	if _has_fog or page == 0:
+	if _has_fog:
 		# Include the chains and other ink hanging outside the floor.
 		var bounds := vault.floor_map.bounds.grow(5)
 		fog_origin = bounds.position
@@ -95,7 +95,7 @@ func _generate(value: int) -> void:
 
 
 func _sight() -> void:
-	if not _has_fog and page != 0:
+	if not _has_fog:
 		return
 	var observers: Array[Vector2i] = [cell]
 	if companion.visible:
@@ -109,11 +109,13 @@ func _refresh_rooms() -> void:
 	var observers := PackedVector2Array([world.to_global(Vault.pixel(cell))])
 	if include_companion and companion.visible:
 		observers.append(world.to_global(Vault.pixel(remote_cell)))
-	loaded = rooms.refresh(observers)
-	chart.active.clear()
-	for id in rooms.chunks:
-		if rooms.chunks[id].is_loaded():
-			chart.active[id] = true
+	var active: Dictionary = rooms.refresh(observers)
+	if active == chart.active:
+		return
+	chart.active.assign(active)
+	if loaded != active.size():
+		loaded = active.size()
+		_guide()
 	margins.queue_redraw()
 	chart.queue_redraw()
 
@@ -162,8 +164,6 @@ func _guide() -> void:
 		hud.detail = "SIGHT  8"
 	if _has_fog:
 		hud.hints.insert(2, "F BRUSH")
-	elif page == 0:
-		hud.hints.insert(2, "V " + ("FULL MAP" if chart.fogged else "MAP FOG"))
 	hud.queue_redraw()
 
 
@@ -174,10 +174,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_G: _generate((edgar_renderer.seed + 1) % 10000)
 			KEY_R: _generate(edgar_renderer.seed)
-			KEY_V:
-				if page == 0:
-					chart.fogged = not chart.fogged
-					_guide()
 			KEY_F:
 				if _has_fog:
 					fog.material.shader = null if fog.material.shader else CHARCOAL
@@ -191,15 +187,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _clear_route() -> void:
+	if trail.route.is_empty():
+		return
 	trail.route.clear()
 	trail.queue_redraw()
 
 
 func _map_pressed(point: Vector2) -> void:
-	var destination := Vector2i(point.floor())
-	if chart.fogged and fog.field.state_at(destination - fog_origin) == EdgarFogGrid.State.HIDDEN:
-		return
-	walk_to(destination)
+	walk_to(Vector2i(point.floor()))
 
 
 func walk_to(destination: Vector2i) -> void:
@@ -210,6 +205,7 @@ func walk_to(destination: Vector2i) -> void:
 		return
 	trail.route = vault.route(cell, destination)
 	if not trail.route.is_empty():
+		trail.queue_redraw()
 		chimes.ping()
 
 
@@ -263,13 +259,13 @@ func _rewards() -> void:
 		rooms.update_keys()
 		margins.queue_redraw()
 		hud.count = count
+		hud.queue_redraw()
 		chimes.pickup(count, vault.keys.size())
 		player.squash = 0.15
 	if vault.escaped and not hud.won:
 		_clear_route()
 		margins.queue_redraw()
 	hud.won = vault.escaped
-	_guide()
 
 
 func _process(delta: float) -> void:

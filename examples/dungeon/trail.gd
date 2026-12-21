@@ -13,7 +13,7 @@ func _draw() -> void:
 	if route.is_empty():
 		return
 	for point in route:
-		draw_circle(Vault.pixel(point), 7.1, Color("ad352db0"), true, -1, true)
+		Ink.dot(self, Vault.pixel(point), 7.1, Color("ad352db0"))
 	var goal := Vault.pixel(route[-1])
 	for dir in [Vector2(17, 20), Vector2(-16, 18)]:
 		draw_line(goal - dir, goal + dir, Color("bc352c"), 10, true)

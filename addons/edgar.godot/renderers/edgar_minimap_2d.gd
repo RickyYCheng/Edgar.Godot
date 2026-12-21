@@ -67,7 +67,7 @@ var marker := Vector2.INF:
 	set(value):
 		if value != marker:
 			marker = value
-			queue_redraw()
+			_marker_changed()
 
 var _rooms: Array[Dictionary] = []
 var _bounds := Rect2()
@@ -79,6 +79,11 @@ func _ready() -> void:
 	_update_tracking()
 	resized.connect(_fit)
 	refresh()
+
+
+## Override when the marker has its own overlay and the map can stay cached.
+func _marker_changed() -> void:
+	queue_redraw()
 
 
 func _update_tracking() -> void:
@@ -157,9 +162,10 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	for entry in _rooms:
 		draw_room(entry.room, _projection * entry.polygon)
-	for entry in _rooms:
-		for door in entry.doors:
-			draw_circle(project(door), 2.2, door_color, true, -1, true)
+	if door_color.a > 0:
+		for entry in _rooms:
+			for door in entry.doors:
+				draw_circle(project(door), 2.2, door_color, true, -1, true)
 	if marker.is_finite():
 		draw_marker(project(marker))
 

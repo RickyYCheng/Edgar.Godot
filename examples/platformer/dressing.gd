@@ -115,7 +115,7 @@ func _support(cell: Vector2i, at: Vector2) -> void:
 		draw_line(p, base + Vector2(1, 16), BRICK, 23, true)
 		draw_line(p, base + Vector2(0, 13), Color("764938"), 13, true)
 		draw_line(p + Vector2(2, 21), base, Color("bd8054"), 3.5, true)
-		draw_circle(base - Vector2(0, 10), 4, Color("ebac62"), true, -1, true)
+		Ink.dot(self, base - Vector2(0, 10), 4, Color("ebac62"))
 
 
 func _grass(p: Vector2, variant: int) -> void:
@@ -128,8 +128,8 @@ func _grass(p: Vector2, variant: int) -> void:
 		draw_line(start, tip, BRICK, 9, true)
 		draw_line(start, tip + Vector2(0, 3), color, 3.8, true)
 		if i == 1 and variant % 2:
-			draw_circle(tip, 10, BRICK, true, -1, true)
-			draw_circle(tip, 6, Ink.VERMILION if not _mine else Ink.GOLD, true, -1, true)
+			Ink.dot(self, tip, 10, BRICK)
+			Ink.dot(self, tip, 6, Ink.VERMILION if not _mine else Ink.GOLD)
 
 
 func _brazier(at: Vector2, factor: float) -> void:

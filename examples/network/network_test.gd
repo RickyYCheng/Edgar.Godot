@@ -27,6 +27,7 @@ func _ready() -> void:
 	sync.published.connect(_published)
 	sync.snapshot_needed.connect(party.request_snapshot)
 	sync.applied.connect(func(_revision: int): _guide())
+	sync.schedule_changed.connect(_guide)
 	super()
 
 
@@ -150,7 +151,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _has_fog and not party.guest:
 					sync.timing = (int(sync.timing) + 1) % 3 as EdgarFogSync.Timing
 					_send_state()
-					_guide()
 			KEY_P:
 				if _has_fog and not party.guest:
 					sync.flush()

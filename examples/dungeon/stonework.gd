@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 extends Node2D
-## Static ink over the generated TileMapLayer. A streamed instance owns only
-## the walls and furniture of its own room.
+## One independently culled layer of stonework and furniture per room.
 
+const InkBatch := preload("../shared/ink_batch.gd")
 const Ink := preload("../shared/ink.gd")
 const Vault := preload("vault.gd")
 const URN := preload("../art/urn.svg")
@@ -30,58 +30,68 @@ const FURNITURE := {
 	"Shrine": [CRYSTAL, OBELISK, CRYSTAL, MUSHROOM],
 }
 
-var vault: Vault
-var rooms: Array[String] = []
+var _room: String
+var _center: Vector2
+var _edges := []
+var _doors := []
 
 
-func _draw() -> void:
-	if not vault:
-		return
+func _init(vault: Vault, id: String, cells: Array[Vector2i]) -> void:
+	_room = id
+	_center = Vault.pixel(vault.centers[id])
 	var floor_map := vault.floor_map
-	var edges := []
-	var doors := []
-	for cell in floor_map.cells:
-		var id := floor_map.room_at(cell)
-		if id not in rooms:
-			continue
+	var corridor: bool = floor_map.rooms[id].is_corridor
+	for cell in cells:
 		var p := Vault.pixel(cell)
-		var corridor: bool = floor_map.rooms[id].is_corridor
 		for dir: Vector2i in EdgarLayoutGrid.STEPS:
 			var n := Vector2(dir)
 			var origin := p + n * 32
 			if not floor_map.can_step(cell, cell + dir):
-				edges.append([origin, n, hash(cell + dir) % 19, corridor])
+				_edges.append([origin, n, hash(cell + dir) % 19, corridor])
 			elif not corridor and floor_map.room_at(cell + dir) != id:
-				doors.append([origin, n])
-	# Several passes share the same contour. Drawing all shadows first keeps
-	# inside corners solid and leaves the full width of the doorway open.
-	for edge in edges:
-		_shadow(edge[0], edge[1], edge[2])
-	for edge in edges:
-		_stone(edge[0], edge[1], edge[2], edge[3])
-	for edge in edges:
-		_lip(edge[0], edge[1], edge[2])
-	for door in doors:
+				_doors.append([origin, n])
+	# Keep every shadow above the floor and below adjacent walls, regardless
+	# of the order in which the room and its corridor are loaded.
+	var shade := Node2D.new()
+	shade.z_index = -1
+	shade.draw.connect(_draw_shadows.bind(shade))
+	add_child(shade)
+
+
+func _draw_shadows(shade: Node2D) -> void:
+	var batch := InkBatch.new()
+	for edge in _edges:
+		_shadow(batch, edge[0], edge[1], edge[2])
+	batch.draw(shade)
+
+
+func _draw() -> void:
+	var batch := InkBatch.new()
+	for edge in _edges:
+		_stone(batch, edge[0], edge[1], edge[2], edge[3])
+	for edge in _edges:
+		_lip(batch, edge[0], edge[1], edge[2])
+	batch.draw(self)
+	for door in _doors:
 		_threshold(door[0], door[1])
-	for id in rooms:
-		if id in FURNITURE:
-			_furnish(id, Vault.pixel(vault.centers[id]))
+	if _room in FURNITURE:
+		_furnish(_room, _center)
 
 
-func _shadow(p: Vector2, n: Vector2, noise: int) -> void:
+func _shadow(batch: InkBatch, p: Vector2, n: Vector2, noise: int) -> void:
 	var t := n.orthogonal()
 	var mid := p + n * 15 + Vector2(4, 10)
 	for i in 4:
 		var a := mid + t * (i * 17 - 24) + n * 21
 		var b := a + n * (16 + (i * 5 + noise) % 17) + t * 16
-		draw_line(a, b, Color("131119"), 5.8, true)
-	draw_line(mid - t * 44, mid + t * 44, Color("121015"), 42, true)
-	draw_line(p - t * 40 + n * 9, p + t * 40 + n * 9, Ink.INK, 39, true)
+		batch.line(a, b, Color("131119"), 5.8)
+	batch.line(mid - t * 44, mid + t * 44, Color("121015"), 42)
+	batch.line(p - t * 40 + n * 9, p + t * 40 + n * 9, Ink.INK, 39)
 	# A narrow wash falls onto the inside of the stone.
-	draw_line(p - t * 32 - n * 8, p + t * 32 - n * 8, Color("6c433a42"), 18 + noise * 0.3, true)
+	batch.line(p - t * 32 - n * 8, p + t * 32 - n * 8, Color("6c433a42"), 18 + noise * 0.3)
 
 
-func _stone(p: Vector2, n: Vector2, noise: int, corridor: bool) -> void:
+func _stone(batch: InkBatch, p: Vector2, n: Vector2, noise: int, corridor: bool) -> void:
 	var t := n.orthogonal()
 	var a := p - t * 31
 	var b := p + t * 31
@@ -90,21 +100,22 @@ func _stone(p: Vector2, n: Vector2, noise: int, corridor: bool) -> void:
 	var far_b := b + n * (depth + 3.0)
 	var points := PackedVector2Array([a, far_a, p + n * depth, far_b - t * 5, b + n * 8, b])
 	var stone := [Color("958474"), Color("897c76"), Color("a49582")][noise % 3] as Color
-	draw_colored_polygon(points, stone.darkened(0.12) if corridor else stone)
-	draw_line(a + n * 4, b + n * 5, Color("ead8ad"), 4.3, true)
-	draw_line(a + n * 5, far_a + n * 2, Ink.INK, 4, true)
+	batch.fill(points, stone.darkened(0.12) if corridor else stone)
+	batch.line(a + n * 4, b + n * 5, Color("ead8ad"), 4.3)
+	batch.line(a + n * 5, far_a + n * 2, Ink.INK, 4)
 	if noise % 3 == 0:
-		draw_line(p + n * 12 + t * 6, p + n * 11 + t * 18, Color("55494a"), 3.5, true)
+		batch.line(p + n * 12 + t * 6, p + n * 11 + t * 18, Color("55494a"), 3.5)
 	elif noise % 4 == 0:
-		draw_line(p + n * 20, p + n * 12 + t * 5, Color("55494a"), 4, true)
+		batch.line(p + n * 20, p + n * 12 + t * 5, Color("55494a"), 4)
 
 
-func _lip(p: Vector2, n: Vector2, noise: int) -> void:
+func _lip(batch: InkBatch, p: Vector2, n: Vector2, noise: int) -> void:
 	var t := n.orthogonal()
-	var line := PackedVector2Array([p - t * 35, p - t * 7 + n * (noise % 5 - 2), p + t * 35])
-	draw_polyline(line, Ink.INK, 8 + noise % 3, true)
+	var bend := p - t * 7 + n * (noise % 5 - 2)
+	batch.line(p - t * 35, bend + t, Ink.INK, 8 + noise % 3)
+	batch.line(bend - t, p + t * 35, Ink.INK, 8 + noise % 3)
 	if noise % 6 == 2:
-		draw_line(p - n * 8 - t * 14, p - n * 5 + t * 19, Color("604a40"), 2.3, true)
+		batch.line(p - n * 8 - t * 14, p - n * 5 + t * 19, Color("604a40"), 2.3)
 
 
 func _threshold(p: Vector2, n: Vector2) -> void:
@@ -112,7 +123,7 @@ func _threshold(p: Vector2, n: Vector2) -> void:
 	draw_line(p - t * 32, p + t * 32, Ink.INK, 24, true)
 	draw_line(p - t * 31 + n * 2, p + t * 31 + n, Color("b87c50"), 14, true)
 	draw_line(p - t * 26 + n * 6, p + t * 24 + n * 5, Color("f8c880"), 2.7, true)
-	draw_circle(p - t * 20, 3.9, Ink.INK, true, -1, true)
+	Ink.dot(self, p - t * 20, 3.9, Ink.INK)
 
 
 func _furnish(id: String, p: Vector2) -> void:
@@ -157,7 +168,7 @@ func _carpet(p: Vector2, id: String) -> void:
 	draw_arc(p, 88, 0.03, TAU, 30, Color("e8ba73"), 6, true)
 	for i in 12:
 		var dir := Vector2.from_angle(i * PI / 6)
-		draw_circle(p + dir * 70, 5, Color("e2aa62"), true, -1, true)
+		Ink.dot(self, p + dir * 70, 5, Color("e2aa62"))
 	Ink.star(self, p, 64, Ink.GOLD)
 
 

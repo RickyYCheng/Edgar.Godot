@@ -10,6 +10,7 @@ const FRAME := preload("../art/chart.svg")
 const PAPER := Color("1c1821")
 
 @onready var veil: EdgarFogOfWar2D = $Veil
+@onready var legend: Node2D = $Legend
 @onready var pins: Node2D = $Pins
 
 var active := {}
@@ -31,6 +32,7 @@ func _ready() -> void:
 	super()
 	veil.fog_color = PAPER
 	projection_changed.connect(_fit_veil)
+	legend.draw.connect(_draw_legend)
 	pins.draw.connect(_draw_pins)
 
 
@@ -48,6 +50,7 @@ func _fit_veil() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2(6, 6), size - Vector2(13, 14)), PAPER)
 	super()
+	legend.queue_redraw()
 	pins.queue_redraw()
 
 
@@ -66,9 +69,14 @@ func draw_marker(_pixel: Vector2) -> void:
 	pass
 
 
-func _draw_pins() -> void:
-	pins.draw_texture_rect(FRAME, Rect2(Vector2.ZERO, size), false)
-	Ink.write(pins, "MINIMAP", Vector2(32, 16), 10, Ink.GOLD)
+func _marker_changed() -> void:
+	if pins:
+		pins.queue_redraw()
+
+
+func _draw_legend() -> void:
+	legend.draw_texture_rect(FRAME, Rect2(Vector2.ZERO, size), false)
+	Ink.write(legend, "MINIMAP", Vector2(32, 16), 10, Ink.GOLD)
 	if fogged:
 		_swatch(45, Ink.BONE, "IN SIGHT")
 		_swatch(154, Ink.BONE.lerp(PAPER, veil.explored_opacity), "EXPLORED")
@@ -76,7 +84,10 @@ func _draw_pins() -> void:
 		_swatch(42, Ink.BONE, "LOADED")
 		_swatch(140, Color("695d68"), "UNLOADED")
 	else:
-		Ink.write(pins, "CLICK TO WALK", Vector2(size.x * 0.5, size.y - 28), 10, Ink.FAINT, 0.5)
+		Ink.write(legend, "CLICK TO WALK", Vector2(size.x * 0.5, size.y - 28), 10, Ink.FAINT, 0.5)
+
+
+func _draw_pins() -> void:
 	if companion.is_finite():
 		_pin(project(companion), Ink.MINT)
 	if marker.is_finite():
@@ -85,11 +96,11 @@ func _draw_pins() -> void:
 
 func _swatch(x: float, color: Color, label: String) -> void:
 	var p := Vector2(x, size.y - 29)
-	pins.draw_rect(Rect2(p, Vector2(11, 10)), color)
-	Ink.write(pins, label, p + Vector2(19, 1), 9, Ink.BONE)
+	legend.draw_rect(Rect2(p, Vector2(11, 10)), color)
+	Ink.write(legend, label, p + Vector2(19, 1), 9, Ink.BONE)
 
 
 func _pin(p: Vector2, color: Color) -> void:
-	pins.draw_circle(p, 6.1, Ink.INK, true, -1, true)
-	pins.draw_circle(p, 4.3, color, true, -1, true)
-	pins.draw_circle(p - Vector2(1, 1.5), 1.2, Ink.BONE, true, -1, true)
+	Ink.dot(pins, p, 6.1, Ink.INK)
+	Ink.dot(pins, p, 4.3, color)
+	Ink.dot(pins, p - Vector2(1, 1.5), 1.2, Ink.BONE)
