@@ -19,6 +19,11 @@ const Sight := preload("edgar_fog_sight.gd")
 var size: Vector2i:
 	get: return _size
 
+## Changes when resize, restore or a new background invalidates the region
+## index. A normal edit can touch the entire field without changing this value.
+var reset_revision: int:
+	get: return _reset_revision
+
 ## Cells outside modified_regions() are guaranteed to have this state.
 var base_state: State:
 	get: return _base
@@ -29,6 +34,7 @@ var uniform_state: int:
 	get: return _base if _coverage.is_empty() else -1
 
 var _size := Vector2i.ZERO
+var _reset_revision := 0
 var _explored := PackedByteArray()
 var _visible := PackedByteArray()
 var _base := State.HIDDEN
@@ -151,7 +157,7 @@ func fill(state: State) -> void:
 	_sight.clear()
 	_explored.fill(0 if state == State.HIDDEN else 255)
 	_visible.fill(255 if state == State.VISIBLE else 0)
-	changed.emit(Rect2i(Vector2i.ZERO, _size))
+	_notify_reset()
 
 
 ## Conservative coverage for a newly attached view. Empty on uniform resets.
@@ -244,7 +250,7 @@ func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedBy
 		else:
 			_visible = visible.duplicate()
 		_reindex()
-		changed.emit(area)
+		_notify_reset()
 		return true
 	_copy_rows(explored, area.size.x, Vector2i.ZERO, _explored, _size.x, area.position, area.size)
 	_copy_rows(visible, area.size.x, Vector2i.ZERO, _visible, _size.x, area.position, area.size)
@@ -339,7 +345,7 @@ func begin_visibility_pass() -> void:
 		_base = State.EXPLORED
 		_visible.fill(0)
 		_sight.clear()
-		changed.emit(Rect2i(Vector2i.ZERO, _size))
+		_notify_reset()
 		return
 	if _sight.is_empty():
 		return
@@ -477,6 +483,11 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 				dirty = _paint(y * size.x + x, reveal) or dirty
 	if dirty:
 		_notify(bounds, reveal)
+
+
+func _notify_reset() -> void:
+	_reset_revision += 1
+	changed.emit(Rect2i(Vector2i.ZERO, _size))
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:

@@ -19,6 +19,7 @@ var gaps: Array[Rect2i] = []
 var dirty: Dictionary[Vector2i, Rect2i] = {}
 var _grid: EdgarFogGrid
 var _queued := false
+var _grid_reset := 0
 
 
 ## The field owns no GPU resources. Drop the textures with the last view.
@@ -40,6 +41,7 @@ func _init(grid: EdgarFogGrid) -> void:
 
 
 func _reset() -> void:
+	_grid_reset = _grid.reset_revision
 	patches.clear()
 	gaps.clear()
 	dirty.clear()
@@ -48,7 +50,7 @@ func _reset() -> void:
 
 
 func _on_changed(cells: Rect2i) -> void:
-	if cells.size == _grid.size:
+	if _grid_reset != _grid.reset_revision:
 		_reset()
 		changed.emit(true)
 	else:

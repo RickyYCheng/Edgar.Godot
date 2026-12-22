@@ -21,6 +21,7 @@ var _field: EdgarFogGrid
 var _span: Vector2i
 var _fold := PackedByteArray()
 var _sample: Callable
+var _source_reset := 0
 
 
 ## Views with matching spans share one projection and one GPU mask.
@@ -80,6 +81,7 @@ func source_rect(cell: Vector2i) -> Rect2i:
 
 
 func _rebuild() -> void:
+	_source_reset = source.reset_revision
 	_field.resize(_dimensions())
 	_field.fill(source.base_state)
 	for area in source.modified_regions():
@@ -87,7 +89,7 @@ func _rebuild() -> void:
 
 
 func _on_changed(area: Rect2i) -> void:
-	if area.size == source.size:
+	if _source_reset != source.reset_revision:
 		_rebuild()
 	else:
 		_update(area)

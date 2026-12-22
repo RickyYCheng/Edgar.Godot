@@ -188,3 +188,30 @@ func test_partitioned_gpu_view_clips_last_sample_and_preserves_aspect_ratio() ->
 				error = maxf(error, absf(pixels.get_pixel(x, y).a - alpha))
 		expect(error < 0.012, "Partition coverage error %f" % error)
 	vp.free()
+
+
+func test_full_size_edits_keep_the_minimap_texture_until_reset() -> void:
+	var source := EdgarFogGrid.new(Vector2i(12, 8))
+	var map := EdgarFogOfWar2D.new()
+	map.partition_size = Vector2i(3, 2)
+	map.field = source
+	# The affected rectangle spans the entire grid but the corners stay dark.
+	source.paint_circle(Vector2i(6, 4), 6)
+	map.update_shader_grid_data()
+	var patch = map._mask.patches[Vector2i.ZERO]
+	var texture: Texture2D = patch.texture
+	for x in [5, 6, 5]:
+		source.begin_visibility_pass()
+		source.paint_circle(Vector2i(x, 4), 6)
+		map.update_shader_grid_data()
+		expect_equal(map._mask.patches[Vector2i.ZERO].texture, texture)
+		expect_equal(map.display_field.state_at(Vector2i(1, 2)), State.VISIBLE)
+	# A full reset still releases the old texture and returns to a solid color.
+	source.reset()
+	map.update_shader_grid_data()
+	expect_empty(map._mask.patches)
+	source.resize(Vector2i(11, 7))
+	expect_equal(map.display_field.size, Vector2i(4, 4))
+	expect_equal(map.grid_cols, 11)
+	expect_equal(map.grid_rows, 7)
+	map.free()

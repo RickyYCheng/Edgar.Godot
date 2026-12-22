@@ -618,3 +618,30 @@ func test_rebind_during_restore_never_advances_the_new_map() -> void:
 	expect(_same(source, next))
 	reader.free()
 	sender.free()
+
+
+func test_edits_spanning_the_whole_field_still_send_only_changed_cells() -> void:
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	var grid := EdgarFogGrid.new(Vector2i(96, 72))
+	sender.bind_field(grid, 7)
+	reader.bind_field(EdgarFogGrid.new(grid.size), 7, false)
+	sender.packet_ready.connect(reader.receive_packet)
+	sender.flush()
+	var packets: Array[PackedByteArray] = []
+	sender.packet_ready.connect(packets.append)
+	var edits: Dictionary[Vector2i, State] = {
+		Vector2i.ZERO: State.EXPLORED,
+		grid.size - Vector2i.ONE: State.VISIBLE,
+	}
+	expect(grid.set_cells(edits))
+	var count := sender.flush()
+	expect(count > 0 and count < 44)
+	expect_not(bool(packets[0].decode_u32(12) & EdgarFogSync.FULL))
+	expect(_same(grid, reader.field))
+	grid.reset()
+	expect(sender.flush() > 0)
+	expect(bool(packets[1].decode_u32(12) & EdgarFogSync.FULL))
+	expect(_same(grid, reader.field))
+	sender.free()
+	reader.free()

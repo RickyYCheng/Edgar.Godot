@@ -86,6 +86,7 @@ var _outgoing: Outgoing
 var _credit := 0.0
 var _last_refill := -1
 var _revision := 0
+var _field_reset := 0
 var _full := false
 var _dirty: Dictionary[Vector2i, Rect2i] = {}
 var _elapsed := 0.0
@@ -138,7 +139,7 @@ func _request_full() -> void:
 func _mark(area: Rect2i) -> void:
 	if _full:
 		return
-	if area.size == field.size or not send_deltas:
+	if _field_reset != field.reset_revision or not send_deltas:
 		_dirty.clear()
 		_full = true
 	else:
@@ -210,6 +211,7 @@ func flush(force_full := false) -> int:
 
 
 func _clear_pending() -> void:
+	_field_reset = field.reset_revision
 	_full = false
 	_dirty.clear()
 	_elapsed = 0.0
