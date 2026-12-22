@@ -5,8 +5,8 @@
 			"is_corridor_room": false,
 			"is_pivot": true,
 			"position_offset": {
-				"x": 0,
-				"y": 520
+				"x": 80,
+				"y": 200
 			}
 		},
 		"Gallery": {
@@ -14,7 +14,7 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 480,
+				"x": 640,
 				"y": 520
 			}
 		},
@@ -23,8 +23,8 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 960,
-				"y": 520
+				"x": 1040,
+				"y": 400
 			}
 		},
 		"Crypt": {
@@ -32,8 +32,8 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 960,
-				"y": 0
+				"x": 540,
+				"y": 220
 			}
 		},
 		"Vault": {
@@ -41,8 +41,8 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1440,
-				"y": 0
+				"x": 1240,
+				"y": 140
 			}
 		},
 		"Forge": {
@@ -50,8 +50,8 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 480,
-				"y": 0
+				"x": 300,
+				"y": 600
 			}
 		},
 		"Shrine": {
@@ -59,8 +59,8 @@
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 960,
-				"y": 1040
+				"x": 1420,
+				"y": 680
 			}
 		},
 		"Hall 1": {
@@ -68,8 +68,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 240,
-				"y": 520
+				"x": 300,
+				"y": 380
 			}
 		},
 		"Hall 2": {
@@ -77,8 +77,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 720,
-				"y": 520
+				"x": 860,
+				"y": 580
 			}
 		},
 		"Hall 3": {
@@ -86,8 +86,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 960,
-				"y": 260
+				"x": 1240,
+				"y": 360
 			}
 		},
 		"Hall 4": {
@@ -95,8 +95,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 720,
-				"y": 0
+				"x": 100,
+				"y": 580
 			}
 		},
 		"Hall 5": {
@@ -104,8 +104,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 480,
-				"y": 260
+				"x": 460,
+				"y": 680
 			}
 		},
 		"Hall 6": {
@@ -113,8 +113,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1200,
-				"y": 0
+				"x": 900,
+				"y": 140
 			}
 		},
 		"Hall 7": {
@@ -122,8 +122,8 @@
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 960,
-				"y": 780
+				"x": 1240,
+				"y": 580
 			}
 		}
 	},
