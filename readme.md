@@ -19,13 +19,15 @@ The **graph** defines which rooms connect. **Room templates** define the shape, 
 
 ## Try it
 
-Open this repository in Godot 4.8 and press **F5**, then **5** for [Secret Passages](examples/random_graph/random_graph_test.tscn). Press **L** to rearrange the same rooms, **G** to generate new connections or **R** to replay the current layout. Click a room card to walk there.
+Open this repository in Godot 4.8 and press **F5** to launch the [example browser](examples/examples.tscn), then **5** for [Secret Passages](examples/random_graph/random_graph_test.tscn). Press **L** to rearrange the same rooms, **G** to generate new connections or **R** to replay the current layout. Click a room card to walk there.
 
 Press **Tab** to explore all seven examples, including [a side-scrolling platformer](examples/custom_renderer/edgar_renderer_2d.tscn), [a clickable dungeon map](examples/minimap/minimap-test.tscn), [fog of war on the world and minimap](examples/fog_of_war/fow-test.tscn), [room streaming](examples/loadable/loadable_test.tscn) and [shared sight in co-op](examples/network/network_test.tscn).
 
 ## Installation
 
-Copy [`addons/edgar.godot`](addons/edgar.godot) into your project's `addons` directory. Enable **Edgar.Godot** in **Project Settings → Plugins**. The default generator runs in GDScript with the standard Godot editor. For the optional C++ kernel, follow the [Edgar.GDExtension build instructions](https://github.com/RickyYCheng/Edgar.GDExtension).
+Download Edgar.Godot from the Godot Asset Library ([GDScript](https://godotengine.org/asset-library/asset/5675) or [C#](https://godotengine.org/asset-library/asset/3770)), or search for **Edgar.Godot** in the [Godot Asset Store](https://store.godotengine.org/). Install one edition and enable **Edgar.Godot** in **Project Settings → Plugins**.
+
+The GDScript edition runs in the standard editor. The C# edition requires Godot .NET. For the optional C++ kernel, follow the [Edgar.GDExtension build instructions](https://github.com/RickyYCheng/Edgar.GDExtension).
 
 ## Your first level
 
