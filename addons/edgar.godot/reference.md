@@ -28,7 +28,7 @@ In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming*
 Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. **Bounds** and both margins use local pixels. The unload margin adds distance only while loaded.
 
 - **Target** checks any live **Target** or member of **Targets**. **Viewport** follows the canvas camera. Any mode can add **Include Viewport** and an **Activation Area** monitoring bodies or areas via its collision mask.
-- In **Manual**, pass a complete sample to `refresh_for_positions(global_points, global_rects)` on each simulation update. Supply all relevant players on the server and only local ones on each client. An empty sample drops those checks. Camera and area checks stay live between samples.
+- In **Manual**, pass a complete sample to `refresh_for_positions(global_points, global_rects)` on each simulation update. Supply all relevant players on the server and only local ones on each client. Camera and area checks keep using the latest sample across automatic unloads. An empty sample or explicit `unload_content()` clears it.
 - **Unload Delay** starts after the last match and cancels on return. Game time follows pause and time scale. Real time uses a monotonic clock and catches up on resume. Manual time advances only with `advance_unload(seconds)`. Explicit `unload_content()` always releases immediately.
 
 By default any hit keeps a room loaded. Set `interest_policy` or override `accepts_interest(hits)` to combine the flags and game state. Override `wants_content()` to replace automatic checks entirely.

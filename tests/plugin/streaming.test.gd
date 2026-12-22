@@ -297,6 +297,43 @@ func test_camera_activation_applies_the_buffer_to_stationary_players_and_regions
 	chunk.free()
 
 
+func test_combined_policy_keeps_the_last_sample_through_camera_eviction() -> void:
+	var canvas := CanvasLayer.new()
+	Vest.get_tree().root.add_child(canvas)
+	var chunk := _chunk()
+	chunk.reparent(canvas, false)
+	chunk.include_viewport = true
+	chunk.unload_margin = 8
+	chunk.unload_clock = Chunk.UnloadClock.MANUAL
+	chunk.interest_policy = func(_room, hits: int) -> bool:
+		return hits & Chunk.Interest.TARGET and hits & Chunk.Interest.VIEWPORT
+	for delay in [0.0, 1.0]:
+		chunk.unload_delay = delay
+		chunk.refresh_for_positions([Vector2(60, 16)])
+		expect(chunk.is_loaded())
+		canvas.offset.x = -512
+		chunk.refresh_streaming()
+		chunk.advance_unload(delay)
+		expect_not(chunk.is_loaded())
+		canvas.offset.x = 0
+		chunk.refresh_streaming()
+		expect(chunk.is_loaded())
+		# A player in the buffer can retain a loaded room, never start a new load.
+		chunk.refresh_for_positions([Vector2(68, 16)])
+		expect(chunk.is_loaded())
+		canvas.offset.x = -512
+		chunk.refresh_streaming()
+		chunk.advance_unload(delay)
+		canvas.offset.x = 0
+		chunk.refresh_streaming()
+		expect_not(chunk.is_loaded())
+	chunk.refresh_for_positions([Vector2.ONE])
+	chunk.unload_content()
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	canvas.free()
+
+
 func test_global_regions_handle_rotation_and_multiple_independent_cameras() -> void:
 	var chunk := _chunk()
 	chunk.rotation = PI / 4

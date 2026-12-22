@@ -98,7 +98,7 @@ var _owned_layers: Array[TileMapLayer] = []
 var _failed := false
 var _changing := false
 var _exiting := false
-var _manual_hits := 0
+var _activation_hits := 0
 var _retention_hits := 0
 var _waiting := false
 var _elapsed := 0.0
@@ -213,40 +213,51 @@ func wants_content() -> bool:
 					hits |= Interest.TARGET
 					break
 	elif stream_mode == StreamMode.MANUAL:
-		hits |= _retention_hits if is_loaded() else _manual_hits
+		hits |= _retention_hits if is_loaded() else _activation_hits
 	return accepts_interest(hits)
 
 
 func _set_manual_hits(hits: int) -> void:
-	_manual_hits = hits
+	_activation_hits = hits
 	_retention_hits = hits
 
 
-func _sample_hits(area: Rect2, positions: PackedVector2Array, regions: Array[Rect2]) -> int:
-	var hits := 0
+func _sample_hits(inner: Rect2, outer: Rect2, positions: PackedVector2Array, regions: Array[Rect2]) -> void:
+	_set_manual_hits(0)
+	var buffered := inner != outer
 	for point in positions:
-		if point.is_finite() and area.has_point(to_local(point)):
-			hits |= Interest.TARGET
+		if not point.is_finite():
+			continue
+		var local := to_local(point)
+		if not outer.has_point(local):
+			continue
+		_retention_hits |= Interest.TARGET
+		if not buffered or inner.has_point(local):
+			_activation_hits |= Interest.TARGET
 			break
 	for region in regions:
-		if _intersects(area, global_transform, region.abs()):
-			hits |= Interest.REGION
+		var rect := region.abs()
+		if not _intersects(outer, global_transform, rect):
+			continue
+		_retention_hits |= Interest.REGION
+		if not buffered or _intersects(inner, global_transform, rect):
+			_activation_hits |= Interest.REGION
 			break
-	return hits
 
 
 ## Global points and rectangles are a complete sample for this simulation step.
 ## The last sample stays valid between steps while camera and trigger checks run.
 func refresh_for_positions(positions: PackedVector2Array, regions: Array[Rect2] = []) -> void:
 	var area := interest_area()
-	if unload_margin > 0.0 and not is_loaded():
-		# A camera or trigger can load the room before the next sample.
-		# Check the wider bounds first so distant rooms only test once.
-		_retention_hits = _sample_hits(area.grow(unload_margin), positions, regions)
-		_manual_hits = _sample_hits(area, positions, regions) if _retention_hits else 0
-	else:
-		_set_manual_hits(_sample_hits(area, positions, regions))
-	_set_active(accepts_interest(_manual_hits | _extra_hits(area)))
+	var loaded := is_loaded()
+	# Camera and trigger changes can load or release the room between samples.
+	# Keep both thresholds without storing or rescanning the observer arrays.
+	var margin := maxf(unload_margin, 0.0)
+	var outer := area if loaded else area.grow(margin)
+	var inner := area.grow(-margin) if loaded else area
+	_sample_hits(inner, outer, positions, regions)
+	var hits := _retention_hits if loaded else _activation_hits
+	_set_active(accepts_interest(hits | _extra_hits(area)))
 
 
 ## Also retries a failed automatic load after the caller repairs the configuration.
@@ -261,14 +272,14 @@ func _set_active(active: bool) -> void:
 			render()
 	elif is_loaded():
 		if unload_delay <= 0.0:
-			unload_content()
+			_release_payload()
 		elif not _waiting:
 			_waiting = true
 			_started = Time.get_ticks_usec()
 			_elapsed = 0.0
 			_update_processing()
 		elif unload_remaining <= 0.0:
-			unload_content()
+			_release_payload()
 
 
 func _elapsed_seconds() -> float:
@@ -291,7 +302,7 @@ func _tick(delta: float) -> void:
 	if unload_clock != UnloadClock.REAL_TIME:
 		_elapsed += delta
 	if unload_remaining <= 0.0000001:
-		unload_content()
+		_release_payload()
 
 
 func _cancel_unload() -> void:
@@ -385,6 +396,11 @@ func unload_content() -> void:
 	if _changing:
 		return
 	_set_manual_hits(0)
+	_release_payload()
+
+
+# Policy-driven eviction preserves the last simulation sample for re-entry.
+func _release_payload() -> void:
 	_cancel_unload()
 	_unmount_content()
 
