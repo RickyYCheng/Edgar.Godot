@@ -67,11 +67,13 @@ func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
 	Vest.get_tree().root.add_child(editor)
 	var first := _level()
 	editor.graph_resource = first
-	var a: GraphNodeView = editor.graph_nodes["A"]
-	expect_equal(a.edgar_layer_button.selected, 2)
-	a.room_name = "B"
-	expect_equal(a.room_name, "A")
-	a.room_name = "Landing"
+	editor._select("A")
+	expect_equal(editor.inspector.layer.selected, 2)
+	editor.inspector.room_name.text = "B"
+	editor.inspector.finish_rename()
+	expect_equal(editor.inspector.room_name.text, "A")
+	editor.inspector.room_name.text = "Landing"
+	editor.inspector.finish_rename()
 	expect(editor.graph_edit.is_node_connected(&"Landing", 0, &"B", 0))
 	editor._on_graph_edit_connection_request(&"B", 0, &"Landing", 0)
 	editor._on_graph_edit_connection_request(&"B", 0, &"B", 0)
@@ -81,7 +83,7 @@ func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
 	expect_equal(first.get_meta("edges").size(), 1)
 	expect_equal(editor.graph_nodes.size(), 2)
 	expect(editor.graph_edit.is_node_connected(&"A", 0, &"B", 0))
-	editor._remove_node("B")
+	editor._on_graph_edit_delete_nodes_request([&"B"])
 	editor.save_current_graph()
 	expect_empty(editor.graph_resource.get_meta("edges"))
 	editor.free()
@@ -102,7 +104,8 @@ func test_graph_nodes_follow_the_host_theme() -> void:
 		theme.set_stylebox("panel", "GraphNode", panel)
 		await Vest.get_tree().process_frame
 		expect_equal(node.get_theme_stylebox("panel"), panel)
-		expect(node.line_edit.visible)
+		expect(node.summary.visible)
+		expect_equal(node.summary.text, "Tower")
 	editor.free()
 
 
@@ -113,15 +116,18 @@ func test_pivots_are_scoped_to_each_graph_and_changes_are_idempotent() -> void:
 	Vest.get_tree().root.add_child(second)
 	first.graph_resource = _level()
 	second.graph_resource = _level()
-	first.graph_nodes.A.is_pivot_button.button_pressed = true
-	expect_not(first.graph_nodes.B.is_pivot_button.button_pressed)
-	expect(second.graph_nodes.B.is_pivot_button.button_pressed)
+	first._select("A")
+	first.inspector.pivot.button_pressed = true
+	first._select("B")
+	second._select("B")
+	expect_not(first.inspector.pivot.button_pressed)
+	expect(second.inspector.pivot.button_pressed)
 	var updates := []
 	first.graph_resource.changed.connect(func(): updates.append(true))
 	first.save_current_graph()
 	first.save_current_graph()
 	expect_equal(updates.size(), 1)
-	first.set_minimum_room_distance(2)
+	first.document.set_option("minimum_room_distance", 2)
 	first.save_current_graph()
 	expect_equal(updates.size(), 2)
 	first.free()
@@ -175,10 +181,10 @@ func test_graph_import_validation_and_document_round_trip() -> void:
 	var view: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(view)
 	view.graph_resource = level
-	expect_equal(view.get_layer_names().size(), 3)
+	expect_equal(view.document.data.layer_names.size(), 3)
 	view.save_current_graph()
 	expect_equal(FileAccess.get_file_as_string(path), source)
-	view._add_at_center()
+	view.add_at_center()
 	view.save_current_graph()
 	var parsed: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	expect_equal(parsed.nodes.size(), 3)

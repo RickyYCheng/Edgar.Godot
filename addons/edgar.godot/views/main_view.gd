@@ -6,6 +6,7 @@ extends Control
 
 
 const GraphView := preload("graph_edit/edgar_graph_edit.gd")
+const GraphToolbar := preload("graph_edit/graph_toolbar.gd")
 const LayersPanel := preload("layers_panel.gd")
 const OPEN_OPEN = 100
 const OPEN_QUICK = 101
@@ -30,6 +31,7 @@ const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 @onready var filter_edit: LineEdit = %FilterEdit
 @onready var item_list: ItemList = %ItemList
 @onready var edgar_graph_edit: GraphView = %EdgarGraphEdit
+@onready var graph_toolbar: GraphToolbar = %GraphToolbar
 @onready var layers_panel: LayersPanel = $"Margin/MainVBox/Content/SidePanel/LayersSplit/LayersPanel"
 @onready var minimum_room_distance_spinbox: SpinBox = %MinimumRoomDistanceSpinBox
 @onready var repeat_default_option: OptionButton = %RepeatDefaultOption
@@ -59,12 +61,13 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	config.load("res://addons/edgar.godot/plugin.cfg")
 	version_label.text = "v" + config.get_value("plugin", "version")
+	graph_toolbar.setup(edgar_graph_edit)
+	graph_toolbar.focus_toggled.connect(_toggle_graph_focus)
 	_apply_theme()
 	_update_visibility()
 	open_button.get_popup().id_pressed.connect(_on_open_menu_id_pressed)
 	layers_panel.layers_changed.connect(_on_layers_changed)
-	layers_panel.layer_deleted.connect(_on_layer_deleted)
-	layers_panel.layer_structure_changed.connect(_on_layer_structure_changed)
+	edgar_graph_edit.settings_changed.connect(_refresh_settings)
 	minimum_room_distance_spinbox.value_changed.connect(_on_room_distance_changed)
 	repeat_default_option.item_selected.connect(_on_repeat_default_changed)
 	repeat_override_option.item_selected.connect(_on_repeat_override_changed)
@@ -121,16 +124,22 @@ func _apply_theme() -> void:
 
 
 func open_resource(resource: Resource) -> void:
-	var path: String = resource.resource_path
-	if not path in open_files:
-		open_files.append(path)
 	edgar_graph_edit.graph_resource = resource
-	layers_panel.refresh(resource)
-	minimum_room_distance_spinbox.set_value_no_signal(edgar_graph_edit.get_minimum_room_distance())
-	repeat_default_option.select(_meta_to_option(edgar_graph_edit.get_repeat_mode_default()))
-	repeat_override_option.select(_meta_to_option(edgar_graph_edit.get_repeat_mode_override()))
+	if edgar_graph_edit.graph_resource != resource:
+		return
+	if not resource.resource_path in open_files:
+		open_files.append(resource.resource_path)
+	_refresh_settings()
 	_refresh_files_list()
 	_update_visibility()
+
+
+func _refresh_settings() -> void:
+	var data := edgar_graph_edit.document.data
+	layers_panel.refresh(data.layers, data.layer_names)
+	minimum_room_distance_spinbox.set_value_no_signal(data.minimum_room_distance)
+	repeat_default_option.select(int(data.room_template_repeat_mode_default) + 1)
+	repeat_override_option.select(int(data.room_template_repeat_mode_override) + 1)
 
 
 func _update_visibility() -> void:
@@ -138,6 +147,13 @@ func _update_visibility() -> void:
 	banner.visible = not has_resource
 	content.visible = has_resource
 	save_all_button.disabled = not has_resource
+	graph_toolbar.visible = has_resource
+
+
+func _toggle_graph_focus(enabled: bool) -> void:
+	$Margin/MainVBox/Content/SidePanel.visible = not enabled
+	await get_tree().process_frame
+	edgar_graph_edit.frame_graph()
 
 
 func _refresh_files_list() -> void:
@@ -153,49 +169,29 @@ func _refresh_files_list() -> void:
 			item_list.select(index)
 
 
-func _on_layers_changed(_layers: Array) -> void:
-	# Trigger save when layers are modified in the sidebar
-	if edgar_graph_edit.graph_resource != null:
+func _on_layers_changed(layers: Array, names: Array, deleted: int) -> void:
+	if edgar_graph_edit.document:
+		edgar_graph_edit.document.set_layers(layers, names, deleted)
 		edgar_graph_edit.save_current_graph()
 
-
-func _on_layer_deleted(deleted_index: int) -> void:
-	# Reassign nodes that referenced the deleted layer
-	if edgar_graph_edit.graph_resource != null:
-		edgar_graph_edit.handle_layer_deleted(deleted_index)
-		edgar_graph_edit.save_current_graph()
-		edgar_graph_edit.refresh_node_layer_options()
-
-
-func _on_layer_structure_changed() -> void:
-	# Refresh node layer dropdowns and save
-	if edgar_graph_edit.graph_resource != null:
-		edgar_graph_edit.refresh_node_layer_options()
-		edgar_graph_edit.save_current_graph()
 
 func _on_room_distance_changed(value: float) -> void:
-	if edgar_graph_edit.graph_resource != null:
-		edgar_graph_edit.set_minimum_room_distance(int(value))
-		edgar_graph_edit.save_current_graph()
+	_change_setting("minimum_room_distance", int(value))
+
 
 func _on_repeat_default_changed(index: int) -> void:
-	if edgar_graph_edit.graph_resource != null:
-		edgar_graph_edit.set_repeat_mode_default(_option_to_meta(index))
-		edgar_graph_edit.save_current_graph()
+	_change_setting("room_template_repeat_mode_default", index - 1)
+
 
 func _on_repeat_override_changed(index: int) -> void:
-	if edgar_graph_edit.graph_resource != null:
-		edgar_graph_edit.set_repeat_mode_override(_option_to_meta(index))
+	_change_setting("room_template_repeat_mode_override", index - 1)
+
+
+func _change_setting(key: String, value: int) -> void:
+	if edgar_graph_edit.document:
+		edgar_graph_edit.document.set_option(key, value)
 		edgar_graph_edit.save_current_graph()
 
-## OptionButton selected index → metadata value
-## selected 0="Default"→-1(null), 1="AllowRepeat"→0, 2="NoImmediate"→1, 3="NoRepeat"→2
-func _option_to_meta(index: int) -> int:
-	return index - 1
-
-## Metadata value → OptionButton selected index
-func _meta_to_option(value: int) -> int:
-	return value + 1
 
 func _on_property_collapse_toggle() -> void:
 	property_content.visible = not property_content.visible
@@ -216,7 +212,6 @@ func close_file(path: String) -> void:
 	if not path in open_files:
 		return
 	var index := open_files.find(path)
-	open_files.erase(path)
 
 	var file_deleted := not FileAccess.file_exists(path)
 
@@ -230,6 +225,10 @@ func close_file(path: String) -> void:
 		elif current_path.is_empty() and file_deleted:
 			is_current = true
 
+	if is_current and not file_deleted and not edgar_graph_edit.save_current_graph():
+		return
+	open_files.erase(path)
+	edgar_graph_edit.forget_graph(path)
 	if file_deleted:
 		edgar_graph_edit.set_skip_save(true)
 
@@ -244,7 +243,7 @@ func close_file(path: String) -> void:
 				open_resource(resource)
 		else:
 			edgar_graph_edit.graph_resource = null
-			layers_panel.refresh(null)
+			layers_panel.refresh()
 
 	if file_deleted:
 		edgar_graph_edit.set_skip_save(false)
@@ -486,12 +485,12 @@ func _on_files_popup_menu_id_pressed(id: int) -> void:
 
 func _on_files_popup_menu_about_to_popup() -> void:
 	files_popup_menu.clear()
-	files_popup_menu.add_item("Close", 0)
-	files_popup_menu.add_item("Close All", 1)
-	files_popup_menu.add_item("Close Others", 2)
+	files_popup_menu.add_icon_item(get_theme_icon("Close", "EditorIcons"), "Close", 0)
+	files_popup_menu.add_icon_item(get_theme_icon("CloseScene", "EditorIcons"), "Close All", 1)
+	files_popup_menu.add_icon_item(get_theme_icon("GuiClose", "EditorIcons"), "Close Others", 2)
 	files_popup_menu.add_separator()
-	files_popup_menu.add_item("Copy Path", 3)
-	files_popup_menu.add_item("Show in FileSystem", 4)
+	files_popup_menu.add_icon_item(get_theme_icon("ActionCopy", "EditorIcons"), "Copy Path", 3)
+	files_popup_menu.add_icon_item(get_theme_icon("ShowInFileSystem", "EditorIcons"), "Show in FileSystem", 4)
 
 
 #endregion

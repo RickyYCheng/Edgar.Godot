@@ -2,319 +2,511 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-extends Control
+extends VBoxContainer
 
+signal canvas_changed
+signal settings_changed
+
+const GraphDocument := preload("graph_document.gd")
+const CorridorProjection := preload("corridor_projection.gd")
+const CorridorHandles := preload("corridor_handles.gd")
 const GraphNodeView := preload("edgar_graph_node.gd")
+const RoomInspector := preload("room_inspector.gd")
+const ROOM := preload("EdgarGraphNode.tscn")
 
-@export var graph_edit: GraphEdit
-@export var menu_button: MenuButton
+@onready var graph_edit: GraphEdit = $GraphEdit
+@onready var handles: CorridorHandles = $GraphEdit/Corridors
+@onready var inspector: RoomInspector = $Inspector
+@onready var _hint: Label = $Hint
+@onready var _actions: PopupMenu = $Actions
 
-@export var edgar_graph_node_scene : PackedScene
-var _graph_resource : Resource
-@export var graph_resource : Resource:
-	get:
-		return _graph_resource
+var graph_nodes: Dictionary[String, GraphNodeView] = {}
+var document: GraphDocument
+var projection: CorridorProjection
+var graph_resource: Resource:
 	set(value):
-		if _graph_resource == value: return
+		if graph_resource == value:
+			return
+		if is_node_ready() and not _close_graph():
+			return
+		graph_resource = value
+		if is_node_ready():
+			_open_graph()
 
-		_unload_graph_resource()
-		_graph_resource = value
-		_load_graph_resource()
-		_update_visibility()
-
-var graph_nodes : Dictionary[String, GraphNode] = {}
+var _displayed := {}
+var _sessions := {}
+var _expanded := {}
 var _skip_save := false
-var _saved := ""
-var _pivots := ButtonGroup.new()
+var _needs_frame := false
+var _selection_pending := false
 
-func get_minimum_room_distance() -> int:
-	if graph_resource == null:
-		return 0
-	return graph_resource.get_meta("minimum_room_distance", 0)
-
-func set_minimum_room_distance(value: int) -> void:
-	if graph_resource == null:
-		return
-	graph_resource.set_meta("minimum_room_distance", value)
-
-func get_repeat_mode_default() -> int:
-	if graph_resource == null:
-		return 2
-	return graph_resource.get_meta("room_template_repeat_mode_default", 2)
-
-func set_repeat_mode_default(value: int) -> void:
-	if graph_resource == null:
-		return
-	graph_resource.set_meta("room_template_repeat_mode_default", value)
-
-func get_repeat_mode_override() -> int:
-	if graph_resource == null:
-		return -1
-	return graph_resource.get_meta("room_template_repeat_mode_override", -1)
-
-func set_repeat_mode_override(value: int) -> void:
-	if graph_resource == null:
-		return
-	graph_resource.set_meta("room_template_repeat_mode_override", value)
 
 func _ready() -> void:
-	_pivots.allow_unpress = true
-	var add := Button.new()
-	add.text = "Add room"
-	add.tooltip_text = "Add a room near the center, or right-click anywhere on the graph."
-	add.pressed.connect(_add_at_center)
-	graph_edit.get_menu_hbox().add_child(add)
-	var fit := Button.new()
-	fit.text = "Fit"
-	fit.tooltip_text = "Frame all rooms"
-	fit.pressed.connect(_frame_graph)
-	graph_edit.get_menu_hbox().add_child(fit)
-	_update_visibility()
+	_actions.index_pressed.connect(_on_action)
+	# Keep the visible wire clickable even when a short connection has a
+	# button in the middle. The native port drag area inside each node stays intact.
+	_update_port_margin()
+	graph_edit.theme_changed.connect(_update_port_margin)
+	graph_edit.gui_input.connect(_on_canvas_input)
+	graph_edit.end_node_move.connect(_commit_move)
+	graph_edit.node_selected.connect(_on_selection_changed)
+	graph_edit.node_deselected.connect(_on_selection_changed)
+	graph_edit.visibility_changed.connect(_frame_when_visible)
+	handles.expand_requested.connect(expand_corridor)
+	handles.popup_requested.connect(_on_handle_popup)
+	inspector.rename_requested.connect(_rename_node)
+	inspector.property_changed.connect(_on_property_changed)
+	_hint.custom_minimum_size.y = inspector.room_name.get_combined_minimum_size().y
+	_open_graph()
+
+
+func _update_port_margin() -> void:
+	var port := graph_edit.get_theme_icon("port", "GraphNode")
+	var reach := ceili(port.get_width() * 0.5) + 1
+	if graph_edit.get_theme_constant("port_hotzone_outer_extent") != reach:
+		graph_edit.add_theme_constant_override("port_hotzone_outer_extent", reach)
+
+
+func _open_graph() -> void:
+	visible = graph_resource != null and graph_resource.has_meta("is_edgar_graph")
+	if not visible:
+		return
+	var path := graph_resource.resource_path
+	var existing: GraphDocument = _sessions.get(path, {}).get("document")
+	if existing and existing.matches(graph_resource):
+		document = existing
+		_expanded = _sessions[path].expanded
+	else:
+		document = GraphDocument.new(graph_resource)
+		_expanded = {}
+		if not path.is_empty():
+			_sessions[path] = {"document": document, "expanded": _expanded}
+	document.history.version_changed.connect(_on_document_changed)
+	_sync_canvas()
+	_needs_frame = not graph_nodes.is_empty()
+	if _needs_frame:
+		_frame_when_visible()
+	else:
+		graph_edit.zoom = 1.0
+		graph_edit.scroll_offset = Vector2.ZERO
+
+
+func _close_graph() -> bool:
+	if not document:
+		return true
+	if not _skip_save and not save_current_graph():
+		return false
+	document.history.version_changed.disconnect(_on_document_changed)
+	document = null
+	projection = null
+	_displayed = {}
+	_actions.hide()
+	_actions.clear()
+	inspector.inspect("", {})
+	graph_edit.clear_connections()
+	handles.display({}, {}, {})
+	for key in graph_nodes.keys():
+		_drop_view(key)
+	return true
+
+
+func forget_graph(path: String) -> void:
+	_sessions.erase(path)
+
 
 func set_skip_save(value: bool) -> void:
 	_skip_save = value
 
-func _document() -> Dictionary:
-	var nodes := {}
+
+func save_current_graph() -> bool:
+	if not document:
+		return true
+	inspector.finish_rename()
+	_commit_move()
+	return document.save(graph_resource)
+
+
+func _on_document_changed() -> void:
+	_sync_canvas()
+	settings_changed.emit()
+
+
+func _sync_canvas() -> void:
+	var data := document.data
+	var previous := projection
+	projection = CorridorProjection.new(data.nodes, data.edges, _expanded)
+	var rewired := not previous or previous.edges != projection.edges
+	var layers_changed: bool = not previous or _displayed.layer_names != data.layer_names
+	var refresh_handles: bool = layers_changed or previous.folded != projection.folded
+	if rewired:
+		graph_edit.clear_connections()
+	for key in graph_nodes.keys():
+		if not data.nodes.has(key) or projection.folded.has(key):
+			_drop_view(key)
+	for key: String in data.nodes:
+		var changed: bool = layers_changed or not is_same(_displayed.nodes.get(key), data.nodes[key])
+		if projection.folded.has(key):
+			refresh_handles = refresh_handles or changed
+			continue
+		var node: GraphNodeView = graph_nodes.get(key)
+		if not node:
+			changed = true
+			node = ROOM.instantiate()
+			# Imported room IDs are data. They need not be valid Godot node paths.
+			node.name = key.validate_node_name()
+			graph_edit.add_child(node, true)
+			node.position_offset_changed.connect(handles.request_layout)
+			node.resized.connect(handles.request_layout)
+			node.slot_sizes_changed.connect(handles.request_layout)
+			node.collapse_requested.connect(collapse_corridor)
+			graph_nodes[key] = node
+		var collapsible := projection.corridors.has(key)
+		if changed or collapsible != node.collapse.visible:
+			node.display(key, data.nodes[key], data.layer_names, collapsible)
+			node.position_offset = document.position_of(key)
+	if rewired:
+		for edge in projection.edges:
+			graph_edit.connect_node(graph_nodes[edge.from_node].name, 0, graph_nodes[edge.to_node].name, 0)
+	if refresh_handles:
+		handles.display(projection.folded, graph_nodes, data)
+	elif rewired:
+		handles.request_layout()
+	_displayed = data
+	_update_selection()
+	canvas_changed.emit()
+
+
+func _drop_view(key: String) -> void:
+	var node := graph_nodes[key]
+	graph_nodes.erase(key)
+	graph_edit.remove_child(node)
+	node.queue_free()
+
+
+func _key(node_name: StringName) -> String:
+	var node := graph_edit.get_node_or_null(NodePath(node_name))
+	if node is GraphNodeView or node is CorridorHandles.Handle:
+		return node.key
+	return ""
+
+
+func _selected() -> Array[String]:
+	var keys: Array[String] = []
 	for key in graph_nodes:
-		nodes[key] = graph_nodes[key].get_data()
-	var edges := []
-	for connection in graph_edit.get_connection_list():
-		edges.append({"from_node": connection.from_node, "to_node": connection.to_node})
-	return {
-		"nodes": nodes,
-		"edges": edges,
-		"layers": get_layers(),
-		"layer_names": get_layer_names(),
-		"minimum_room_distance": get_minimum_room_distance(),
-		"room_template_repeat_mode_default": get_repeat_mode_default(),
-		"room_template_repeat_mode_override": get_repeat_mode_override(),
-	}
+		if graph_nodes[key].selected:
+			keys.append(key)
+	for key in handles.elements:
+		if handles.elements[key].selected:
+			keys.append(key)
+	return keys
 
 
-func save_current_graph() -> void:
-	if graph_resource == null:
+func _select(key: String) -> void:
+	graph_edit.set_selected(graph_nodes.get(key, handles.elements.get(key)))
+	_update_selection()
+
+
+func _on_selection_changed(_node: Node) -> void:
+	if not _selection_pending:
+		_selection_pending = true
+		_update_selection.call_deferred()
+
+
+func _update_selection() -> void:
+	_selection_pending = false
+	if not document:
 		return
-	var document := _document()
-	var serialized := JSON.stringify(document)
-	if serialized == _saved:
+	var selected := _selected()
+	inspector.inspect(selected[0] if selected.size() == 1 else "", document.data)
+	_hint.visible = not inspector.visible
+	if selected.is_empty():
+		_hint.text = "Click a room or a corridor line to edit it. Click + to expand."
+	elif selected.size() > 1:
+		_hint.text = "%d selected" % selected.size()
+
+
+func _rename_node(key: String, candidate: String) -> void:
+	if document and document.rename(key, candidate):
+		if _expanded.has(key):
+			expand_corridor(candidate)
+		else:
+			_select(candidate)
+
+
+func _on_property_changed(key: String, field: String, value: Variant) -> void:
+	if field == "is_corridor_room" and value:
+		_expanded[key] = true
+	document.set_property(key, field, value)
+	if field == "is_corridor_room":
+		_select(key)
+
+
+func _commit_move() -> void:
+	if not document:
 		return
-	var path := graph_resource.resource_path
-	if not path.is_empty():
-		if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
-			push_warning("Edgar: cannot save missing graph " + path)
-			return
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		if not file or not file.store_string(serialized):
-			push_error("Edgar: could not save " + path)
-			return
-		file.close()
-	_saved = serialized
-	graph_resource.set_meta("nodes", document.nodes)
-	graph_resource.set_meta("edges", document.edges)
-	graph_resource.emit_changed()
+	var changed := {}
+	for key in graph_nodes:
+		var pos := graph_nodes[key].position_offset
+		if pos != document.position_of(key):
+			changed[key] = pos
+	if not changed.is_empty():
+		document.move_rooms(changed)
 
 
-func get_layers() -> Array:
-	if graph_resource == null:
-		return []
-	return graph_resource.get_meta("layers", [])
-
-func set_layers(layers: Array) -> void:
-	if graph_resource == null:
+func expand_corridor(key: String) -> void:
+	if not document or not document.data.nodes.has(key):
 		return
-	graph_resource.set_meta("layers", layers)
+	_expanded[key] = true
+	_sync_canvas()
+	_select(key)
+	_reveal.call_deferred(key)
 
-func get_layer_names() -> Array:
-	if graph_resource == null:
-		return []
-	return graph_resource.get_meta("layer_names", [])
 
-func set_layer_names(names: Array) -> void:
-	if graph_resource == null:
+func collapse_corridor(key: String) -> void:
+	if projection and projection.corridors.has(key):
+		var selected := _selected() == [key]
+		_expanded.erase(key)
+		_sync_canvas()
+		if selected:
+			_select(key)
+
+
+func show_all_corridors(expand: bool) -> void:
+	_expanded.clear()
+	if expand:
+		for key in projection.corridors:
+			_expanded[key] = true
+	_sync_canvas()
+
+
+func undo() -> void:
+	if document and document.history.has_undo():
+		document.history.undo()
+
+
+func redo() -> void:
+	if document and document.history.has_redo():
+		document.history.redo()
+
+
+func _on_graph_edit_connection_request(from_node: StringName, _out: int, to_node: StringName, _in: int) -> void:
+	var a := _key(from_node)
+	var b := _key(to_node)
+	if document and projection.between(a, b).is_empty():
+		document.connect_rooms(a, b)
+
+
+func _on_graph_edit_disconnection_request(from_node: StringName, _out: int, to_node: StringName, _in: int) -> void:
+	if not document:
 		return
-	graph_resource.set_meta("layer_names", names)
-
-func handle_layer_deleted(deleted_index: int) -> void:
-	"""Reassign node layer indices after a layer is deleted.
-	Nodes on the deleted layer move to layer 0.
-	Nodes above the deleted layer shift down by 1."""
-	for node_name in graph_nodes:
-		var node: GraphNodeView = graph_nodes[node_name]
-		var current_layer: int = node.edgar_layer_button.selected
-		if current_layer == deleted_index:
-			node.edgar_layer_button.select(0)
-		elif current_layer > deleted_index:
-			node.edgar_layer_button.select(current_layer - 1)
-
-func refresh_node_layer_options() -> void:
-	"""Update all node layer dropdowns from current resource data."""
-	var layer_names := get_layer_names()
-	for node_name in graph_nodes:
-		var node: GraphNodeView = graph_nodes[node_name]
-		node.refresh_layer_options(layer_names)
-
-func _unload_graph_resource() -> void:
-	if not _skip_save:
-		save_current_graph()
-	graph_edit.clear_connections()
-	_remove_all_nodes(graph_nodes.keys())
-	_saved = ""
+	var a := _key(from_node)
+	var b := _key(to_node)
+	var via := projection.between(a, b)
+	if projection.folded.has(via):
+		expand_corridor(via)
+	else:
+		document.disconnect_rooms(a, b)
 
 
-func _load_graph_resource() -> void:
-	if not graph_resource:
+func _on_graph_edit_delete_nodes_request(nodes: Array[StringName]) -> void:
+	var keys := []
+	for id in nodes:
+		keys.append(_key(id))
+	document.remove_rooms(keys)
+
+
+func _on_canvas_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
 		return
-	var nodes: Dictionary = graph_resource.get_meta("nodes", {})
-	for node_name in nodes:
-		var node := _add_new_node(node_name)
-		node.set_data(nodes[node_name])
-	for edge in graph_resource.get_meta("edges", []):
-		if graph_nodes.has(edge.from_node) and graph_nodes.has(edge.to_node):
-			graph_edit.connect_node(edge.from_node, 0, edge.to_node, 0)
-	_saved = JSON.stringify(_document())
-	if not get_tree().process_frame.is_connected(_frame_graph):
-		get_tree().process_frame.connect(_frame_graph, CONNECT_ONE_SHOT)
-
-
-func _frame_graph() -> void:
-	if not graph_resource or graph_nodes.is_empty() or not graph_edit.is_visible_in_tree():
+	if not projection or _room_at(event.position):
 		return
+	var wire := graph_edit.get_closest_connection_at_point(event.position, 8.0)
+	if wire.is_empty():
+		return
+	var key := projection.between(_key(wire.from_node), _key(wire.to_node))
+	if projection.folded.has(key):
+		graph_edit.accept_event()
+		_select(key)
+
+
+func _on_handle_popup(key: String, point: Vector2) -> void:
+	if projection and projection.folded.has(key):
+		_actions.clear()
+		_corridor_actions(key)
+		_show_actions(point)
+
+
+func _on_graph_edit_popup_request(point: Vector2) -> void:
+	_actions.clear()
+	var hit := _room_at(point)
+	var wire := graph_edit.get_closest_connection_at_point(point, 9.0)
+	if hit:
+		if not hit.selected:
+			_select(hit.key)
+		if projection.corridors.has(hit.key):
+			_corridor_actions(hit.key)
+		else:
+			_delete_selected()
+	elif not wire.is_empty():
+		var a := _key(wire.from_node)
+		var b := _key(wire.to_node)
+		var via := projection.between(a, b)
+		if projection.folded.has(via):
+			_corridor_actions(via)
+		else:
+			var nodes: Dictionary = document.data.nodes
+			if not nodes[a].get("is_corridor_room", false) and not nodes[b].get("is_corridor_room", false):
+				_action("NavigationLink2D", "Insert corridor", _insert_corridor.bind(a, b, point))
+			_action("MirrorX", "Flip sides", document.flip_edge.bind(a, b))
+			_action("Unlinked", "Disconnect %s — %s" % [a, b], document.disconnect_rooms.bind(a, b))
+	else:
+		_action("GraphNode", "Add room", _add_at.bind(point, false))
+		_action("NavigationLink2D", "Add corridor", _add_at.bind(point, true))
+		_delete_selected()
+	_show_actions(point)
+
+
+func _corridor_actions(key: String) -> void:
+	var selected := _selected()
+	if selected.size() > 1 and key in selected:
+		_delete_selected()
+		return
+	if projection.folded.has(key):
+		_action("Edit", "Edit " + key, _select.bind(key))
+		_action("ExpandTree", "Expand " + key, expand_corridor.bind(key))
+		_action("MirrorX", "Flip sides", document.flip_corridor.bind(key))
+	else:
+		_action("CollapseTree", "Collapse corridor", collapse_corridor.bind(key))
+	_action("Instance", "Replace with direct connection", document.replace_corridor.bind(projection.corridors[key]))
+	_action("Remove", "Delete corridor and disconnect", document.remove_rooms.bind([key]))
+
+
+func _delete_selected() -> void:
+	var selected := _selected()
+	if not selected.is_empty():
+		_action("Remove", "Delete selection", document.remove_rooms.bind(selected))
+
+
+func _show_actions(point: Vector2) -> void:
+	_actions.reset_size()
+	var transform := graph_edit.get_global_transform_with_canvas() if _actions.is_embedded() else graph_edit.get_screen_transform()
+	_actions.popup(Rect2i(Vector2i(transform * point), Vector2i.ZERO))
+
+
+func _room_at(point: Vector2) -> GraphNodeView:
+	for i in range(graph_edit.get_child_count() - 1, -1, -1):
+		var child := graph_edit.get_child(i) as GraphNodeView
+		if child and Rect2(child.position, child.size * graph_edit.zoom).has_point(point):
+			return child
+	return null
+
+
+func _action(icon: StringName, label: String, action: Callable) -> void:
+	if has_theme_icon(icon, "EditorIcons"):
+		_actions.add_icon_item(get_theme_icon(icon, "EditorIcons"), label)
+	else:
+		_actions.add_item(label)
+	_actions.set_item_metadata(-1, action)
+
+
+func _on_action(index: int) -> void:
+	var action: Callable = _actions.get_item_metadata(index)
+	if action.is_valid():
+		action.call()
+
+
+func add_at_center() -> void:
+	_add_at(graph_edit.size * 0.5, false)
+
+
+func _add_at(point: Vector2, corridor: bool) -> void:
+	var key := document.add_room(_free_position(point), corridor)
+	if corridor:
+		_expanded[key] = true
+	_select(key)
+	_reveal.call_deferred(key)
+
+
+func _insert_corridor(a: String, b: String, point: Vector2) -> void:
+	var key := document.insert_corridor(a, b, _free_position(point))
+	if not key.is_empty():
+		expand_corridor(key)
+
+
+func _free_position(point: Vector2) -> Vector2:
+	var size_hint := Vector2(10, 6) * _hint.get_theme_font_size("font_size")
+	var pos := (point + graph_edit.scroll_offset) / graph_edit.zoom - size_hint * 0.5
+	if graph_edit.snapping_enabled:
+		pos = pos.snapped(Vector2.ONE * graph_edit.snapping_distance)
+	var step := size_hint + Vector2(40, 20)
+	for i in graph_nodes.size() + 1:
+		var candidate := pos + Vector2(i % 3, i / 3) * step
+		var free := true
+		for node in graph_nodes.values():
+			if Rect2(node.position_offset, node.size).intersects(Rect2(candidate, size_hint)):
+				free = false
+				break
+		if free:
+			return candidate
+	return pos
+
+
+func _frame_when_visible() -> void:
+	if _needs_frame and graph_edit.is_visible_in_tree() and not get_tree().process_frame.is_connected(frame_graph):
+		get_tree().process_frame.connect(frame_graph, CONNECT_ONE_SHOT)
+
+
+func frame_graph() -> void:
+	if not document or graph_nodes.is_empty() or not graph_edit.is_visible_in_tree():
+		return
+	_needs_frame = false
 	var first: GraphNode = graph_nodes.values()[0]
 	var rect := Rect2(first.position_offset, first.size)
 	for node in graph_nodes.values():
 		rect = rect.merge(Rect2(node.position_offset, node.size))
-	var available := graph_edit.size - Vector2(80, 120)
-	if available.x <= 0 or available.y <= 0:
+	var top := graph_edit.get_menu_hbox().size.y + 32.0
+	var area := Rect2(Vector2(40, top), graph_edit.size - Vector2(80, top + 32))
+	if not area.has_area():
 		return
-	var ratio := available / rect.size.max(Vector2.ONE)
-	graph_edit.zoom = clampf(minf(ratio.x, ratio.y), graph_edit.zoom_min, 1.0)
-	graph_edit.scroll_offset = rect.get_center() * graph_edit.zoom - graph_edit.size * 0.5 - Vector2(0, 20)
-
-
-func _add_at_center() -> void:
-	var node := _add_new_node()
-	var area := Rect2(graph_edit.scroll_offset / graph_edit.zoom, graph_edit.size / graph_edit.zoom)
-	var step := node.get_combined_minimum_size() + Vector2(40, 32)
-	var start := area.get_center() - step * 0.5
-	var columns := maxi(1, int(area.size.x / step.x))
-	for i in graph_nodes.size() + 1:
-		var pos := start + Vector2(i % columns, i / columns) * step
-		if graph_edit.snapping_enabled:
-			pos = pos.snapped(Vector2.ONE * graph_edit.snapping_distance)
-		var candidate := Rect2(pos, node.get_combined_minimum_size())
-		var occupied := false
-		for other in graph_nodes.values():
-			if other != node and Rect2(other.position_offset, other.size).intersects(candidate):
-				occupied = true
-				break
-		if not occupied:
-			node.position_offset = pos
+	var zoom := _fit_zoom(area, rect)
+	var minimap := _minimap_rect()
+	if minimap.has_area():
+		for node in graph_nodes.values():
+			var pos: Vector2 = (node.position_offset - rect.get_center()) * zoom + area.get_center()
+			if not Rect2(pos, node.size * zoom).intersects(minimap):
+				continue
+			# Use the larger of the two unobstructed areas only if a room
+			# would actually be obscured by the native minimap.
+			var above := area
+			above.end.y = minimap.position.y
+			var left := area
+			left.end.x = minimap.position.x
+			var best := above if _fit_zoom(above, rect) >= _fit_zoom(left, rect) else left
+			if best.has_area():
+				area = best
+				zoom = _fit_zoom(area, rect)
 			break
-	node.selected = true
-	_frame_graph()
+	graph_edit.zoom = clampf(zoom, graph_edit.zoom_min, 1.0)
+	graph_edit.scroll_offset = rect.get_center() * graph_edit.zoom - area.get_center()
 
 
-func _on_menu_button_id_pressed(id: int) -> void:
-	match id:
-		0:  # Add Room Node
-			_add_new_node()
-		1:  # Delete Node
-			# Delete selected nodes
-			var nodes_to_delete : Array[StringName] = []
-			for node_name in graph_nodes:
-				if graph_nodes[node_name].is_selected():
-					nodes_to_delete.append(node_name)
-			if nodes_to_delete.size() > 0:
-				_remove_all_nodes(nodes_to_delete)
-
-func _on_graph_edit_popup_request(at_position: Vector2) -> void:
-	# Check if any node is selected
-	var has_selection := false
-	for node in graph_nodes.values():
-		if node.is_selected():
-			has_selection = true
-			break
-
-	# Update menu item visibility based on selection
-	var popup := menu_button.get_popup()
-	popup.set_item_disabled(0, false)  # "Add Room Node" is always available
-	popup.set_item_disabled(1, not has_selection)  # "Delete Node" only when has selection
-
-	# Show menu at clicked position
-	menu_button.position = at_position + Vector2(0, -menu_button.size.y)
-	menu_button.show_popup()
-
-func _on_graph_edit_delete_nodes_request(nodes: Array[StringName]) -> void:
-	_remove_all_nodes(nodes)
-
-func _add_new_node(node_name := "") -> GraphNodeView:
-	var node: GraphNodeView = edgar_graph_node_scene.instantiate()
-	if node_name.is_empty():
-		var number := graph_nodes.size() + 1
-		while graph_nodes.has("Room %d" % number):
-			number += 1
-		node_name = "Room %d" % number
-	node.name = node_name
-	graph_edit.add_child(node, true)
-	node.is_pivot_button.button_group = _pivots
-	node.room_name = node.name
-	node.change_name.connect(_rename_node.bind(node))
-	node.position_offset = (menu_button.position + graph_edit.scroll_offset) / graph_edit.zoom
-	if graph_edit.snapping_enabled:
-		node.position_offset = node.position_offset.snapped(Vector2.ONE * graph_edit.snapping_distance)
-	graph_nodes[node.name] = node
-	node.refresh_layer_options(get_layer_names())
-	return node
+func _minimap_rect() -> Rect2:
+	if not graph_edit.minimap_enabled:
+		return Rect2()
+	var extent := graph_edit.minimap_size + Vector2(28, 28)
+	return Rect2(graph_edit.size - extent, extent)
 
 
-func _rename_node(old: String, new: String, node: GraphNode) -> void:
-	# Safely update connections when node name changes
-	# Get all connections and filter for those involving the old node name
-	var all_conns := graph_edit.get_connection_list()
-	var relevant_conns := []
-	for conn in all_conns:
-		if conn.from_node == old or conn.to_node == old:
-			relevant_conns.append(conn)
+static func _fit_zoom(area: Rect2, bounds: Rect2) -> float:
+	var ratio := area.size / bounds.size.max(Vector2.ONE)
+	return minf(1.0, minf(ratio.x, ratio.y))
 
-	# Disconnect all relevant connections
-	for conn in relevant_conns:
-		graph_edit.disconnect_node(conn.from_node, conn.from_port, conn.to_node, conn.to_port)
 
-	# Update graph_nodes mapping
-	graph_nodes.erase(old)
-	graph_nodes[new] = node
-
-	# Reconnect with new node name
-	for conn in relevant_conns:
-		var new_from : StringName = conn.from_node if conn.from_node != old else new
-		var new_to : StringName = conn.to_node if conn.to_node != old else new
-		graph_edit.connect_node(new_from, conn.from_port, new_to, conn.to_port)
-
-func _remove_node(node_name:String) -> void:
-	if not graph_nodes.has(node_name): return
-	var node : Node = graph_nodes[node_name]
-	for edge in graph_edit.get_connection_list():
-		if edge.from_node == node_name or edge.to_node == node_name:
-			graph_edit.disconnect_node(edge.from_node, edge.from_port, edge.to_node, edge.to_port)
-	graph_nodes.erase(node_name)
-	graph_edit.remove_child(node)
-	node.queue_free()
-
-func _remove_all_nodes(nodes:Array) -> void:
-	for node_name in nodes: _remove_node(node_name)
-
-func _on_graph_edit_connection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
-	if from_node == to_node or graph_edit.is_node_connected(to_node, to_port, from_node, from_port):
+func _reveal(key: String) -> void:
+	if not graph_nodes.has(key) or not graph_edit.is_visible_in_tree():
 		return
-	if not graph_edit.is_node_connected(from_node, from_port, to_node, to_port):
-		graph_edit.connect_node(from_node, from_port, to_node, to_port)
-
-func _on_graph_edit_disconnection_request(from_node: StringName, from_port: int, to_node: StringName, to_port: int) -> void:
-	graph_edit.disconnect_node(from_node, from_port, to_node, to_port)
-
-func _update_visibility() -> void:
-	var has_resource := graph_resource != null and graph_resource is Resource and graph_resource.has_meta("is_edgar_graph")
-
-	graph_edit.visible = has_resource
-	menu_button.visible = has_resource
+	var node := graph_nodes[key]
+	var rect := Rect2(node.position_offset * graph_edit.zoom - graph_edit.scroll_offset, node.size * graph_edit.zoom)
+	var available := Rect2(Vector2(16, 60), graph_edit.size - Vector2(32, 80))
+	if available.has_area() and (not available.encloses(rect) or _minimap_rect().intersects(rect)):
+		graph_edit.scroll_offset += rect.get_center() - available.get_center()

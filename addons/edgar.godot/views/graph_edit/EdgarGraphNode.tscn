@@ -2,8 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bf0xdiq7xi6sd" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd" id="1_ompx8"]
 
-[node name="_GraphNode_00000" type="GraphNode" unique_id=309511346]
-title = "Edgar Graph Node"
+[node name="Room" type="GraphNode" unique_id=309511346]
 slot/0/left_enabled = true
 slot/0/left_type = 0
 slot/0/left_color = Color(0.403922, 0.670588, 0.623529, 1)
@@ -13,74 +12,18 @@ slot/0/right_type = 0
 slot/0/right_color = Color(0.917647, 0.419608, 0.4, 1)
 slot/0/right_icon = null
 slot/0/draw_stylebox = true
-slot/1/left_enabled = false
-slot/1/left_type = 0
-slot/1/left_color = Color(1, 1, 1, 1)
-slot/1/left_icon = null
-slot/1/right_enabled = false
-slot/1/right_type = 0
-slot/1/right_color = Color(1, 1, 1, 1)
-slot/1/right_icon = null
-slot/1/draw_stylebox = true
-slot/2/left_enabled = false
-slot/2/left_type = 0
-slot/2/left_color = Color(1, 1, 1, 1)
-slot/2/left_icon = null
-slot/2/right_enabled = false
-slot/2/right_type = 0
-slot/2/right_color = Color(1, 1, 1, 1)
-slot/2/right_icon = null
-slot/2/draw_stylebox = true
-slot/3/left_enabled = false
-slot/3/left_type = 0
-slot/3/left_color = Color(1, 1, 1, 1)
-slot/3/left_icon = null
-slot/3/right_enabled = false
-slot/3/right_type = 0
-slot/3/right_color = Color(1, 1, 1, 1)
-slot/3/right_icon = null
-slot/3/draw_stylebox = true
 script = ExtResource("1_ompx8")
 
-[node name="LineEdit" type="LineEdit" parent="." unique_id=537112015]
+[node name="Layer" type="HBoxContainer" parent="."]
 layout_mode = 2
-placeholder_text = "Room name here"
+mouse_filter = 2
+alignment = 1
 
-[node name="RoomTypeButton" type="OptionButton" parent="." unique_id=634197035]
+[node name="Icon" type="TextureRect" parent="Layer"]
 layout_mode = 2
-flat = true
-selected = 0
-item_count = 2
-popup/item_0/text = "Basic Room"
-popup/item_0/id = 0
-popup/item_1/text = "Corridor Room"
-popup/item_1/id = 1
+mouse_filter = 2
+stretch_mode = 3
 
-[node name="EdgarLayerButton" type="OptionButton" parent="." unique_id=658525202]
+[node name="Summary" type="Label" parent="Layer"]
 layout_mode = 2
-selected = 0
-item_count = 2
-popup/item_0/text = "combat"
-popup/item_0/id = 0
-popup/item_1/text = "limit"
-popup/item_1/id = 1
-
-[node name="RepeatModeButton" type="OptionButton" parent="." unique_id=1433864818]
-layout_mode = 2
-flat = true
-selected = 0
-item_count = 4
-popup/item_0/text = "Default"
-popup/item_0/id = 0
-popup/item_1/text = "AllowRepeat"
-popup/item_1/id = 1
-popup/item_2/text = "NoImmediate"
-popup/item_2/id = 2
-popup/item_3/text = "NoRepeat"
-popup/item_3/id = 3
-
-[node name="IsPivotButton" type="CheckButton" parent="." unique_id=85669194]
-layout_mode = 2
-text = "Is Pivot"
-
-[connection signal="text_submitted" from="LineEdit" to="." method="_on_line_edit_text_submitted"]
+horizontal_alignment = 1

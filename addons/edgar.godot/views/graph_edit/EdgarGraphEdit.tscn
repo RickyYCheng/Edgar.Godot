@@ -1,11 +1,10 @@
 [gd_scene format=3 uid="uid://bgvssxmr2slqt"]
 
 [ext_resource type="Script" uid="uid://bl5qu75kpq3aw" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_edit.gd" id="1_elojy"]
-[ext_resource type="Script" uid="uid://bc4wiey2kc7t1" path="res://addons/edgar.godot/views/graph_edit/edgar_graphedit_menu_button.gd" id="2_fkgkv"]
-[ext_resource type="PackedScene" uid="uid://bcrt34q8x2dta" path="res://addons/edgar.godot/views/graph_edit/EdgarGraphNode.tscn" id="2_x13w6"]
+[ext_resource type="Script" uid="uid://cmjcqwrma3egj" path="res://addons/edgar.godot/views/graph_edit/room_inspector.gd" id="2_inspector"]
+[ext_resource type="Script" uid="uid://bna1byocydjqf" path="res://addons/edgar.godot/views/graph_edit/corridor_handles.gd" id="3_handles"]
 
-[node name="EdgarGraphEdit" type="Control" unique_id=265155571 node_paths=PackedStringArray("graph_edit", "menu_button")]
-layout_mode = 3
+[node name="EdgarGraphEdit" type="VBoxContainer" unique_id=265155571]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -14,35 +13,74 @@ grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 script = ExtResource("1_elojy")
-graph_edit = NodePath("GraphEdit")
-menu_button = NodePath("GraphEdit/MenuButton")
-edgar_graph_node_scene = ExtResource("2_x13w6")
 
 [node name="GraphEdit" type="GraphEdit" parent="." unique_id=232295725]
-visible = false
+layout_mode = 2
+size_flags_vertical = 3
+show_zoom_label = true
+
+[node name="Corridors" type="Control" parent="GraphEdit"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-right_disconnects = true
-show_zoom_label = true
+mouse_filter = 2
+script = ExtResource("3_handles")
 
-[node name="MenuButton" type="MenuButton" parent="GraphEdit" unique_id=846755603]
+[node name="Actions" type="PopupMenu" parent="."]
+
+[node name="Hint" type="Label" parent="."]
+layout_mode = 2
+text_overrun_behavior = 3
+
+[node name="Inspector" type="HFlowContainer" parent="."]
 visible = false
-layout_mode = 0
-offset_right = 8.0
-offset_bottom = 8.0
+layout_mode = 2
+script = ExtResource("2_inspector")
+
+[node name="Name" type="LineEdit" parent="Inspector"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Room name"
+placeholder_text = "Room name"
+
+[node name="Type" type="OptionButton" parent="Inspector"]
+layout_mode = 2
+tooltip_text = "Room type"
+selected = 0
 item_count = 2
-popup/item_0/text = "Add Room Node"
+popup/item_0/text = "Room"
 popup/item_0/id = 0
-popup/item_1/text = "Delete Node"
+popup/item_1/text = "Corridor"
 popup/item_1/id = 1
-script = ExtResource("2_fkgkv")
+
+[node name="Layer" type="OptionButton" parent="Inspector"]
+layout_mode = 2
+tooltip_text = "Template layer"
+
+[node name="Repeat" type="OptionButton" parent="Inspector"]
+layout_mode = 2
+tooltip_text = "Template repeat mode"
+selected = 0
+item_count = 4
+popup/item_0/text = "Default repeat"
+popup/item_0/id = 0
+popup/item_1/text = "Allow repeat"
+popup/item_1/id = 1
+popup/item_2/text = "No immediate repeat"
+popup/item_2/id = 2
+popup/item_3/text = "No repeat"
+popup/item_3/id = 3
+
+[node name="Pivot" type="Button" parent="Inspector"]
+layout_mode = 2
+tooltip_text = "Set as layout pivot"
+toggle_mode = true
+text = "Pivot"
 
 [connection signal="connection_request" from="GraphEdit" to="." method="_on_graph_edit_connection_request"]
 [connection signal="delete_nodes_request" from="GraphEdit" to="." method="_on_graph_edit_delete_nodes_request"]
 [connection signal="disconnection_request" from="GraphEdit" to="." method="_on_graph_edit_disconnection_request"]
 [connection signal="popup_request" from="GraphEdit" to="." method="_on_graph_edit_popup_request"]
-[connection signal="id_pressed" from="GraphEdit/MenuButton" to="." method="_on_menu_button_id_pressed"]

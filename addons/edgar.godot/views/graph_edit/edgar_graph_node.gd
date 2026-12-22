@@ -4,80 +4,63 @@
 @tool
 extends GraphNode
 
-signal change_name(old_name: String, new_name: String)
+signal collapse_requested(key: String)
 
-@onready var room_type_button: OptionButton = $RoomTypeButton
-@onready var edgar_layer_button: OptionButton = $EdgarLayerButton
-@onready var is_pivot_button: CheckButton = $IsPivotButton
-@onready var repeat_mode_button: OptionButton = $RepeatModeButton
-@onready var line_edit: LineEdit = $LineEdit
+@onready var summary: Label = $Layer/Summary
+@onready var layer_icon: TextureRect = $Layer/Icon
 
-var room_name: String:
-	set(value):
-		var previous := String(name)
-		var candidate := value.strip_edges().validate_node_name()
-		if candidate.is_empty() or _has_sibling(candidate):
-			line_edit.text = previous
-			return
-		name = candidate
-		room_name = name
-		line_edit.text = room_name
-		title = room_name
-		if previous != room_name:
-			change_name.emit(previous, room_name)
-
-
-func _has_sibling(candidate: String) -> bool:
-	for sibling in get_parent().get_children():
-		if sibling != self and sibling.name == candidate:
-			return true
-	return false
+var key: String
+var collapse := Button.new()
+var type_icon := TextureRect.new()
+var pivot_marker := TextureRect.new()
+var _corridor := false
 
 
 func _ready() -> void:
-	line_edit.focus_exited.connect(_finish_edit)
-	line_edit.gui_input.connect(_name_input)
+	var bar := get_titlebar_hbox()
+	for icon in [type_icon, pivot_marker]:
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(icon)
+	bar.move_child(type_icon, 0)
+	collapse.text = "−"
+	collapse.flat = true
+	collapse.focus_mode = Control.FOCUS_NONE
+	collapse.mouse_filter = Control.MOUSE_FILTER_STOP
+	collapse.tooltip_text = "Collapse this corridor into its connection"
+	collapse.pressed.connect(func(): collapse_requested.emit(key), CONNECT_DEFERRED)
+	bar.add_child(collapse)
+	_refresh_theme()
 
 
-func _name_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
-		line_edit.text = room_name
-		line_edit.release_focus()
-		line_edit.accept_event()
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and is_node_ready():
+		_refresh_theme()
 
 
-func _finish_edit() -> void:
-	room_name = line_edit.text
+func _refresh_theme() -> void:
+	$Layer.custom_minimum_size.x = summary.get_theme_font_size("font_size") * 7
+	_icon(type_icon, "NavigationLink2D" if _corridor else "GraphNode")
+	_icon(layer_icon, "CanvasLayer")
+	_icon(pivot_marker, "Pin")
 
 
-func refresh_layer_options(layer_names: Array) -> void:
-	var previous := edgar_layer_button.selected
-	edgar_layer_button.clear()
-	for layer_name in layer_names:
-		edgar_layer_button.add_item(str(layer_name))
-	if not layer_names.is_empty():
-		edgar_layer_button.select(clampi(previous, 0, layer_names.size() - 1))
+func _icon(rect: TextureRect, icon: StringName) -> void:
+	rect.texture = get_theme_icon(icon, "EditorIcons") if has_theme_icon(icon, "EditorIcons") else null
 
 
-func get_data() -> Dictionary:
-	return {
-		"position_offset": {"x": position_offset.x, "y": position_offset.y},
-		"is_corridor_room": maxi(0, room_type_button.selected),
-		"edgar_layer": maxi(0, edgar_layer_button.selected),
-		"is_pivot": is_pivot_button.button_pressed,
-		"repeat_mode": repeat_mode_button.selected - 1,
-	}
-
-
-func set_data(data: Dictionary) -> void:
-	var pos: Dictionary = data.get("position_offset", {})
-	position_offset = Vector2(pos.get("x", 0), pos.get("y", 0))
-	room_type_button.select(clampi(int(data.get("is_corridor_room", 0)), 0, 1))
-	if edgar_layer_button.item_count > 0:
-		edgar_layer_button.select(clampi(int(data.get("edgar_layer", 0)), 0, edgar_layer_button.item_count - 1))
-	is_pivot_button.button_pressed = data.get("is_pivot", false)
-	repeat_mode_button.select(clampi(int(data.get("repeat_mode", -1)) + 1, 0, 3))
-
-
-func _on_line_edit_text_submitted(_new_text: String) -> void:
-	line_edit.release_focus()
+func display(id: String, room: Dictionary, layers: Array, collapsible: bool) -> void:
+	key = id
+	title = id
+	var index := int(room.get("edgar_layer", 0))
+	_corridor = bool(room.get("is_corridor_room", false))
+	collapse.visible = collapsible
+	pivot_marker.visible = room.get("is_pivot", false)
+	summary.text = layers[index] if index >= 0 and index < layers.size() else "Missing layer"
+	tooltip_text = ("Corridor" if _corridor else "Room") + " · " + title + "\n" + summary.text
+	if pivot_marker.visible:
+		tooltip_text += "\nLayout pivot"
+	if _corridor and not collapsible:
+		tooltip_text += "\nOnly a single corridor between two distinct rooms can be collapsed."
+	_refresh_theme()
+	reset_size()

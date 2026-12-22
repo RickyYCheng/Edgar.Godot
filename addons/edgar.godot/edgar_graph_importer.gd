@@ -99,7 +99,11 @@ static func _create_resource(source_file: String, json: Dictionary) -> EdgarGrap
 	var res := EdgarGraphResource.new()
 	res.set_meta("source_file", source_file)
 	res.set_meta("is_edgar_graph", true)
-	res.set_meta("nodes", json["nodes"])
+	# Text resources sort dictionary keys. Use the same room order when
+	# loading external graphs so a seed also reproduces after import.
+	var nodes: Dictionary = json["nodes"].duplicate()
+	nodes.sort()
+	res.set_meta("nodes", nodes)
 	res.set_meta("edges", json["edges"])
 	res.set_meta("layers", json["layers"])
 

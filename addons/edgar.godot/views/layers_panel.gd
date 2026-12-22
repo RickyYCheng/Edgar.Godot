@@ -4,9 +4,7 @@
 @tool
 extends VBoxContainer
 
-signal layers_changed(layers: Array)
-signal layer_deleted(deleted_index: int)
-signal layer_structure_changed()
+signal layers_changed(layers: Array, names: Array, deleted: int)
 
 const LayerSection := preload("layer_section.gd")
 const SectionScene = preload("res://addons/edgar.godot/views/layer_section.tscn")
@@ -15,7 +13,8 @@ const SectionScene = preload("res://addons/edgar.godot/views/layer_section.tscn"
 @onready var layer_file_dialog: FileDialog = $"LayerFileDialog"
 @onready var add_layer_button: Button = $"AddLayerButton"
 
-var _graph_resource: Resource = null
+var _layers: Array = []
+var _names: Array = []
 var _current_layer_index: int = -1
 
 
@@ -27,21 +26,19 @@ func _ready() -> void:
 	add_layer_button.pressed.connect(_on_add_layer)
 
 
-func refresh(graph_resource: Resource) -> void:
-	_graph_resource = graph_resource
+func refresh(layers: Array = [], names: Array = []) -> void:
+	if layers == _layers and names == _names:
+		return
+	_layers = layers
+	_names = names
 	for child in layers_vbox.get_children():
+		layers_vbox.remove_child(child)
 		child.queue_free()
 
-	if graph_resource == null:
-		return
-
-	var layers: Array = graph_resource.get_meta("layers", [])
-	var layer_names := _get_layer_names()
-
-	for i in range(layer_names.size()):
+	for i in names.size():
 		var section: LayerSection = SectionScene.instantiate()
 		layers_vbox.add_child(section)
-		section.setup(i, layer_names[i], layers[i] if i < layers.size() else [])
+		section.setup(i, names[i], layers[i] if i < layers.size() else [])
 		section.add_pressed.connect(_on_add_pressed)
 		section.browse_pressed.connect(_on_browse_pressed)
 		section.remove_pressed.connect(_on_remove_pressed)
@@ -62,7 +59,7 @@ func _on_browse_pressed(layer_index: int, file_index: int) -> void:
 
 
 func _on_remove_pressed(layer_index: int, file_index: int) -> void:
-	var layers := _get_layers_from_resource()
+	var layers := _copy_layers()
 	if layer_index >= layers.size():
 		return
 	var files: Array = layers[layer_index]
@@ -70,8 +67,7 @@ func _on_remove_pressed(layer_index: int, file_index: int) -> void:
 		return
 	files.remove_at(file_index)
 	layers[layer_index] = files
-	_set_layers_to_resource(layers)
-	refresh(_graph_resource)
+	layers_changed.emit(layers, _names, -1)
 
 
 func _on_layer_file_selected(path: String) -> void:
@@ -79,11 +75,9 @@ func _on_layer_file_selected(path: String) -> void:
 		if not _validate_edgar_room_scene(path):
 			return
 
-	var layers := _get_layers_from_resource()
-	if _current_layer_index < 0:
+	var layers := _copy_layers()
+	if _current_layer_index < 0 or _current_layer_index >= layers.size():
 		return
-	while layers.size() <= _current_layer_index:
-		layers.append([])
 	var replace_index: int = layer_file_dialog.get_meta("replace_index", -1)
 	layer_file_dialog.remove_meta("replace_index")
 	if replace_index >= 0:
@@ -94,8 +88,7 @@ func _on_layer_file_selected(path: String) -> void:
 		if not path in files:
 			files.append(path)
 		layers[_current_layer_index] = files
-	_set_layers_to_resource(layers)
-	refresh(_graph_resource)
+	layers_changed.emit(layers, _names, -1)
 
 
 ## Validates that a .tscn/.scn scene conforms to the Edgar room convention:
@@ -133,78 +126,33 @@ func _validate_edgar_room_scene(path: String) -> bool:
 
 
 func _on_add_layer() -> void:
-	if _graph_resource == null:
-		return
-	var layer_names := _get_layer_names()
-	layer_names.append("Layer " + str(layer_names.size() + 1))
-	_set_layer_names(layer_names)
-	var layers := _get_layers_from_resource()
-	_set_layers_to_resource(layers)
-	refresh(_graph_resource)
-	layer_structure_changed.emit()
+	var names := _names.duplicate()
+	names.append("Layer %d" % (names.size() + 1))
+	var layers := _copy_layers()
+	layers.append([])
+	layers_changed.emit(layers, names, -1)
 
 
 func _on_delete_pressed(layer_index: int) -> void:
-	if _graph_resource == null:
+	if _names.size() <= 1 or layer_index < 0 or layer_index >= _names.size():
 		return
-	var layer_names := _get_layer_names()
-	if layer_names.size() <= 1 or layer_index < 0 or layer_index >= layer_names.size():
-		return
-	layer_names.remove_at(layer_index)
-	_set_layer_names(layer_names)
-	var layers := _get_layers_from_resource()
-	if layer_index < layers.size():
-		layers.remove_at(layer_index)
-	_graph_resource.set_meta("layers", layers)
-	layer_deleted.emit(layer_index)
-	refresh(_graph_resource)
-	layer_structure_changed.emit()
+	var names := _names.duplicate()
+	names.remove_at(layer_index)
+	var layers := _copy_layers()
+	layers.remove_at(layer_index)
+	layers_changed.emit(layers, names, layer_index)
 
 
 func _on_rename_pressed(layer_index: int, new_name: String) -> void:
-	if _graph_resource == null:
+	if layer_index < 0 or layer_index >= _names.size() or new_name.strip_edges().is_empty():
 		return
-	var layer_names := _get_layer_names()
-	if layer_index >= 0 and layer_index < layer_names.size() and not new_name.strip_edges().is_empty():
-		layer_names[layer_index] = new_name.strip_edges()
-	_set_layer_names(layer_names)
-	layer_structure_changed.emit()
+	var names := _names.duplicate()
+	names[layer_index] = new_name.strip_edges()
+	layers_changed.emit(_layers, names, -1)
 
 
-func _get_layer_names() -> Array[String]:
-	if _graph_resource == null:
-		return []
-	var names: Array = _graph_resource.get_meta("layer_names", [])
-	if names.is_empty():
-		var layers: Array = _graph_resource.get_meta("layers", [])
-		for i in range(layers.size()):
-			names.append("Layer " + str(i + 1))
-		if names.is_empty():
-			names.append("Layer 1")
-		_graph_resource.set_meta("layer_names", names)
-	var result: Array[String] = []
-	for layer_name in names:
-		result.append(str(layer_name))
-	return result
-
-
-func _set_layer_names(names: Array[String]) -> void:
-	if _graph_resource == null:
-		return
-	_graph_resource.set_meta("layer_names", names)
-
-
-func _get_layers_from_resource() -> Array:
-	if _graph_resource == null:
-		return []
-	var layers: Array = _graph_resource.get_meta("layers", [])
-	while layers.size() < _get_layer_names().size():
+func _copy_layers() -> Array:
+	var layers := _layers.duplicate(true)
+	while layers.size() < _names.size():
 		layers.append([])
 	return layers
-
-
-func _set_layers_to_resource(layers: Array) -> void:
-	if _graph_resource == null:
-		return
-	_graph_resource.set_meta("layers", layers)
-	layers_changed.emit(layers)
