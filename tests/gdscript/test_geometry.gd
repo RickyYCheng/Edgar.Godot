@@ -258,3 +258,42 @@ func test_overlap(check: Callable) -> void:
 		[corner, corner, _line(3,5,3,-2), [[Vector2i(3,2),true]]],
 		[plus, complex, _line(0,-2,15,-2), [[Vector2i(0,-2),true],[Vector2i(2,-2),false],[Vector2i(3,-2),true],[Vector2i(6,-2),false]]]]:
 		check.call(O.overlap_along_line(case[0], case[1], case[2]) == case[3], "OverlapAlongLine %s %s" % [case[2].from, case[3]])
+
+
+# The same outlines are used by Edgar.Aot and Edgar.GDExtension.
+func test_shared_boundary_and_limit_room(check: Callable) -> void:
+	for coords in [
+		[0, 0, 0, 2, 2, 2, 2, 0, 0, 0],
+		[0, 0, 0, 4, 4, 4, 4, 1, -1, 1, -1, 0],
+		[0, 0, 0, 4, 4, 4, 4, 1, 0, 1, 0, 2, 2, 2, 2, 0],
+		[0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, -2, -2, -2, -2, 0],
+		[0, 0, 0, 3, 4, 3, 4, 0, 0, 0, -1, 0, -1, -1, 0, -1],
+		[0, 0, 1, 0, 1, 1, 0, 1, 0, 0, -1, 0, -1, 6, 5, 6, 5, 5, 4, 5, 4, 4, 5, 4, 5, 5, 6, 5, 6, -1, 0, -1],
+	]:
+		check.call(not _polygon(coords), "Reject intersecting contours %s" % [coords])
+	var offset_high := Vector2i(5, (1 << 30) - 4)
+	check.call(P.get_square(8).translated(offset_high).bounding_rectangle.a == offset_high, "Translated winding")
+	var large := _polygon([-1500000000,-1500000000, -1500000000,1500000000, 1500000000,1500000000, 1500000000,-1500000000])
+	check.call(large != null, "Winding independent of signed double-area overflow")
+	var boundary := _polygon([0,0, 70,0, 70,60, 0,60, 0,0, -1,0, -1,61, 71,61, 71,-1, 0,-1])
+	var vertices := boundary.get_points()
+	var offset := Vector2i(35, -41)
+	for start in vertices.size():
+		var ring := PolygonGrid2D.new(vertices.slice(start) + vertices.slice(0, start))
+		for op in T.get_all():
+			var wall := ring.transform(op).translated(offset)
+			var covered := {}
+			var valid := wall.error.is_empty()
+			for part in wall.get_rectangles():
+				for x in range(part.a.x, part.b.x):
+					for y in range(part.a.y, part.b.y):
+						var cell := Vector2i(x, y)
+						valid = valid and not covered.has(cell)
+						covered[cell] = true
+			for x in range(-1, 71):
+				for y in range(-1, 61):
+					var expected := (x in [-1, 70] or y in [-1, 60]) and (x != -1 or y != -1)
+					var a := T.transform(Vector2i(x, y), op)
+					var b := T.transform(Vector2i(x + 1, y + 1), op)
+					valid = valid and covered.has(a.min(b) + offset) == expected
+			check.call(valid and covered.size() == 263, "Limit room start %d transform %d" % [start, op])

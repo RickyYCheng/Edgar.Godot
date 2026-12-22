@@ -39,7 +39,7 @@ func _suite(script: GDScript, expected_cases: int, expected_checks: int) -> void
 		_fail("%s: expected %d cases, %d checks" % [name, expected_cases, expected_checks])
 
 func _init() -> void:
-	_suite(preload("test_geometry.gd"), 9, 120)
+	_suite(preload("test_geometry.gd"), 10, 208)
 	_suite(preload("test_graphs.gd"), 7, 41)
 	_suite(preload("test_spaces.gd"), 6, 43)
 	_suite(preload("test_generation.gd"), 11, 61)

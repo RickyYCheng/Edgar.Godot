@@ -18,7 +18,6 @@ func _validate() -> String:
 		return "A polygon needs at least four corners."
 	var low := _points[0]
 	var high := low
-	var winding := 0
 	for i in _points.size():
 		var a := _points[i - 1]
 		var b := _points[i]
@@ -27,49 +26,60 @@ func _validate() -> String:
 			return "Edges must be nonempty and orthogonal."
 		if a.x == c.x or a.y == c.y:
 			return "Adjacent edges must be perpendicular."
-		winding += (b.x - a.x) * (b.y + a.y)
 		low = low.min(b)
 		high = high.max(b)
-	if winding <= 0:
+	if not _clockwise(_points):
 		return "Vertices must be clockwise in Cartesian coordinates."
-	var lines := get_lines()
+	# Four nonempty, alternating perpendicular edges already form a rectangle.
+	if _points.size() == 4:
+		bounding_rectangle = RectangleGrid2D.new(low, high)
+		return ""
+	# The closed bounds of an orthogonal edge are exactly the edge. Compute
+	# them once per corner without allocating line objects for each transform.
+	var starts: Array[Vector2i] = []
+	var ends: Array[Vector2i] = []
+	for i in _points.size():
+		starts.append(_points[i - 1].min(_points[i]))
+		ends.append(_points[i - 1].max(_points[i]))
 	var join := -1
-	for i in lines.size():
-		for j in range(i + 2, lines.size()):
-			if i == 0 and j == lines.size() - 1:
+	for i in _points.size():
+		for j in range(i + 2, _points.size()):
+			if i == 0 and j == _points.size() - 1:
 				continue
-			var hit := lines[i].intersection(lines[j])
-			if not hit:
+			var p := starts[i].max(starts[j])
+			var q := ends[i].min(ends[j])
+			if p.x > q.x or p.y > q.y:
 				continue
 			# Only a single shared corner can join an outer ring to a hole.
-			if hit.length != 0 or hit.from not in [lines[i].from, lines[i].to] \
-					or hit.from not in [lines[j].from, lines[j].to]:
+			if p != q or (p != starts[i] and p != ends[i]) or (p != starts[j] and p != ends[j]):
 				return "The outline intersects itself."
 			if join == -1:
-				join = _points.find(hit.from)
-			elif _points[join] != hit.from:
+				join = _points.find(p)
+			elif _points[join] != p:
 				return "The outline intersects itself."
-	if join != -1 and not _has_nested_hole(join, winding):
+	if join != -1 and not _has_nested_hole(join):
 		return "The outline intersects itself."
 	bounding_rectangle = RectangleGrid2D.new(low, high)
 	return ""
 
-func _has_nested_hole(join: int, total_winding: int) -> bool:
+# Avoid overflowing a signed area sum at the edges of the coordinate range.
+static func _clockwise(ring: Array[Vector2i]) -> bool:
+	var first := ring.find(ring.min())
+	return ring[(first + 1) % ring.size()].y > ring[first].y
+
+func _has_nested_hole(join: int) -> bool:
 	if _points.count(_points[join]) != 2:
 		return false
 	var end := _points.rfind(_points[join])
 	var first: Array[Vector2i] = _points.slice(join, end)
 	var second: Array[Vector2i] = _points.slice(end) + _points.slice(0, join)
-	var winding := 0
-	for i in first.size():
-		var a := first[i - 1]
-		var b := first[i]
-		winding += (b.x - a.x) * (b.y + a.y)
-	# Exactly one winding must be negative. The total is already positive.
-	if winding >= 0 and total_winding - winding >= 0:
+	if first.size() < 4 or second.size() < 4:
 		return false
-	var outer: Array[Vector2i] = second if winding < 0 else first
-	var witness := first[1] if winding < 0 else second[1]
+	var first_is_outer := _clockwise(first)
+	if first_is_outer == _clockwise(second):
+		return false
+	var outer := first if first_is_outer else second
+	var witness := second[1] if first_is_outer else first[1]
 	# All other contacts were excluded above, so a non-join vertex cannot
 	# be on the boundary. Test containment with a half-open integer ray.
 	var inside := false
