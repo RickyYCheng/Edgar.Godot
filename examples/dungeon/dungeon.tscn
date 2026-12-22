@@ -81,6 +81,7 @@ visible = false
 centered = false
 script = ExtResource("9")
 tile_size = 1
+partition_size = Vector2i(2, 2)
 soft_edges = false
 explored_opacity = 0.56
 

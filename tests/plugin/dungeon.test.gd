@@ -333,6 +333,9 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		var forge: Vector2i = game.vault.centers.Forge
 		var initial := field.snapshot()
 		expect_equal(veil.field, field)
+		expect_equal(veil.partition_size, Vector2i(2, 2))
+		expect_equal(veil.display_field.size, (field.size + Vector2i.ONE) / 2)
+		expect_equal(game.fog.display_field, field)
 		expect(veil.is_visible_in_tree())
 		chart.cell_pressed.emit(Vector2(forge) + Vector2(0.5, 0.5))
 		expect_empty(game.trail.route)

@@ -61,6 +61,17 @@ var _extent := Vector2i(1152, 648)
 @export_range(0, 5, 0.05, "suffix:s") var blocker_refresh_interval := 0.15
 
 @export_group("Ink")
+## Number of source cells represented by one displayed fog sample. Gameplay
+## queries keep their original coordinates even on a lower-resolution map.
+@export var partition_size := Vector2i.ONE:
+	set(value):
+		value = value.clampi(1, 16384)
+		if value == partition_size:
+			return
+		partition_size = value
+		if _field:
+			_bind(_field)
+		queue_redraw()
 @export var fog_color := Color("172035"):
 	set(value):
 		fog_color = value
@@ -93,6 +104,10 @@ var field: EdgarFogGrid:
 		_match_size()
 		queue_redraw()
 
+## Read-only view data. Use field for edits, visibility and saves.
+var display_field: EdgarFogGrid:
+	get: return _partition.field if _partition else field
+
 var grid_cols: int:
 	get: return ceili(float(width) / tile_size)
 var grid_rows: int:
@@ -104,6 +119,7 @@ var grid: PackedByteArray:
 
 var _last_cell := Vector2i.MAX
 var _field: EdgarFogGrid
+var _partition: EdgarFogPartition
 var _mask: Mask
 var _with_walls := false
 var _samples: Dictionary[Vector2i, bool] = {}
@@ -196,7 +212,8 @@ func _bind(value: EdgarFogGrid) -> void:
 	if _mask:
 		_mask.changed.disconnect(_on_changed)
 	_field = value
-	_mask = Mask.acquire(_field)
+	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
+	_mask = Mask.acquire(display_field)
 	_mask.changed.connect(_on_changed)
 
 
@@ -233,9 +250,9 @@ func _draw() -> void:
 		draw_rect(area, solid)
 		return
 	update_shader_grid_data()
-	if _field.base_state == EdgarFogGrid.State.EXPLORED:
+	if display_field.base_state == EdgarFogGrid.State.EXPLORED:
 		solid.a *= explored_opacity
-	elif _field.base_state == EdgarFogGrid.State.VISIBLE:
+	elif display_field.base_state == EdgarFogGrid.State.VISIBLE:
 		solid.a = 0.0
 	if _mask.patches.is_empty():
 		if solid.a > 0.0:
@@ -246,13 +263,18 @@ func _draw() -> void:
 			draw_rect(_region_rect(area, gap), solid)
 	for patch in _mask.patches.values():
 		var dest := _region_rect(area, patch.rect)
-		var source := Rect2(Mask.UV_START, dest.size / Mask.CELL_SPAN / tile_size)
+		var source := Rect2(Mask.UV_START, dest.size / Mask.CELL_SPAN / _sample_size())
 		draw_texture_rect_region(patch.texture, dest, source, fog_color, false, false)
 
 
+func _sample_size() -> Vector2:
+	return Vector2(partition_size) * tile_size
+
+
 func _region_rect(area: Rect2, cells: Rect2i) -> Rect2:
-	var start := area.position + Vector2(cells.position) * tile_size
-	return Rect2(start, (area.end - start).min(Vector2(cells.size) * tile_size))
+	var step := _sample_size()
+	var start := area.position + Vector2(cells.position) * step
+	return Rect2(start, (area.end - start).min(Vector2(cells.size) * step))
 
 
 ## Explicit flush for callers that need a texture before the next draw.

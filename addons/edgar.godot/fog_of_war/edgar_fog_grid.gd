@@ -66,6 +66,31 @@ func state_at(cell: Vector2i) -> State:
 	return State.EXPLORED if _explored[index >> 3] & bit else State.HIDDEN
 
 
+## A block is visible if any sample is visible, otherwise explored if any
+## sample is explored. Test both packed planes without copying the block.
+func strongest_state(cells: Rect2i) -> State:
+	var area := cells.intersection(Rect2i(Vector2i.ZERO, size))
+	if not area.has_area():
+		return State.HIDDEN
+	if _coverage.is_empty():
+		return _base
+	var explored := false
+	for y in range(area.position.y, area.end.y):
+		var first := y * size.x + area.position.x
+		var last := first + area.size.x - 1
+		for byte in range(first >> 3, (last >> 3) + 1):
+			var mask := 255
+			if byte == (first >> 3):
+				mask &= 255 << (first & 7)
+			if byte == (last >> 3):
+				mask &= (2 << (last & 7)) - 1
+			if _visible[byte] & mask:
+				return State.VISIBLE
+			if _explored[byte] & mask:
+				explored = true
+	return State.EXPLORED if explored else State.HIDDEN
+
+
 ## Interleave exploration and visibility bytes for columns [first, end).
 ## Column i starts at cell x = i * 8. Offset is in bytes.
 ## Repeat the nearest border cell outside the grid so filters can sample edges.
@@ -115,12 +140,17 @@ func copy_mask_row(first: int, end: int, y: int, target: PackedByteArray, offset
 
 
 func reset(revealed := false) -> void:
-	_base = State.VISIBLE if revealed else State.HIDDEN
+	fill(State.VISIBLE if revealed else State.HIDDEN)
+
+
+func fill(state: State) -> void:
+	if state < State.HIDDEN or state > State.VISIBLE:
+		return
+	_base = state
 	_coverage.clear()
 	_sight.clear()
-	var value := 255 if revealed else 0
-	_explored.fill(value)
-	_visible.fill(value)
+	_explored.fill(0 if state == State.HIDDEN else 255)
+	_visible.fill(255 if state == State.VISIBLE else 0)
 	changed.emit(Rect2i(Vector2i.ZERO, _size))
 
 
@@ -222,25 +252,48 @@ func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedBy
 	return true
 
 
+# Internal projections supply byte-aligned rows with known valid plane pairs.
+func _replace_rows(area: Rect2i, stride: int, explored: PackedByteArray, visible: PackedByteArray) -> void:
+	var memory := _copy_rows(explored, stride, Vector2i.ZERO, _explored, _size.x, area.position, area.size)
+	var sight := _copy_rows(visible, stride, Vector2i.ZERO, _visible, _size.x, area.position, area.size)
+	if memory or sight:
+		_notify(area, sight)
+
+
 static func _copy_rows(source: PackedByteArray, width: int, from: Vector2i,
-		target: PackedByteArray, stride: int, to: Vector2i, extent: Vector2i) -> void:
+		target: PackedByteArray, stride: int, to: Vector2i, extent: Vector2i) -> bool:
+	var modified := false
+	var empty := source.is_empty()
 	for row in extent.y:
 		var src := (from.y + row) * width + from.x
 		var dest := (to.y + row) * stride + to.x
 		var remaining := extent.x
+		if (src & 7) == 0 and (dest & 7) == 0:
+			while remaining >= 64:
+				var bits := 0 if empty else source.decode_u64(src >> 3)
+				if bits != target.decode_u64(dest >> 3):
+					target.encode_u64(dest >> 3, bits)
+					modified = true
+				remaining -= 64
+				src += 64
+				dest += 64
 		while remaining > 0:
 			var count := mini(remaining, 8 - (dest & 7))
 			var mask := (1 << count) - 1
 			var value := 0
-			if not source.is_empty():
+			if not empty:
 				value = source[src >> 3] >> (src & 7)
 				if (src & 7) + count > 8:
 					value |= source[(src >> 3) + 1] << (8 - (src & 7))
-			var old := target[dest >> 3] & ~(mask << (dest & 7))
-			target[dest >> 3] = old | ((value & mask) << (dest & 7))
+			var old := target[dest >> 3]
+			var next := (old & ~(mask << (dest & 7))) | ((value & mask) << (dest & 7))
+			if old != next:
+				target[dest >> 3] = next
+				modified = true
 			src += count
 			dest += count
 			remaining -= count
+	return modified
 
 
 func _reindex() -> void:
