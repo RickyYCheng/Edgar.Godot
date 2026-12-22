@@ -12,12 +12,26 @@ var operations: Dictionary[Variant, int] = {}
 var spaces: ConfigurationSpacesGrid2D
 var average_size: int
 var error := ""
+var no_solution := false
 
-func _init(description: LevelDescriptionGrid2D) -> void:
+# Preparation runs in deterministic units just like the search. Each unit
+# transforms one template or tests one pair of shapes on one graph edge.
+var _templates: Array[RoomTemplateGrid2D] = []
+var _cursor := 0
+var _pair := 0
+var _total_size := 0
+var _count := 0
+var _directed := false
+var _factory := ConfigurationSpacesGenerator.new()
+
+func _init(description: LevelDescriptionGrid2D, deferred := false) -> void:
 	level = description
-	error = _prepare()
+	error = _validate()
+	if not deferred:
+		while not prepare_next():
+			pass
 
-func _prepare() -> String:
+func _validate() -> String:
 	if not level or level.minimum_room_distance < 0:
 		return "Expected a level with nonnegative room distance."
 	for mode: int in [level.room_template_repeat_mode_default, level.room_template_repeat_mode_override]:
@@ -31,32 +45,79 @@ func _prepare() -> String:
 		return level.error
 	if not GraphUtils.is_graph_connected(collapsed):
 		return "The graph must be connected."
-	var factory := ConfigurationSpacesGenerator.new()
-	var total := 0
-	var count := 0
-	var directed := false
+	var seen := {}
+	for id: Variant in graph.vertices:
+		var templates := level.get_room_description(id).room_templates
+		if templates.is_empty():
+			return "A room needs at least one template."
+		for template in templates:
+			if not template:
+				return "Missing room template for room %s." % [id]
+			if not seen.has(template):
+				seen[template] = true
+				_templates.append(template)
+	return ""
+
+func prepare_next() -> bool:
+	if not error.is_empty():
+		return true
+	if not spaces:
+		if _cursor < _templates.size():
+			var template := _templates[_cursor]
+			_cursor += 1
+			var variants := _factory.get_room_template_instances(template)
+			if variants.is_empty():
+				error = _factory.error
+				return true
+			instances[template] = variants
+			for instance in variants:
+				var bounds := instance.room_shape.bounding_rectangle
+				_total_size += (bounds.width + bounds.height) / 2
+				_count += 1
+				for door in instance.door_lines:
+					if door.type != DoorType.UNDIRECTED:
+						_directed = true
+			return false
+		_templates.clear()
+		_factory = null
+		_cursor = 0
+		error = _configure()
+		return not error.is_empty()
+
+	var direct := _cursor < graph.edges.size()
+	if not direct and _cursor >= graph.edges.size() + collapsed.edges.size():
+		return true
+	var edge := graph.edges[_cursor] if direct else collapsed.edges[_cursor - graph.edges.size()]
+	if not direct and graph.has_edge(edge.from, edge.to):
+		_cursor += 1
+		return false
+	var first := shapes[edge.from]
+	var second := shapes[edge.to]
+	var a := ConfigurationGrid2D.new(edge.from, first[_pair / second.size()])
+	var b := ConfigurationGrid2D.new(edge.to, second[_pair % second.size()])
+	var space := spaces.get_configuration_space(a, b)
+	if not space:
+		error = spaces.error
+		return true
+	if not space.lines.is_empty():
+		_cursor += 1
+		_pair = 0
+		return false
+	_pair += 1
+	if _pair < first.size() * second.size():
+		return false
+	no_solution = true
+	var message := "No compatible doors for %s -> %s." if direct else "No feasible corridor between %s and %s."
+	error = message % [edge.from, edge.to]
+	return true
+
+func _configure() -> String:
+	average_size = _total_size / _count
 	for id: Variant in graph.vertices:
 		var choices: Array[RoomTemplateInstanceGrid2D] = []
 		for template in level.get_room_description(id).room_templates:
-			if not template:
-				return "Missing room template for room %s." % [id]
-			if not instances.has(template):
-				var variants := factory.get_room_template_instances(template)
-				if variants.is_empty():
-					return factory.error
-				instances[template] = variants
-				for instance in variants:
-					var bounds := instance.room_shape.bounding_rectangle
-					total += (bounds.width + bounds.height) / 2
-					count += 1
-					for door in instance.door_lines:
-						if door.type != DoorType.UNDIRECTED:
-							directed = true
 			choices.append_array(instances[template])
-		if choices.is_empty():
-			return "A room needs at least one template."
 		shapes[id] = choices
-	average_size = total / count
 	for constraint in level.constraints:
 		if not constraint or not graph.has_vertex(constraint.room) or fixed_shapes.has(constraint.room):
 			return "Invalid, unknown or duplicate fixed room."
@@ -77,28 +138,8 @@ func _prepare() -> String:
 	for id: Variant in fixed_shapes:
 		if not collapsed.has_vertex(id) and not graph.get_neighbors(id).all(func(key: Variant) -> bool: return fixed.has(key)):
 			return "A constrained corridor needs two fully fixed neighbors."
-	spaces = ConfigurationSpacesGrid2D.new(level, shapes, directed)
-	if not spaces.error.is_empty():
-		return spaces.error
-	for edge in graph.edges:
-		if not _can_connect(edge):
-			return spaces.error if not spaces.error.is_empty() else "No compatible doors for %s -> %s." % [edge.from, edge.to]
-	for edge in collapsed.edges:
-		if not graph.has_edge(edge.from, edge.to) and not _can_connect(edge):
-			return spaces.error if not spaces.error.is_empty() else "No feasible corridor between %s and %s." % [edge.from, edge.to]
+	spaces = ConfigurationSpacesGrid2D.new(level, shapes, _directed)
 	return spaces.error
-
-func _can_connect(edge: EdgarEdge) -> bool:
-	for first: RoomTemplateInstanceGrid2D in shapes[edge.from]:
-		for second: RoomTemplateInstanceGrid2D in shapes[edge.to]:
-			var a := ConfigurationGrid2D.new(edge.from, first)
-			var b := ConfigurationGrid2D.new(edge.to, second)
-			var space := spaces.get_configuration_space(a, b)
-			if not space:
-				return false
-			if not space.lines.is_empty():
-				return true
-	return false
 
 func get_chains(settings: GraphBasedGeneratorConfiguration) -> Array[EdgarChain]:
 	var result: Array[EdgarChain] = []

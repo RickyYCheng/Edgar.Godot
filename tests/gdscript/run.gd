@@ -44,6 +44,7 @@ func _init() -> void:
 	_suite(preload("test_spaces.gd"), 6, 43)
 	_suite(preload("test_generation.gd"), 11, 61)
 	_suite(preload("test_contracts.gd"), 14, 52)
+	_suite(preload("test_stepping.gd"), 7, 80)
 	var examples: Array[LevelDescriptionGrid2D] = [Fixtures.simple(), Fixtures.basics()]
 	for distance: int in [0,1,2,4]:
 		var spaced := Fixtures.corridors()

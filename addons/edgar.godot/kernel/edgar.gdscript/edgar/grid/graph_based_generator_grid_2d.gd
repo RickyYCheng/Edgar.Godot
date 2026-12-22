@@ -6,7 +6,7 @@ signal on_partial_valid(layout: LayoutGrid2D)
 signal on_valid(layout: LayoutGrid2D)
 signal on_simulated_annealing_event(event: SimulatedAnnealingEventArgs)
 
-const Event := SimulatedAnnealingEventArgs.Type
+const _ChainSearch := preload("../solver/chain_search.gd")
 
 var time_total := 0
 var iterations_count := 0
@@ -19,8 +19,16 @@ var _controller: EdgarLayoutController
 var _converter: BasicLayoutConverterGrid2D
 var _rng := RandomNumberGenerator.new()
 var _token: Callable
-var _start: int
 var _running := false
+var _advancing := false
+var _pending_cancel := false
+var _status := "idle"
+var _active_usec := 0
+var _slice_start := 0
+var _deadline := 0
+var _remaining := 0
+var _path: Array[_ChainSearch] = []
+var _result: LayoutGrid2D
 
 func _init(level_description: LevelDescriptionGrid2D, settings: GraphBasedGeneratorConfiguration = null) -> void:
 	_level = level_description
@@ -31,8 +39,10 @@ func inject_random_generator(random: RandomNumberGenerator) -> void:
 		_rng = random
 
 func set_cancellation_token(token: Callable) -> bool:
-	if _running or (token.is_valid() and _early_stop_enabled()):
-		error = "Cancellation and early stopping cannot be combined or changed during generation."
+	if _running:
+		return false
+	if token.is_valid() and _early_stop_enabled():
+		error = "Cancellation and early stopping cannot be combined."
 		return false
 	_token = token
 	return true
@@ -41,48 +51,180 @@ func _early_stop_enabled() -> bool:
 	return configuration.early_stop_if_iterations_exceeded >= 0 or configuration.early_stop_if_time_exceeded >= 0
 
 func generate_layout() -> LayoutGrid2D:
-	if _running:
-		error = "Recursive generation on the same instance is not supported."
+	if not begin_generation():
 		return null
+	var report := step(0x7fffffff, 0)
+	while not report.done:
+		report = step(0x7fffffff, 0)
+	return report.layout
+
+func begin_generation() -> bool:
+	if _running or _advancing:
+		return false
 	_running = true
+	_pending_cancel = false
+	_status = "running"
+	_active_usec = 0
 	iterations_count = 0
 	time_total = 0
-	error = _setup()
-	var result: LayoutGrid2D
-	if error.is_empty():
-		_start = Time.get_ticks_msec()
-		var layout: Dictionary = _data.fixed.duplicate() if _chains.is_empty() and not _stopped() else {}
-		while layout.is_empty() and not _stopped():
-			layout = _evolve(_data.fixed.duplicate(), 0)
-		time_total = Time.get_ticks_msec() - _start
-		if not layout.is_empty() and error.is_empty():
-			if layout.size() != _data.graph.vertices_count or _controller.get_energy(layout) != 0:
-				error = "Invalid final layout."
-			else:
-				result = _publish_valid(layout)
-	_running = false
-	return result
+	error = ""
+	return true
 
-## Each conversion owns its rooms, outlines and door pairs. Template definitions,
-## sockets and user-provided IDs retain their input identity.
-func _publish_valid(layout: Dictionary) -> LayoutGrid2D:
+func is_generating() -> bool:
+	return _running
+
+func cancel_generation() -> void:
+	if not _running:
+		return
+	_stop("cancelled", "Cancelled.")
+	if not _advancing:
+		_release()
+		_pending_cancel = true
+
+## Advance one cooperative slice. The iteration cap is exact. The time limit
+## is checked between operations and zero disables the slice clock.
+func step(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+	if _pending_cancel:
+		_pending_cancel = false
+		return _report("cancelled", true, null, error)
+	if not _running:
+		return {"done": true, "status": "idle", "iterations": 0, "elapsed_ms": 0, "layout": null}
+	if _advancing:
+		return _report("running", false, null, "Cannot step from a generation callback.")
+	if max_iterations < 1 or max_iterations > 0x7fffffff or max_milliseconds < 0 or max_milliseconds > 0x7fffffff:
+		return _report("invalid_budget", false, null, "Expected 1..2147483647 iterations and 0..2147483647 milliseconds.")
+
+	_advancing = true
+	_remaining = max_iterations
+	_slice_start = Time.get_ticks_usec()
+	_deadline = _slice_start + max_milliseconds * 1000 if max_milliseconds else 0
+	while not _stopped() and _remaining > 0 and (not _deadline or Time.get_ticks_usec() < _deadline):
+		if not _controller:
+			var problem := _setup()
+			if not problem.is_empty():
+				_stop("no_solution" if _data and _data.no_solution else "error", problem)
+			elif _controller and _chains.is_empty() and not _stopped():
+				_finish(_data.fixed)
+		else:
+			_advance()
+	_active_usec += Time.get_ticks_usec() - _slice_start
+	time_total = _active_usec / 1000
+	_advancing = false
+	var report := _report(_status, _status != "running", _result, error)
+	if report.done:
+		_release()
+	return report
+
+func _report(status: String, done: bool, layout: LayoutGrid2D = null, message := "") -> Dictionary:
+	var report := {"done": done, "status": status, "iterations": iterations_count, "elapsed_ms": time_total, "layout": layout}
+	if not message.is_empty():
+		report.error = message
+	return report
+
+func _release() -> void:
+	_path.clear()
+	_chains = []
+	_controller = null
+	_converter = null
+	_data = null
+	_result = null
+	_running = false
+
+func _elapsed_usec() -> int:
+	return _active_usec + (Time.get_ticks_usec() - _slice_start if _advancing else 0)
+
+func _stop(status: String, message: String) -> void:
+	_status = status
+	error = message
+
+func _stopped() -> bool:
+	if _status != "running":
+		return true
+	if _controller and not _controller.error.is_empty():
+		_stop("error", _controller.error)
+	elif _data and _data.spaces and not _data.spaces.error.is_empty():
+		_stop("error", _data.spaces.error)
+	elif _token.is_valid() and _token.call():
+		_token = Callable()
+		_stop("cancelled", "Cancelled.")
+	elif configuration.early_stop_if_iterations_exceeded >= 0 and iterations_count > configuration.early_stop_if_iterations_exceeded:
+		_stop("iteration_limit", "Iteration limit exceeded.")
+	elif configuration.early_stop_if_time_exceeded >= 0 and _elapsed_usec() >= configuration.early_stop_if_time_exceeded * 1000:
+		_stop("time_limit", "Time limit exceeded.")
+	return _status != "running"
+
+func _advance() -> void:
+	if _path.is_empty():
+		_push(_data.fixed)
+	var frame := _path.back() as _ChainSearch
+	match frame.advance():
+		_ChainSearch.Result.FOUND:
+			if _stopped():
+				return
+			if _path.size() == _chains.size():
+				_finish(frame.result)
+			else:
+				_push(frame.result)
+		_ChainSearch.Result.EXHAUSTED:
+			_path.pop_back()
+
+func _push(initial: Dictionary) -> void:
+	var frame := _ChainSearch.new(initial, _chains[_path.size()], _controller, configuration, _rng)
+	frame.perturbed.connect(_perturbed)
+	frame.partial_valid.connect(_partial)
+	frame.annealed.connect(_event)
+	_path.append(frame)
+
+func _finish(layout: Dictionary) -> void:
+	if layout.size() != _data.graph.vertices_count or _controller.get_energy(layout) != 0:
+		_stop("no_solution", "Invalid final layout.")
+		return
 	if on_valid.has_connections():
-		var snapshot := _converter.convert(layout)
+		var snapshot := _snapshot(layout, true)
 		if not snapshot:
-			error = _converter.error
-			return null
+			return
 		on_valid.emit(snapshot)
-	var result := _converter.convert(layout)
-	if not result:
-		error = _converter.error
-	return result
+		if _status != "running":
+			return
+	_result = _converter.convert(layout)
+	if not _result:
+		_stop("no_solution", _converter.error)
+		return
+	_status = "success"
+
+## Observers receive independent objects without advancing the search RNG.
+func _snapshot(layout: Dictionary, doors: bool) -> LayoutGrid2D:
+	var state := _rng.state
+	var snapshot := _converter.convert(layout, doors)
+	_rng.state = state
+	if not snapshot:
+		_stop("error", _converter.error)
+	return snapshot
+
+func _perturbed(layout: Dictionary) -> void:
+	_remaining -= 1
+	iterations_count += 1
+	if on_perturbed.has_connections():
+		on_perturbed.emit(_snapshot(layout, false))
+
+func _partial(layout: Dictionary) -> void:
+	if on_partial_valid.has_connections():
+		on_partial_valid.emit(_snapshot(layout, true))
+
+func _event(kind: SimulatedAnnealingEventArgs.Type, chain: EdgarChain, iterations: int, previous: int, generated: int) -> void:
+	if _status == "running" and on_simulated_annealing_event.has_connections():
+		on_simulated_annealing_event.emit(SimulatedAnnealingEventArgs.new(kind, chain.number, iterations, previous, generated))
 
 func _setup() -> String:
-	if _token.is_valid() and _early_stop_enabled():
-		return "Cancellation and early stopping cannot be combined."
-	if not configuration.simulated_annealing_configuration or configuration.simulated_annealing_max_branching < 1:
-		return "Invalid annealing settings."
-	_data = LevelGeometryData.new(_level)
+	if not _data:
+		if _token.is_valid() and _early_stop_enabled():
+			return "Cancellation and early stopping cannot be combined."
+		if not configuration.simulated_annealing_configuration or configuration.simulated_annealing_max_branching < 1:
+			return "Invalid annealing settings."
+		_data = LevelGeometryData.new(_level, true)
+		return _data.error
+	if not _data.prepare_next():
+		return ""
 	if not _data.error.is_empty():
 		return _data.error
 	_chains = _make_chains()
@@ -95,149 +237,9 @@ func _setup() -> String:
 	_controller = EdgarLayoutController.new(_data, configuration, _rng)
 	_converter = BasicLayoutConverterGrid2D.new(_data, _rng)
 	if _controller.get_energy(_data.fixed) != 0:
+		_data.no_solution = true
 		return "Fixed rooms violate placement constraints."
 	return _data.spaces.error
 
 func _make_chains() -> Array[EdgarChain]:
 	return _data.get_chains(configuration)
-
-func _check_clock() -> bool:
-	return iterations_count % 100 == 0
-
-func _stopped() -> bool:
-	if not error.is_empty():
-		return true
-	if not _controller.error.is_empty():
-		error = _controller.error
-	elif not _data.spaces.error.is_empty():
-		error = _data.spaces.error
-	elif _token.is_valid() and _token.call():
-		error = "Cancelled."
-		_token = Callable()
-	elif configuration.early_stop_if_iterations_exceeded >= 0 and iterations_count > configuration.early_stop_if_iterations_exceeded:
-		error = "Iteration limit exceeded."
-	elif configuration.early_stop_if_time_exceeded >= 0 and _check_clock() and Time.get_ticks_msec() - _start > configuration.early_stop_if_time_exceeded:
-		error = "Time limit exceeded."
-	return not error.is_empty()
-
-func _perturbed(layout: Dictionary) -> bool:
-	iterations_count += 1
-	if on_perturbed.has_connections():
-		on_perturbed.emit(_converter.convert(layout, false))
-	return _stopped()
-
-func _event(kind: SimulatedAnnealingEventArgs.Type, chain: EdgarChain, iterations: int, previous: int, generated: int) -> void:
-	if on_simulated_annealing_event.has_connections():
-		on_simulated_annealing_event.emit(SimulatedAnnealingEventArgs.new(kind, chain.number, iterations, previous, generated))
-
-func _descend(layout: Dictionary, depth: int) -> Dictionary:
-	if _stopped():
-		return {}
-	if depth + 1 == _chains.size():
-		return layout
-	return _evolve(layout, depth + 1)
-
-func _greedy(initial: Dictionary, depth: int, chain: EdgarChain) -> Dictionary:
-	var iterations := 0
-	var previous := 0
-	for attempt in 2:
-		var layout := initial.duplicate()
-		if not _controller.add_chain(layout, chain, false):
-			return {}
-		iterations += _controller.trials
-		if _perturbed(layout):
-			return {}
-		if _controller.get_energy(layout) == 0 and _controller.add_chain(layout, chain, true):
-			if _perturbed(layout):
-				return {}
-			_event(Event.LAYOUT_GENERATED, chain, iterations, previous, -1)
-			previous = iterations
-			var result := _descend(layout, depth)
-			if not result.is_empty() or _stopped():
-				return result
-		_event(Event.OUT_OF_ITERATIONS, chain, iterations, previous, -1)
-		previous = iterations
-	return {}
-
-func _should_restart(failures: int) -> bool:
-	return (failures > 8 and _rng.randi_range(0, 1) == 0) or (failures > 6 and _rng.randi_range(0, 2) == 0) \
-		or (failures > 4 and _rng.randi_range(0, 4) == 0) or (failures > 2 and _rng.randi_range(0, 6) == 0)
-
-## Depth-first planner: each recursive call suspends its parent's annealing
-## schedule until the child succeeds or exhausts its alternatives.
-func _evolve(initial: Dictionary, depth: int) -> Dictionary:
-	var chain := _chains[depth]
-	var settings := configuration.simulated_annealing_configuration.get_configuration(chain.number)
-	if not chain.is_from_face and settings.handle_trees_greedily:
-		return _greedy(initial, depth, chain)
-	var current := initial.duplicate()
-	if not _controller.add_chain(current, chain, false):
-		return {}
-	var components: Dictionary[Variant, EnergyData] = {}
-	var energy := _controller.get_energy(current, components)
-	var temperature := -1.0 / log(0.2)
-	var ratio := pow((-1.0 / log(0.01)) / temperature, 1.0 / maxi(1, settings.cycles - 1))
-	var average := 0.0
-	var accepted := 1
-	var successes: Array[Dictionary] = []
-	var failures := 0
-	var stage_two_failures := 0
-	var iterations := 0
-	var previous := 0
-	for cycle in settings.cycles:
-		if _should_restart(failures):
-			_event(Event.RANDOM_RESTART, chain, iterations, previous, successes.size())
-			return {}
-		if iterations - previous > settings.max_iterations_without_success or stage_two_failures > settings.max_stage_two_failures:
-			break
-		var generated := false
-		for trial in settings.trials_per_cycle:
-			if _stopped():
-				return {}
-			if stage_two_failures > settings.max_stage_two_failures:
-				break
-			iterations += 1
-			var candidate := current.duplicate()
-			_controller.perturb(candidate, chain)
-			var updated := components.duplicate()
-			var next := _controller.update_energy(current, candidate, updated, energy)
-			if _perturbed(candidate):
-				return {}
-			if next == 0 and _different(candidate, successes):
-				var completed := candidate.duplicate()
-				if _controller.add_chain(completed, chain, true):
-					successes.append(completed)
-					generated = true
-					if on_partial_valid.has_connections():
-						on_partial_valid.emit(_converter.convert(completed))
-					_event(Event.LAYOUT_GENERATED, chain, iterations, previous, successes.size())
-					var result := _descend(completed, depth)
-					if not result.is_empty() or _stopped():
-						return result
-					previous = iterations
-					stage_two_failures = 0
-					if successes.size() >= configuration.simulated_annealing_max_branching:
-						return {}
-				else:
-					stage_two_failures += 1
-					_event(Event.STAGE_TWO_FAILURE, chain, iterations, previous, successes.size())
-			var delta := next - energy
-			if delta > 0 and iterations == 1:
-				average = delta * 15.0
-			if delta <= 0 or (average > 0 and _rng.randf() < exp(-delta / (average * temperature))):
-				accepted += 1
-				average += (absf(delta) - average) / accepted
-				current = candidate
-				components = updated
-				energy = next
-		if not generated:
-			failures += 1
-		temperature *= ratio
-	_event(Event.OUT_OF_ITERATIONS, chain, iterations, previous, successes.size())
-	return {}
-
-func _different(candidate: Dictionary, successes: Array[Dictionary]) -> bool:
-	for previous in successes:
-		if not _controller.are_different_enough(candidate, previous):
-			return false
-	return true

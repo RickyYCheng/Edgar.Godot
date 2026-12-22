@@ -7,8 +7,11 @@ var _reserve := RoomTemplateGrid2D.new(PolygonGrid2D.get_square(140), SimpleDoor
 var _membership: Dictionary[Variant, int] = {}
 var _inner_start: int
 
-func _check_clock() -> bool:
-	return true
+var _inner: GraphBasedGeneratorGrid2D
+var _initial: Dictionary
+var _visible: Dictionary
+var _parents: Array[Dictionary] = []
+var _backtracking := false
 
 func _make_chains() -> Array[EdgarChain]:
 	var result: Array[EdgarChain] = []
@@ -44,9 +47,33 @@ func _make_chains() -> Array[EdgarChain]:
 	return result
 
 func _inner_cancelled() -> bool:
-	return _stopped() or Time.get_ticks_msec() - _inner_start > 3500
+	return _stopped() or _elapsed_usec() - _inner_start > 3500000
 
-func _evolve(initial: Dictionary, depth: int) -> Dictionary:
+func _advance() -> void:
+	if _backtracking:
+		_perturbed(_parents.pop_back())
+		_backtracking = not _parents.is_empty()
+		return
+	if not _inner:
+		_start_cluster(_data.fixed if _parents.is_empty() else _initial, _parents.size())
+		return
+
+	# Charge inner work to the slice, but only publish outer perturbations.
+	var before := _inner.iterations_count
+	var report := _inner.step(1, 1 if _deadline else 0)
+	_remaining -= _inner.iterations_count - before
+	if not report.done or _stopped():
+		return
+	if not report.layout:
+		if _parents.is_empty() and report.status != "cancelled":
+			_stop(report.status, _inner.error)
+		_inner = null
+		_backtracking = not _parents.is_empty()
+		return
+	_inner = null
+	_complete_cluster(report.layout)
+
+func _start_cluster(initial: Dictionary, depth: int) -> void:
 	var inner_level := LevelDescriptionGrid2D.new()
 	inner_level.minimum_room_distance = _level.minimum_room_distance
 	inner_level.room_template_repeat_mode_default = _level.room_template_repeat_mode_default
@@ -72,21 +99,18 @@ func _evolve(initial: Dictionary, depth: int) -> Dictionary:
 	for edge in _data.graph.edges:
 		if included.has(edge.from) and included.has(edge.to):
 			inner_level.add_connection(edge.from, edge.to)
-	var visible: Dictionary = {}
+	_visible = {}
 	for id: Variant in initial:
 		if _membership[id] < depth:
-			visible[id] = initial[id]
-	if _perturbed(visible):
-		return {}
-	var inner := GraphBasedGeneratorGrid2D.new(inner_level)
-	inner.inject_random_generator(_rng)
-	inner.set_cancellation_token(_inner_cancelled)
-	_inner_start = Time.get_ticks_msec()
-	var solved := inner.generate_layout()
-	if not solved:
-		if inner.error != "Cancelled." and depth == 0:
-			error = inner.error
-		return {}
+			_visible[id] = initial[id]
+	_inner = GraphBasedGeneratorGrid2D.new(inner_level)
+	_inner.inject_random_generator(_rng)
+	_inner.set_cancellation_token(_inner_cancelled)
+	_inner_start = _elapsed_usec()
+	_inner.begin_generation()
+	_perturbed(_visible)
+
+func _complete_cluster(solved: LayoutGrid2D) -> void:
 	var next: Dictionary = {}
 	for room in solved.rooms:
 		var shape: RoomTemplateInstanceGrid2D
@@ -98,11 +122,22 @@ func _evolve(initial: Dictionary, depth: int) -> Dictionary:
 					shape = actual
 					break
 		if not shape:
-			error = "Inner generator returned an unknown shape."
-			return {}
+			_stop("error", "Inner generator returned an unknown shape.")
+			return
 		next[room.room] = ConfigurationGrid2D.new(room.room, shape, room.position + room.outline.bounding_rectangle.a)
-	var result := _descend(next, depth)
-	# The outer evolver resumes after its yield only on backtracking.
-	if result.is_empty() and not _stopped():
-		_perturbed(visible)
-	return result
+	if _parents.size() + 1 == _chains.size():
+		_finish(next)
+	else:
+		_parents.append(_visible)
+		_initial = next
+
+func _release() -> void:
+	if _inner:
+		_inner.cancel_generation()
+		_inner = null
+	_parents.clear()
+	_membership.clear()
+	_visible = {}
+	_initial = {}
+	_backtracking = false
+	super()

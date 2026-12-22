@@ -1,6 +1,8 @@
 class_name EdgarLayoutController
 extends RefCounted
 
+const _Doors := preload("door_choices.gd")
+
 var error := ""
 var trials := 0
 var _data: LevelGeometryData
@@ -46,61 +48,100 @@ func _neighbors(layout: Dictionary, id: Variant, corridor: bool) -> Array[Config
 	return result
 
 func add_chain(layout: Dictionary, chain: EdgarChain, corridors: bool) -> bool:
-	trials = 0
-	# Only the base controller can substitute bounded scoring for node_energy().
-	var use_bounds: bool = get_script() == EdgarLayoutController
+	var total := 0
 	for id: Variant in chain.nodes:
-		if _data.collapsed.has_vertex(id) == corridors or layout.has(id):
-			continue
-		var neighbors := _neighbors(layout, id, corridors)
-		if corridors and neighbors.size() != 2:
+		if not add_room(layout, id, corridors):
+			trials += total
 			return false
-		var shapes := get_possible_shapes(layout, id, not _settings.throw_if_repeat_mode_not_satisfied)
-		if shapes.is_empty():
+		total += trials
+	trials = total
+	return true
+
+# A chain can yield inside a single large shape/position sweep. Keep the
+# shuffled candidates so resuming consumes exactly the same random draws.
+class Placement:
+	var neighbors: Array[ConfigurationGrid2D]
+	var shapes: Array[RoomTemplateInstanceGrid2D]
+	var positions: Array[Vector2i]
+	var best: ConfigurationGrid2D
+	var candidate: ConfigurationGrid2D
+	var best_energy := INF
+	var shape_index := 0
+	var position_index := 0
+	var placed: Array
+	var bounds: Array[Rect2i]
+	var use_bounds := false
+	var trials := 0
+	var success := false
+
+func add_room(layout: Dictionary, id: Variant, corridors: bool) -> bool:
+	var placement := Placement.new()
+	while not advance_placement(placement, layout, id, corridors):
+		pass
+	trials = placement.trials
+	return placement.success
+
+func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: bool) -> bool:
+	if p.shapes.is_empty():
+		if _data.collapsed.has_vertex(id) == corridor or layout.has(id):
+			p.success = true
+			return true
+		p.neighbors = _neighbors(layout, id, corridor)
+		if corridor and p.neighbors.size() != 2:
+			return true
+		p.shapes = get_possible_shapes(layout, id, not _settings.throw_if_repeat_mode_not_satisfied)
+		if p.shapes.is_empty():
 			error = "Cannot satisfy template repeat mode for room %s." % [id]
-			return false
-		EdgarRandom.shuffle(shapes, _rng)
-		if neighbors.is_empty():
-			var template := shapes[0].room_template
+			return true
+		EdgarRandom.shuffle(p.shapes, _rng)
+		if p.neighbors.is_empty():
+			var template := p.shapes[0].room_template
 			if not _data.fixed_shapes.has(id):
 				var options := _data.level.get_room_description(id).room_templates
 				template = options[_rng.randi_range(0, options.size() - 1)]
-			for shape in shapes:
+			for shape in p.shapes:
 				if shape.room_template == template:
 					layout[id] = ConfigurationGrid2D.new(id, shape)
+					p.trials = 1
+					p.success = true
 					break
-			trials += 1
+			return true
+		# An override of node_energy() must see every tested candidate.
+		p.use_bounds = get_script() == EdgarLayoutController
+		if p.use_bounds:
+			p.placed = layout.values()
+			p.bounds = _placement_bounds(id, p.placed)
+	if p.position_index == p.positions.size():
+		if p.shape_index == p.shapes.size():
+			if not corridor:
+				layout[id] = p.best if p.best else ConfigurationGrid2D.new(id, p.shapes[0])
+				p.success = true
+			return true
+		p.candidate = ConfigurationGrid2D.new(id, p.shapes[p.shape_index])
+		p.shape_index += 1
+		var space := _data.spaces.get_maximum_intersection(p.candidate, p.neighbors)
+		if space and (not corridor or space.configurations_satisfied == 2):
+			p.positions = space.shuffle_and_sample_positions(20, _rng)
+			p.position_index = 0
+		return false
+
+	var certified := corridor and _settings.optimize_corridor_constraints
+	for index in range(p.position_index, mini(p.positions.size(), p.position_index + 8)):
+		p.trials += 1
+		p.position_index += 1
+		p.candidate.position = p.positions[index]
+		if corridor and not _Doors.can_open(_data.spaces, p.candidate, p.neighbors[0], p.neighbors[1]):
 			continue
-		var best: ConfigurationGrid2D
-		var best_energy := INF
-		var placed: Array
-		var bounds: Array[Rect2i]
-		if use_bounds:
-			placed = layout.values()
-			bounds = _placement_bounds(id, placed)
-		for shape in shapes:
-			var candidate := ConfigurationGrid2D.new(id, shape)
-			var space := _data.spaces.get_maximum_intersection(candidate, neighbors)
-			if not space or (corridors and space.configurations_satisfied != 2):
-				continue
-			for position in space.shuffle_and_sample_positions(20, _rng):
-				trials += 1
-				candidate.position = position
-				# A full intersection already certifies both corridor doors.
-				var certified := corridors and _settings.optimize_corridor_constraints
-				var energy := (_sample_energy(placed, bounds, candidate, certified)
-					if use_bounds else node_energy(layout, candidate, certified))
-				if energy < best_energy:
-					best_energy = energy
-					best = ConfigurationGrid2D.new(id, shape, position)
-				if best_energy == 0:
-					break
-			if best_energy == 0:
-				break
-		if corridors and best_energy != 0:
-			return false
-		layout[id] = best if best else ConfigurationGrid2D.new(id, shapes[0])
-	return true
+		var energy := (_sample_energy(p.placed, p.bounds, p.candidate, certified)
+			if p.use_bounds else node_energy(layout, p.candidate, certified))
+		if energy == 0:
+			layout[id] = p.candidate
+			p.success = true
+			return true
+		if energy < p.best_energy:
+			p.best_energy = energy
+			p.best = ConfigurationGrid2D.new(id, p.candidate.room_shape, p.candidate.position)
+	return false
 
 ## Keep enough signed range for differences of two world coordinates and
 ## Rect2i.grow(). An empty box requests the original pair calculation.
