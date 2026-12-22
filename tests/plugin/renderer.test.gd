@@ -234,3 +234,85 @@ func test_async_random_graph_uses_the_current_link_seed() -> void:
 	var second := await example.generate_layout_async()
 	expect(not second.is_empty() and links != example.links)
 	example.free()
+
+
+func test_generator_listener_can_supersede_a_renderer_request() -> void:
+	for asynchronous in [false, true]:
+		var host := _host()
+		Vest.get_tree().root.add_child(host)
+		var drawn := []
+		var replacement := []
+		host.render_completed.connect(func(): drawn.append(host.layout))
+		host.generator.generation_finished.connect(func(_report):
+			host.seed = 17
+			replacement.append(host.generate_and_render())
+			replacement.append(host.layout), CONNECT_ONE_SHOT)
+		if asynchronous:
+			expect_not(await host.generate_and_render_async(1, 0))
+		else:
+			expect_not(host.generate_and_render())
+		expect_equal(replacement.size(), 2)
+		expect(replacement[0])
+		expect(is_same(host.layout, replacement[1]))
+		expect_equal(drawn.size(), 1)
+		host.free()
+
+
+func test_generator_listener_can_invalidate_a_completed_layout_before_publication() -> void:
+	for asynchronous in [false, true]:
+		var host := _host()
+		Vest.get_tree().root.add_child(host)
+		expect(host.generate_and_render())
+		var before := host.layout
+		var changes := []
+		host.layout_generated.connect(func(_layout): changes.append("layout"))
+		host.render_completed.connect(func(): changes.append("draw"))
+		for reason in ["seed", "level", "exit", "queue_free"]:
+			var invalidate := func(_report):
+				match reason:
+					"seed": host.seed = 17
+					"level": host.level = GRAPH.duplicate() as EdgarGraphResource
+					"exit": Vest.get_tree().root.remove_child(host)
+					"queue_free": host.queue_free()
+			host.generator.generation_finished.connect(invalidate, CONNECT_ONE_SHOT)
+			if asynchronous:
+				expect_not(await host.generate_and_render_async(1, 0))
+			else:
+				expect_not(host.generate_and_render())
+			expect(is_same(before, host.layout))
+			if reason == "exit":
+				Vest.get_tree().root.add_child(host)
+		expect(changes.is_empty())
+		host.free()
+
+
+func test_cancellation_listener_can_clear_the_level_or_restart_with_the_new_seed() -> void:
+	for action in ["seed", "level", "restart"]:
+		var host := _host()
+		Vest.get_tree().root.add_child(host)
+		var pending := []
+		_render_async(host, pending)
+		var cancelled := []
+		var on_finished := func(report):
+			cancelled.append(report.status)
+			if action == "restart":
+				host.generate_layout()
+			else:
+				host.level = null
+		host.generator.generation_finished.connect(on_finished, CONNECT_ONE_SHOT)
+		if action == "level":
+			host.level = GRAPH.duplicate() as EdgarGraphResource
+		else:
+			host.seed = 137
+		expect_equal(cancelled, ["cancelled"])
+		expect_equal(pending, [false])
+		if action == "restart":
+			var reference := _host()
+			reference.seed = 137
+			reference.generate_layout()
+			expect_equal(host.layout, reference.layout)
+			expect_equal(host.generator.generate_layout(), reference.generator.generate_layout())
+			reference.free()
+		else:
+			expect(host.generator == null and host.level == null)
+		host.free()
