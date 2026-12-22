@@ -7,7 +7,7 @@ extends Node
 
 signal connected
 signal disconnected(message: String)
-signal map_received(map_seed: int, generation: int)
+signal map_received(map_seed: int, generation: int, stamp: int)
 signal move_requested(direction: Vector2i)
 signal state_received(host: Vector2i, guest: Vector2i, keys: int, won: bool, timing: int, acknowledged: bool)
 signal fog_received(packet: PackedByteArray)
@@ -125,22 +125,23 @@ func _wrong_page() -> void:
 	close("OPEN THE SAME EXAMPLE ON BOTH SIDES")
 
 
-func send_map(map_seed: int, epoch: int, host: Vector2i, other: Vector2i,
+func send_map(map_seed: int, epoch: int, stamp: int, host: Vector2i, other: Vector2i,
 		keys: int, won: bool, timing: int) -> void:
 	_discard_state()
 	generation = epoch
-	_begin.rpc_id(remote_id, map_seed, _pack_state(host, other, keys, won, timing, false))
+	_begin.rpc_id(remote_id, map_seed, stamp, _pack_state(host, other, keys, won, timing, false))
 
 
 @rpc("authority", "call_remote", "reliable")
-func _begin(map_seed: int, initial: PackedByteArray) -> void:
+func _begin(map_seed: int, stamp: int, initial: PackedByteArray) -> void:
 	if not guest or initial.size() != STATE_BYTES:
 		return
 	remote_id = 1
 	generation = initial.decode_u32(0)
 	waiting = false
-	map_received.emit(map_seed, generation)
-	_state(initial)
+	map_received.emit(map_seed, generation, stamp)
+	if guest and paired:
+		_state(initial)
 
 
 func request_move(dir: Vector2i) -> void:

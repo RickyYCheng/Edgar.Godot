@@ -16,3 +16,4 @@ script = ExtResource("3")
 script = ExtResource("4")
 interval = 0.5
 max_packet_bytes = 128
+max_bytes_per_second = 4096

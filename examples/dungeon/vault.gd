@@ -34,6 +34,21 @@ func _init(layout: Dictionary, offset: Vector2i) -> void:
 			obstacles[centers[id] + Vector2i(2 * side, -2)] = true
 
 
+# Compare the walkable map on join, independent of template paths, backend
+# and the order in which rooms were returned.
+func layout_stamp() -> int:
+	var cells := floor_map.cells.keys()
+	cells.sort()
+	var layout := [entry, exit, keys]
+	for point: Vector2i in cells:
+		var edges := int(floor_map.can_step(point, point + Vector2i.RIGHT)) \
+				| (int(floor_map.can_step(point, point + Vector2i.DOWN)) << 1)
+		layout.append(point)
+		layout.append(floor_map.room_at(point))
+		layout.append(edges | (int(obstacles.has(point)) << 2))
+	return hash(layout)
+
+
 static func pixel(cell: Vector2i) -> Vector2:
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * TILE
 

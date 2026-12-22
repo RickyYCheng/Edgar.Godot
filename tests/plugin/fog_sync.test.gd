@@ -413,3 +413,208 @@ func test_custom_codec_and_explicit_snapshots_survive_unchanged_passes() -> void
 	expect_equal(reader.revision, 5)
 	sender.free()
 	reader.free()
+
+
+class MeteredSender extends EdgarFogSync:
+	var now := 0
+
+	func _clock_usec() -> int:
+		return now
+
+	func tick(ms: int) -> void:
+		now += ms * 1000
+		_process(ms / 1000.0)
+
+
+func _metered(source: EdgarFogGrid) -> MeteredSender:
+	var sender := MeteredSender.new()
+	sender.max_packet_bytes = 64
+	sender.max_bytes_per_second = 640
+	sender.timing = EdgarFogSync.Timing.MANUAL
+	sender.codec.compress = false
+	sender.bind_field(source)
+	return sender
+
+
+func test_paced_manual_flush_is_atomic_and_keeps_later_edits_pending() -> void:
+	var source := _sample()
+	var initial := _sample()
+	var sender := _metered(source)
+	var reader := EdgarFogSync.new()
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	var packets: Array[PackedByteArray] = []
+	var reports := []
+	sender.packet_ready.connect(packets.append)
+	sender.packet_ready.connect(reader.receive_packet)
+	sender.published.connect(func(rev, count, bytes): reports.append([rev, count, bytes]))
+	var total := sender.flush()
+	expect(total > 128)
+	expect_equal(packets.size(), 1)
+	expect(sender.transmitting and sender.pending and sender.is_processing())
+	source.paint_circle(Vector2i.ZERO)
+	sender.tick(99)
+	expect_equal(packets.size(), 1)
+	sender.tick(1)
+	expect_equal(packets.size(), 2)
+	for i in 15:
+		if not sender.transmitting:
+			break
+		expect_equal(reader.revision, 0)
+		expect_equal(reader.field.uniform_state, State.HIDDEN)
+		expect_empty(reports)
+		sender.tick(100)
+	expect_equal(reports, [[1, packets.size(), total]])
+	var sent := 0
+	for packet in packets:
+		sent += packet.size()
+	expect_equal(sent, total)
+	expect(_same(initial, reader.field))
+	expect(sender.pending and not sender.transmitting)
+	expect_not(sender.is_processing())
+	expect(sender.flush() > 0)
+	sender.tick(1000)
+	expect(_same(source, reader.field))
+	expect_not(sender.pending)
+	expect_equal(reports.size(), 2)
+	sender.free()
+	reader.free()
+
+
+func test_busy_publisher_coalesces_updates_and_paces_requested_snapshots() -> void:
+	var field := _sample()
+	var sender := _metered(field)
+	var reader := EdgarFogSync.new()
+	reader.bind_field(EdgarFogGrid.new(field.size), 0, false)
+	var packets: Array[PackedByteArray] = []
+	sender.packet_ready.connect(packets.append)
+	sender.packet_ready.connect(reader.receive_packet)
+	sender.flush()
+	for i in 25:
+		field.paint_circle(Vector2i(i, 0))
+		expect_equal(sender.flush(i == 20), 0)
+	expect_equal(packets.size(), 1)
+	sender.tick(60000)
+	# Even after a minute of inactivity, at most 100 ms of credit plus one packet.
+	expect_equal(packets.size(), 3)
+	for i in 30:
+		if not sender.pending:
+			break
+		sender.tick(100)
+	expect_not(sender.is_processing())
+	expect_equal(reader.revision, 2)
+	expect_equal(sender.revision, 2)
+	expect(_same(field, reader.field))
+	var serial := 1
+	for packet in packets:
+		var next := packet.decode_u32(8)
+		expect(next >= serial)
+		serial = next
+		expect(bool(packet.decode_u32(12) & EdgarFogSync.FULL))
+	sender.free()
+	reader.free()
+
+
+func test_switch_streams_and_change_budget_while_fragmented() -> void:
+	var field := _sample()
+	var sender := _metered(field)
+	var packets: Array[PackedByteArray] = []
+	var reader := EdgarFogSync.new()
+	reader.bind_field(EdgarFogGrid.new(field.size), 0, false)
+	sender.packet_ready.connect(packets.append)
+	sender.packet_ready.connect(reader.receive_packet)
+	sender.flush()
+	var stale := packets.front() as PackedByteArray
+	expect_equal(reader.revision, 0)
+	field.reset(true)
+	sender.bind_field(field, 7)
+	reader.bind_field(EdgarFogGrid.new(field.size), 7, false)
+	sender.flush()
+	expect_equal(packets.size(), 1)
+	expect_not(reader.receive_packet(stale))
+	sender.tick(100)
+	expect_equal(packets.size(), 2)
+	expect_equal(packets[1].decode_u32(4), 7)
+	sender.max_bytes_per_second = 0
+	sender.tick(0)
+	expect_equal(reader.revision, 1)
+	expect(_same(field, reader.field))
+	expect_not(sender.pending)
+	sender.free()
+	reader.free()
+
+
+func test_late_join_mid_transfer_and_interval_edits_converge() -> void:
+	var field := _sample()
+	var sender := _metered(field)
+	var a := EdgarFogSync.new()
+	var b := EdgarFogSync.new()
+	a.bind_field(EdgarFogGrid.new(field.size), 0, false)
+	b.bind_field(EdgarFogGrid.new(field.size), 0, false)
+	sender.packet_ready.connect(a.receive_packet)
+	sender.timing = EdgarFogSync.Timing.INTERVAL
+	sender.interval = 0.5
+	sender.tick(500)
+	expect(sender.transmitting)
+	field.paint_circle(Vector2i.ZERO)
+	for packet in sender.snapshot_packets():
+		expect(b.receive_packet(packet))
+	expect(_same(field, b.field))
+	sender.packet_ready.connect(b.receive_packet)
+	field.paint_circle(Vector2i.ZERO, 0, false)
+	for i in 25:
+		sender.tick(100)
+		if not sender.pending:
+			break
+	expect_equal(sender.revision, 2)
+	expect_equal(b.revision, a.revision)
+	expect(_same(field, a.field))
+	expect(_same(field, b.field))
+	expect_not(sender.pending)
+	a.free()
+	b.free()
+	sender.free()
+
+
+func test_32_bit_revision_wrap_rejects_the_previous_snapshot() -> void:
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	var source := _sample()
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	sender._revision = 0xfffffffe
+	sender.packet_ready.connect(reader.receive_packet)
+	sender.flush()
+	var stale := sender.snapshot_packets()
+	expect_equal(reader.revision, 0xffffffff)
+	for i in 2:
+		source.paint_circle(Vector2i(i, 0))
+		expect(sender.flush() > 0)
+		expect_equal(reader.revision, i)
+		expect_not(reader.receive_packet(stale.front()))
+		expect(_same(source, reader.field))
+	reader.free()
+	sender.free()
+
+
+func test_rebind_during_restore_never_advances_the_new_map() -> void:
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	var source := _sample()
+	var next := EdgarFogGrid.new(source.size)
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	reader.field.changed.connect(func(_area): reader.bind_field(next, 1, false), CONNECT_ONE_SHOT)
+	sender.packet_ready.connect(reader.receive_packet)
+	var applied := []
+	reader.applied.connect(applied.append)
+	sender.flush()
+	expect_empty(applied)
+	expect_equal(reader.revision, 0)
+	expect_equal(reader.field, next)
+	expect_equal(next.uniform_state, State.HIDDEN)
+	sender.bind_field(source, 1)
+	sender.flush()
+	expect_equal(applied, [1])
+	expect(_same(source, next))
+	reader.free()
+	sender.free()

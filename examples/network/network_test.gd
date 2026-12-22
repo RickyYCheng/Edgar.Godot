@@ -4,9 +4,13 @@
 extends "../dungeon/dungeon.gd"
 ## This adapter is shared by the sight, streaming and co-op demos.
 
+const SNAPSHOT_INTERVAL_MS := 500
+
 @onready var party := $Party
 @onready var sync: EdgarFogSync = $FogSync
 
+var _resync_requested := false
+var _resync_after := 0
 var _remote_step := Vector2i.ZERO
 var _remote_cooldown := 0.0
 var _snap_next := false
@@ -40,6 +44,8 @@ func _start(host: bool) -> void:
 
 
 func _welcome() -> void:
+	_resync_requested = false
+	_resync_after = 0
 	_status = ""
 	companion.visible = true
 	companion.place(Vault.pixel(remote_cell) + FEET)
@@ -47,7 +53,7 @@ func _welcome() -> void:
 	_remote_cooldown = 0
 	_sight()
 	_refresh_rooms()
-	party.send_map(edgar_renderer.seed, generation, cell, remote_cell,
+	party.send_map(edgar_renderer.seed, generation, vault.layout_stamp(), cell, remote_cell,
 		vault.collected, vault.escaped, sync.timing)
 	# The example has one guest. Initialize its baseline exactly once, even
 	# in manual mode, and leave the clock idle until something changes.
@@ -58,6 +64,8 @@ func _welcome() -> void:
 
 
 func _left(message: String) -> void:
+	_resync_requested = false
+	_snap_next = false
 	_status = message
 	_transfer = ""
 	companion.visible = false
@@ -83,13 +91,17 @@ func _generate(value: int) -> void:
 		_welcome()
 
 
-func _receive_map(value: int, epoch: int) -> void:
+func _receive_map(value: int, epoch: int, stamp: int) -> void:
 	_status = ""
 	player.guest = true
 	companion.guest = false
 	companion.visible = true
 	include_companion = false
+	var previous := generation
 	super._generate(value)
+	if generation == previous or vault.layout_stamp() != stamp:
+		party.close("MAP MISMATCH")
+		return
 	generation = epoch
 	_snap_next = true
 	if _has_fog:
@@ -125,12 +137,18 @@ func _sight() -> void:
 
 func _snapshot() -> void:
 	if _has_fog and party.hosting and party.paired:
-		var packets := sync.snapshot_packets()
-		var bytes := 0
-		for packet in packets:
-			bytes += packet.size()
-			party.send_fog(packet)
-		_published(sync.revision, packets.size(), bytes)
+		_resync_requested = true
+
+
+# Coalesce retries without dropping a request during the cooldown. This
+# example has one reader, so recovery uses the regular publisher budget.
+func _resync() -> void:
+	var now := Time.get_ticks_msec()
+	if sync.transmitting or now < _resync_after:
+		return
+	_resync_requested = false
+	_resync_after = now + SNAPSHOT_INTERVAL_MS
+	sync.flush(true)
 
 
 func _published(_revision: int, packet_count: int, byte_count: int) -> void:
@@ -171,6 +189,8 @@ func _request(dir: Vector2i) -> void:
 
 func _physics_process(delta: float) -> void:
 	if party.hosting and party.paired:
+		if _resync_requested:
+			_resync()
 		_remote_cooldown = _remote_cooldown - delta if _remote_cooldown > 0 else 0.0
 		if _remote_cooldown <= 0.000001 and _remote_step != Vector2i.ZERO:
 			var previous := remote_cell

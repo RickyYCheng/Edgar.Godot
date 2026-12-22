@@ -134,8 +134,8 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		expect_equal(guest.chart.veil.field.snapshot(), seen)
 		var bytes: int = host.sync.flush()
 		expect(bytes > 64)
-		expect("FOG %d B" % bytes in host.hud.detail)
 		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		expect("FOG %d B" % bytes in host.hud.detail)
 		expect_equal(guest.sync.revision, host.sync.revision)
 		expect("FOG REV %d" % host.sync.revision in guest.hud.detail)
 		expect_equal(host.chart.veil.field, host.fog.field)
@@ -252,4 +252,72 @@ func test_movement_batch_preserves_acks_and_suppresses_blocked_host_steps() -> v
 		var old: Vector2i = guest.cell
 		guest._step(Vector2i.DOWN)
 		expect(await _wait_for(func(): return guest.cell != old and not guest.party.waiting))
+	_release_peers(host, guest)
+
+
+func test_distinct_walkable_maps_reject_the_same_seed_before_applying_state() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	var states := []
+	guest.party.state_received.connect(func(_a, _b, _keys, _won, _timing, _ack): states.append(true))
+	host.vault.obstacles[host.cell + Vector2i.LEFT] = true
+	expect_not_equal(host.vault.layout_stamp(), guest.vault.layout_stamp())
+	host.party.port = 0
+	host._start(true)
+	guest.party.port = host.party.peer.host.get_local_port()
+	guest._start(false)
+	expect(await _wait_for(func(): return guest.party.peer == null))
+	expect("MAP MISMATCH" in guest.hud.status)
+	expect_empty(states)
+	expect_not(guest.companion.visible)
+	expect_equal(guest.sync.field, null)
+	expect(await _wait_for(func(): return not host.party.paired))
+	_release_peers(host, guest)
+
+
+func test_slow_snapshot_does_not_block_steps_or_survive_a_reroll() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	host.sync.max_packet_bytes = 64
+	host.sync.max_bytes_per_second = 64
+	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.codec.compress = false
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(host.sync.transmitting)
+		var start: Vector2i = guest.cell
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return guest.cell != start and not guest.party.waiting))
+		expect_equal(guest.sync.revision, 0)
+		expect_equal(host.remote_cell, guest.cell)
+		host._generate(16)
+		host.sync.max_bytes_per_second = 16384
+		expect(await _wait_for(func(): return guest.edgar_renderer.seed == 16 and guest.sync.revision == 1))
+		expect(_equal_fog(host, guest))
+		expect_equal(host.remote_cell, guest.cell)
+		expect_not(host.sync.pending)
+	_release_peers(host, guest)
+
+
+func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return guest.sync.revision == 1))
+		# Drop the baseline locally. The delta must trigger one repair over RPC.
+		guest.sync.bind_field(guest.fog.field, guest.generation, false)
+		host.fog.field.paint_circle(Vector2i.ZERO)
+		host.sync.flush()
+		expect(await _wait_for(func(): return guest.sync.revision == 3))
+		expect(_equal_fog(host, guest))
+		for i in 12:
+			guest.party.request_snapshot()
+		expect(await _wait_for(func(): return guest.sync.revision == 4))
+		expect_not(host.sync.pending)
+		expect_not(host._resync_requested)
+		expect(_equal_fog(host, guest))
 	_release_peers(host, guest)

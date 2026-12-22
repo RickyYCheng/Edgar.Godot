@@ -75,6 +75,10 @@ reader.bind_field(local_field, generation, false)
 
 **Send Deltas** keeps the last published masks on the sender, using one bit per cell for exploration and another for optional visibility. Unchanged passes send nothing. With **Compress** enabled, sparse edits use absolute cell states and dense edits can use compressed rectangles. Disable **Send Deltas** for full snapshots without a comparison copy.
 
-**On Change** batches edits per frame. **Interval** limits frequency. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. The `published` signal reports the revision, packet count and bytes before transport overhead. Send `publisher.snapshot_packets()` to an individual late joiner or a reader that emits `snapshot_needed`. Assign the same local field to any number of views.
+**On Change** batches edits per frame. **Interval** limits frequency in game seconds. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. **Max Bytes Per Second** paces packets in real time. Zero sends immediately. The budget allows one initial packet and up to 100 ms of catch-up.
+
+`flush()` returns the framed size of a new revision. While `transmitting` is true, another request returns zero and coalesces edits until the current transfer finishes. Even in manual mode, let the node process to drain a paced transfer. The `published` signal reports the revision, packet count and bytes before transport overhead.
+
+For a late join or `snapshot_needed`, use `flush(true)` to send a paced baseline to the team. For one reader, `snapshot_packets()` returns immediate packets that your transport schedules separately.
 
 In **Two Wicks**, **T** changes the host's timing and **P** sends pending changes. **U** toggles local and team loading. **F** toggles the optional hatching shader without changing the field.
