@@ -16,7 +16,7 @@ func _run() -> void:
 	var imported := load("res://examples/shared/level.edgar-graph") as EdgarGraphResource
 	_check(EdgarGodotGenerator.resource_valid(imported), "plugin imported .edgar-graph")
 	if imported:
-		# Use the simple room, not the self-intersecting outline of the default limit layer.
+		# Keep the same two-room graph while switching from Tiled to scene templates.
 		var level := imported.duplicate(true) as EdgarGraphResource
 		level.set_meta("nodes", {
 			"A": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "is_pivot": false},

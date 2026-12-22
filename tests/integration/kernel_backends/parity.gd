@@ -81,7 +81,8 @@ func _compare(factory: Callable, graph: String, mode: int, count: int) -> void:
 		var expected := _finish(reference, value, 13)
 		var actual := _finish(target, value, 5 if i % 2 == 0 else 41)
 		checked += 1
-		if expected.is_empty() or expected != actual:
+		# Dictionary equality ignores insertion order and container typing.
+		if expected.is_empty() or expected != actual or var_to_bytes(expected.layout) != var_to_bytes(actual.layout):
 			printerr("Mismatch ", label, " sample=", i, " seed=", value,
 					" expected=", expected.get("status"), "/", expected.get("iterations"),
 					" actual=", actual.get("status"), "/", actual.get("iterations"))
