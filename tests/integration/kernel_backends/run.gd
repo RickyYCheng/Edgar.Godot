@@ -201,6 +201,10 @@ func _finished_signal(gen: EdgarGodotGenerator, expected: Dictionary) -> void:
 	_check(gen.step_generation(10000,0).layout == expected and reports.size() == 3, "manual completion is observable")
 	_check(await gen.generate_layout_async(-1, 1, 0) == expected and reports.size() == 4, "await and observer can coexist")
 	gen.generation_finished.disconnect(listen)
+	gen.generate_layout_async(-1, 1, 0)
+	var report: Dictionary = await gen.generation_finished
+	_check(report.done and report.status == "success" and report.layout == expected and not gen.is_generating(),
+			"await the public signal for the complete terminal report")
 	var next := []
 	var weak: WeakRef = weakref(gen)
 	gen.generation_finished.connect(func(_report):
