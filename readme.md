@@ -25,7 +25,7 @@ Press **Tab** to explore all seven examples, including [a side-scrolling platfor
 
 ## Installation
 
-Copy [`addons/edgar.godot`](addons/edgar.godot) into your project's `addons` directory. Enable **Edgar.Godot** in **Project Settings → Plugins**. The default generator runs in GDScript with the standard Godot editor.
+Copy [`addons/edgar.godot`](addons/edgar.godot) into your project's `addons` directory. Enable **Edgar.Godot** in **Project Settings → Plugins**. The default generator runs in GDScript with the standard Godot editor. For the optional C++ kernel, follow the [Edgar.GDExtension build instructions](https://github.com/RickyYCheng/Edgar.GDExtension).
 
 ## Your first level
 
