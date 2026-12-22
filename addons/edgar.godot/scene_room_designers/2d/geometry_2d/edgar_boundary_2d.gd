@@ -7,6 +7,13 @@ extends Polygon2D
 
 const Palette := preload("../../../colors.gd")
 
+# The native property omits white on save. A nullable override preserves it.
+@export_storage var _editor_color: Variant:
+	get: return _palette.override_color() if _palette else null
+	set(value):
+		if value is Color:
+			color = value
+
 var _palette: Palette
 
 
@@ -17,8 +24,8 @@ func _init() -> void:
 
 
 func _validate_property(property: Dictionary) -> void:
-	if _palette:
-		_palette.validate(property)
+	if _palette and property.name == &"color":
+		property.usage &= ~PROPERTY_USAGE_STORAGE
 
 
 func _property_can_revert(property: StringName) -> bool:

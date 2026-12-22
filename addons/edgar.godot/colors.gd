@@ -50,6 +50,6 @@ func _refresh() -> void:
 	_item.queue_redraw()
 
 
-func validate(property: Dictionary) -> void:
-	if property.name == _property and _item.get(_property).is_equal_approx(_inherited):
-		property.usage &= ~PROPERTY_USAGE_STORAGE
+func override_color() -> Variant:
+	var current: Color = _item.get(_property)
+	return null if current.is_equal_approx(_inherited) else current

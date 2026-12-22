@@ -20,20 +20,30 @@ func _level() -> EdgarGraphResource:
 	return level
 
 
+func _saved_door_colors(door: EdgarDoor2D) -> Array:
+	var packed := PackedScene.new()
+	expect_equal(packed.pack(door), OK)
+	var state := packed.get_state()
+	var saved := []
+	for index in state.get_node_property_count(0):
+		if state.get_node_property_name(0, index) in [&"default_color", &"_editor_color"]:
+			saved.append(state.get_node_property_value(0, index))
+	return saved
+
+
 func test_project_colors_update_inherited_values_and_preserve_local_overrides() -> void:
 	var before := {}
 	for key in Palette.DEFAULTS.get_color_list(Palette.GROUP):
 		var path := Palette.PREFIX + key
 		before[path] = ProjectSettings.get_setting(path, null)
-	var door := Line2D.new()
 	var path := Palette.PREFIX + "door"
 	ProjectSettings.set_setting(path, Color.AQUA)
 	Palette.register()
-	var binding := Palette.new(door, &"default_color", &"door")
+	var door := EdgarDoor2D.new()
+	# Vest runs outside the editor, where tool previews are normally disabled.
+	door._palette = Palette.new(door, &"default_color", &"door")
 	expect_equal(door.default_color, Color.AQUA)
-	var inherited := {"name": &"default_color", "usage": PROPERTY_USAGE_DEFAULT}
-	binding.validate(inherited)
-	expect_equal(inherited.usage & PROPERTY_USAGE_STORAGE, 0)
+	expect_empty(_saved_door_colors(door))
 	ProjectSettings.set_setting(path, Color.TEAL)
 	await Vest.get_tree().process_frame
 	expect_equal(door.default_color, Color.TEAL)
@@ -41,12 +51,14 @@ func test_project_colors_update_inherited_values_and_preserve_local_overrides() 
 	ProjectSettings.set_setting(path, Color.INDIGO)
 	await Vest.get_tree().process_frame
 	expect_equal(door.default_color, Color.CORAL)
-	var local := {"name": &"default_color", "usage": PROPERTY_USAGE_DEFAULT}
-	binding.validate(local)
-	expect_not_equal(local.usage & PROPERTY_USAGE_STORAGE, 0)
+	expect_equal(_saved_door_colors(door), [Color.CORAL])
+	door.default_color = Color.WHITE
+	expect_equal(_saved_door_colors(door), [Color.WHITE])
+	door.default_color = door.property_get_revert(&"default_color")
+	expect_equal(door.default_color, Color.INDIGO)
+	expect_empty(_saved_door_colors(door))
 	for setting in before:
 		ProjectSettings.set_setting(setting, before[setting])
-	binding = null
 	door.free()
 
 
