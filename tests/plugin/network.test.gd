@@ -159,8 +159,11 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 	var host := _peer("Server", 2)
 	var guest := _peer("Client", 2)
 	_walk(host, host.vault.centers.Shrine)
-	expect(host.rooms.chunks.Entry.is_loaded())
-	expect(await _wait_for(func(): return not host.rooms.chunks.Entry.is_loaded()))
+	expect_not(host.rooms.chunks.Entry.is_loaded())
+	# The host can choose a grace period without changing the guest's settings.
+	expect_not_equal(host.streaming, guest.streaming)
+	host.streaming.unload_delay = 0.4
+	expect_equal(guest.streaming.unload_delay, 0.0)
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -168,8 +171,13 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 		expect(host.rooms.chunks.Shrine.is_loaded())
 		expect(guest.rooms.chunks.Entry.is_loaded())
 		expect_not(guest.rooms.chunks.Shrine.is_loaded())
-		guest.include_companion = true
-		guest._refresh_rooms()
+		guest.tuner.toggle()
+		expect("U LOCAL" in guest.hud.status)
+		var key := InputEventKey.new()
+		key.keycode = KEY_U
+		key.pressed = true
+		guest._unhandled_input(key)
+		expect("U TEAM" in guest.hud.status)
 		expect(guest.rooms.chunks.Shrine.is_loaded())
 		guest.party.close()
 		expect(await _wait_for(func(): return host.rooms.chunks.Entry.unload_pending))

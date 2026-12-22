@@ -1,6 +1,31 @@
 [gd_scene format=3 uid="uid://j17qkygo0pjh"]
 
 [ext_resource type="PackedScene" path="res://examples/network/multiplayer_dungeon.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/loadable/stream_policy.gd" id="2"]
+[ext_resource type="Script" path="res://examples/loadable/loadable_test.gd" id="3"]
+[ext_resource type="Script" path="res://examples/loadable/tuner.gd" id="4"]
+
+[sub_resource type="Resource" id="PlayerDistance"]
+resource_local_to_scene = true
+script = ExtResource("2")
+preload_margin = 7.0
+unload_margin = 2.0
+region_radius = 0.0
+include_viewport = false
+unload_delay = 0.0
 
 [node name="Dungeon" instance=ExtResource("1")]
+script = ExtResource("3")
 page = 2
+streaming = SubResource("PlayerDistance")
+
+[node name="Ranges" type="Node2D" parent="World" index="4"]
+visible = false
+
+[node name="Tuner" type="Control" parent="."]
+offset_left = 849.0
+offset_top = 16.0
+offset_right = 1019.0
+offset_bottom = 73.0
+mouse_default_cursor_shape = 2
+script = ExtResource("4")

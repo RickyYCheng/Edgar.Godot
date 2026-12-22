@@ -6,11 +6,14 @@ extends Node2D
 const Ink := preload("../shared/ink.gd")
 const Vault := preload("vault.gd")
 const CHARCOAL := preload("../fog_of_war/charcoal.gdshader")
+const StreamPolicy := preload("../loadable/stream_policy.gd")
 const Walker := preload("walker.gd")
 const STEP := Walker.STEP
 const FEET := Vector2(0, 38)
 
 @export_enum("Vault:0", "Sight:1", "Streaming:2", "Graph:4", "Co-op:6") var page := 0
+## Optional room loading rules for this scene, local to each player instance.
+@export var streaming: StreamPolicy
 
 @onready var edgar_renderer: EdgarRenderer2D = $EdgarRenderer2D
 @onready var world: Node2D = $World
@@ -30,12 +33,13 @@ var remote_cell := Vector2i.ZERO
 var fog_origin := Vector2i.ZERO
 var generation := 0
 var close := false
-var loaded := 0
+var loaded: int:
+	get: return rooms.active.size()
 var include_companion := true
 var _cooldown := 0.0
 var _has_fog := false
-var _streams := false
-var _watch_camera := false
+var _streams: bool:
+	get: return streaming != null
 var _zoom := 1.0
 var _focus := Vector2.ZERO
 var _previous_target := Vector2.ZERO
@@ -46,7 +50,6 @@ var _frame := Rect2()
 func _ready() -> void:
 	hud.page = page
 	_has_fog = page in [1, 6]
-	_streams = page in [2, 6]
 	close = page != 4
 	chart.fogged = _has_fog
 	chart.cell_pressed.connect(_map_pressed)
@@ -56,6 +59,7 @@ func _ready() -> void:
 		fog.material.shader = CHARCOAL
 	if _streams:
 		edgar_renderer.tile_map_layers.clear()
+		streaming.changed.connect(_configure_rooms)
 	_generate(edgar_renderer.seed)
 
 
@@ -68,17 +72,13 @@ func _generate(value: int) -> void:
 	generation += 1
 	vault = Vault.new(edgar_renderer.layout, edgar_renderer.cell_offset())
 	margins.vault = vault
-	margins.streamed = _streams
-	margins.loaded = chart.active
-	_watch_camera = false
-	rooms.build(vault, edgar_renderer, _streams)
+	rooms.build(vault, edgar_renderer, streaming)
 	cell = vault.entry
 	remote_cell = cell + Vector2i.RIGHT
 	player.place(Vault.pixel(cell) + FEET)
 	companion.place(Vault.pixel(remote_cell) + FEET)
 	_cooldown = 0
 	_clear_route()
-	chart.active.clear()
 	fog.visible = _has_fog
 	if _has_fog:
 		# Include the chains and other ink hanging outside the floor.
@@ -107,32 +107,24 @@ func _sight() -> void:
 	vault.update_sight(fog.field, observers, fog_origin, 8)
 
 
+func _configure_rooms() -> void:
+	for chunk: EdgarLoadableRenderer2D in rooms.chunks.values():
+		streaming.apply(chunk, Vault.TILE)
+	_refresh_rooms()
+
+
 func _refresh_rooms() -> void:
 	if not _streams:
 		return
 	var observers := PackedVector2Array([world.to_global(Vault.pixel(cell))])
 	if include_companion and companion.visible:
 		observers.append(world.to_global(Vault.pixel(remote_cell)))
-	# Each player contributes a sight rectangle even on a headless host.
 	var regions: Array[Rect2] = []
-	var reach := (8.0 if _has_fog else 6.0) * Vault.TILE
-	var half := world.global_scale.abs() * reach
-	for point in observers:
-		regions.append(Rect2(point - half, half * 2))
+	if streaming.region_radius > 0:
+		var half := world.global_scale.abs() * (streaming.region_radius * Vault.TILE)
+		for point in observers:
+			regions.append(Rect2(point - half, half * 2))
 	rooms.refresh(observers, regions)
-	_sync_loaded()
-
-
-func _sync_loaded() -> void:
-	var active: Dictionary = rooms.active
-	if active == chart.active and active.size() == loaded:
-		return
-	chart.active.assign(active)
-	if loaded != active.size():
-		loaded = active.size()
-		_guide()
-	margins.queue_redraw()
-	chart.queue_redraw()
 
 
 func _framing(snap := false) -> void:
@@ -140,7 +132,8 @@ func _framing(snap := false) -> void:
 	chart.visible = close or page in [0, 1, 6]
 	_frame = _view_rect()
 	var ratio := _frame.size / (bounds.size + Vector2(1.4, 1.4))
-	_zoom = (0.74 if close else minf(ratio.x, ratio.y) / Vault.TILE)
+	# Keep the number of columns constant when the inspector opens beside the world.
+	_zoom = _frame.size.x / (25.0 * Vault.TILE) if close else minf(ratio.x, ratio.y) / Vault.TILE
 	margins.overview = not close and not _has_fog and page == 0
 	margins.queue_redraw()
 	if snap:
@@ -162,30 +155,20 @@ func _camera(delta: float, snap := false) -> void:
 	var wanted := bounds.get_center()
 	if close:
 		# Leave room for the chart even at the upper-right edge.
-		var first := (bounds.position + Vector2(500, 214) / _zoom).min(wanted)
-		var last := (bounds.end - Vector2(230, 222) / _zoom).max(wanted)
+		var width := _frame.size.x / 1184.0
+		var first := (bounds.position + Vector2(500 * width, 214) / _zoom).min(wanted)
+		var last := (bounds.end - Vector2(230 * width, 222) / _zoom).max(wanted)
 		wanted = (player.position - FEET).clamp(first, last)
 	_focus = wanted if snap else Walker.follow(_focus, _previous_target, wanted, elapsed)
 	_previous_target = wanted
 	_anchor = _anchor.lerp(_frame.get_center(), weight)
 	world.position = _anchor - _focus * world.scale
 	chart.position.y = lerpf(chart.position.y, 90.0 if close else 271.0, weight)
-	# Room by Room keeps the playable camera covered during turns. Its overview
-	# shows the unloaded plans. In Two Wicks the lanterns define the visible area.
-	var watch := _streams and not _has_fog and close and world.scale.x >= 0.70
-	if _watch_camera != watch:
-		_watch_camera = watch
-		for chunk in rooms.chunks.values():
-			chunk.include_viewport = watch
 
 
 func _guide() -> void:
 	hud.hints.assign(["WASD MOVE", "CLICK WALK", "M " + ("OVERVIEW" if close else "ZOOM IN"), "G NEW SEED"])
-	hud.detail = ""
-	if _streams:
-		hud.detail = "%d / %d LOADED" % [loaded, rooms.chunks.size()]
-	elif _has_fog:
-		hud.detail = "SIGHT  8"
+	hud.detail = "SIGHT  8" if _has_fog else ""
 	if _has_fog:
 		hud.hints.insert(2, "F BRUSH")
 	hud.queue_redraw()
@@ -300,5 +283,3 @@ func _process(delta: float) -> void:
 		companion.walk(Vault.pixel(remote_cell) + FEET, delta)
 		chart.companion = (companion.position - FEET) / Vault.TILE
 	_camera(delta)
-	if _streams:
-		_sync_loaded()

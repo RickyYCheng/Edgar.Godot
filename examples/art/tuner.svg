@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="584" height="688" viewBox="0 0 292 344">
+<g stroke-linecap="round" stroke-linejoin="round">
+<!-- Folded, bound survey sheet. -->
+<path fill="#110f16" opacity=".65" d="M10 17 283 13l3 306-17 20-253 4-8-22Z"/>
+<path fill="#ba8250" stroke="#1b141f" stroke-width="6" d="M6 13 277 8l6 170-3 144-9 10-254 4-6-8Z"/>
+<path fill="#f7e7be" stroke="#271b23" stroke-width="4.4" d="m9 17 6-7 251-4 14 9 3 118-3 35 3 138-21 21-75 2-5-2-87 3-7-2-73 1-6-74 2-24-3-30 2-104-4-9Z"/>
+<path fill="#e1c18c" d="M12 50 277 45l1 8-236 6-24 6 3 71-6 56 4 28-3 41 6 54 67 9-71 2-6-70 2-25-3-26 2-112-4-8ZM272 59l6 165-1 32-5-18Z"/>
+<path fill="#c79763" stroke="#392324" stroke-width="2.6" d="m262 326-4-16 6-4 17-2-13 16Z"/>
+<path fill="#2a232a" stroke="#211720" stroke-width="4.5" d="M7 16 18 8l60-1 7 3 103-5 78 1 15 8 2 33-63 2-7-2-90 3-12-2L9 51Z"/>
+<path stroke="#bb905f" stroke-width="1.8" fill="none" d="M16 42 14 19l9-5 52-1m20 1 62-2m49 0 57-1 12 8-1 21M23 46l76-2m37 1 71-3 13 2 41-2"/>
+<path fill="none" stroke="#956f52" stroke-width="1.7" opacity=".67" d="m25 92 128-1 111-2M24 127l70 1 60-2 113 1M24 163l119 1 123-2M23 201l78-1 66 1 100-3M23 236l72 1 90-2 80 1M23 272l76 2 57-2 110 1"/>
+<path fill="none" stroke="#f1c584" stroke-width="3" d="m21 82 1-17 5-4m238 1 2 14M28 310l1 5 29 3m148 0 38-2"/>
+<path fill="#a7764f" d="m18 175 6-5-6 18Zm254-82-4 11 4 6Zm-25 215 5-4 5-1-7 7Z"/>
+</g></svg>

@@ -13,20 +13,20 @@ const WEB := preload("../art/web.svg")
 
 var vault: Vault
 var loaded := {}
-var streamed := false
+var show_unloaded := false
 var overview := false
 
 
 func _draw() -> void:
 	if not vault:
 		return
-	if streamed:
+	if show_unloaded:
 		_plans()
 	if overview:
 		_emblem()
 	for id in vault.centers:
 		var center := vault.centers[id]
-		if id.begins_with("Hall") or (streamed and not loaded.has(id)):
+		if id.begins_with("Hall") or (show_unloaded and not loaded.has(id)):
 			continue
 		var p := Vault.pixel(center)
 		match id:

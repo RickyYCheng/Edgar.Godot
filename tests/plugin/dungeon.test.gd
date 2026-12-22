@@ -6,6 +6,8 @@ extends VestTest
 const Guide := preload("res://examples/shared/guide.gd")
 const Ink := preload("res://examples/shared/ink.gd")
 const Vault := preload("res://examples/dungeon/vault.gd")
+const Clock := EdgarLoadableRenderer2D.UnloadClock
+const StreamPolicy := preload("res://examples/loadable/stream_policy.gd")
 const RandomGraph := preload("res://examples/random_graph/random_graph_test.gd")
 
 
@@ -78,7 +80,6 @@ func _settle_rooms(game: Node) -> void:
 	game._refresh_rooms()
 	for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
 		chunk._process(chunk.unload_delay)
-	game._sync_loaded()
 
 
 func test_pickup_stars_draw_at_the_end_of_the_tween() -> void:
@@ -341,9 +342,14 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		expect_empty(game.trail.route)
 		_walk(game, forge)
 		if page == 6:
-			expect(game.rooms.chunks.Entry.unload_pending)
+			# Shared sight keeps the outgoing camera frame intact during motion.
+			expect(game.rooms.chunks.Entry.is_loaded())
+			expect_not(game.rooms.chunks.Entry.unload_pending)
+			_walk(game, game.vault.centers.Crypt)
 			_settle_rooms(game)
 			expect_not(game.rooms.chunks.Entry.is_loaded())
+			_walk(game, forge)
+			_settle_rooms(game)
 		_press(game, KEY_M)
 		_press(game, KEY_F)
 		expect(veil.is_visible_in_tree())
@@ -407,18 +413,15 @@ func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	expect(game.loaded < game.rooms.chunks.size())
 	expect_not(first.tile_map_layers[0].get_used_cells().is_empty())
 	_walk(game, game.vault.centers.Forge)
-	# The old room is still on screen while the player and camera catch up.
-	expect(first.is_loaded())
-	expect_not(first.unload_pending)
-	_settle_rooms(game)
+	# The room demonstration intentionally releases in view, on the same step.
 	expect_not(first.is_loaded())
-	expect_not(game.chart.active.has("Entry"))
+	expect_not(first.unload_pending)
+	expect_not(game.rooms.active.has("Entry"))
 	expect_equal(game.loaded, game.rooms.active.size())
 	expect_empty(first.tile_map_layers)
 	expect_empty(game.edgar_renderer.tile_map_layers)
 	_walk(game, game.vault.entry)
 	expect(first.is_loaded())
-	_settle_rooms(game)
 	expect_not(game.rooms.chunks.Forge.is_loaded())
 	_walk(game, game.vault.centers.Forge)
 	_check_single_player(game)
@@ -490,4 +493,225 @@ func test_graph_view_routes_clicks_by_room_and_toggles_in_place() -> void:
 	_press(game, KEY_M)
 	expect(game.diagram.visible)
 	expect_equal(game.trail.route.back(), destination)
+	game.free()
+
+
+func _click(point: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = button
+	event.shift_pressed = shift
+	event.pressed = true
+	Vest.get_tree().root.push_input(event, true)
+	event.pressed = false
+	Vest.get_tree().root.push_input(event, true)
+
+
+func test_player_distance_demo_loads_and_releases_on_camera_without_a_map() -> void:
+	var game := _start(2)
+	var entry: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
+	var gallery: EdgarLoadableRenderer2D = game.rooms.chunks.Gallery
+	expect(game.margins.show_unloaded)
+	expect_equal(entry.preload_margin, 7.0 * Vault.TILE)
+	expect_equal(entry.unload_margin, 2.0 * Vault.TILE)
+	expect_equal(entry.unload_delay, 0.0)
+	expect_not(entry.include_viewport)
+	expect_equal(game.loaded, 2)
+	expect_not(gallery.is_loaded())
+	expect((gallery.get_global_transform_with_canvas() * gallery.bounds).intersects(gallery.get_viewport_rect()))
+	game.chart.hide()
+	for i in 14:
+		game._step(Vector2i.RIGHT)
+		for tick in 9:
+			game._process(1.0 / 60.0)
+		# The next room appears on the third step. The previous one
+		# remains until leaving its two additional tiles of retention.
+		expect_equal(gallery.is_loaded(), i >= 2)
+		expect_equal(entry.is_loaded(), i < 13)
+	expect((entry.get_global_transform_with_canvas() * entry.bounds).intersects(entry.get_viewport_rect()))
+	expect_empty(entry.tile_map_layers)
+	expect_not(entry.unload_pending)
+	expect_equal(game.hud.detail, "%d / 14 LOADED" % game.loaded)
+	_check_single_player(game)
+	game.free()
+
+
+func test_minimap_keeps_its_plan_and_routes_when_room_payloads_change() -> void:
+	var game := _start(2)
+	var chart: EdgarMinimap2D = game.chart
+	var gallery: EdgarLoadableRenderer2D = game.rooms.chunks.Gallery
+	var target: Vector2i = game.vault.centers.Gallery
+	expect_not(gallery.is_loaded())
+	var before := 0.0
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		before = _map_sample(game, game.get_viewport().get_texture().get_image(), target)
+		expect(before > 0.8)
+	game.streaming.include_viewport = true
+	expect(gallery.is_loaded())
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var after := _map_sample(game, game.get_viewport().get_texture().get_image(), target)
+		expect_equal(before, after)
+	game.streaming.include_viewport = false
+	expect_not(gallery.is_loaded())
+	var pin := chart.project(Vector2(target) + Vector2(0.5, 0.5))
+	_click(chart.get_global_transform_with_canvas() * pin)
+	expect_equal(game.trail.route, game.vault.route(game.cell, target))
+	expect_not(game.trail.route.is_empty())
+	expect_not(gallery.is_loaded())
+	game.free()
+
+
+func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
+	var packed: PackedScene = load(Guide.SCENES[2])
+	var first := packed.instantiate()
+	var second := packed.instantiate()
+	var policy: StreamPolicy = first.streaming
+	expect(policy.resource_local_to_scene)
+	expect_not_equal(policy, second.streaming)
+	var exported := []
+	for object in [first, policy]:
+		for entry in object.get_property_list():
+			if entry.usage & PROPERTY_USAGE_EDITOR and entry.usage & PROPERTY_USAGE_STORAGE:
+				exported.append(entry.name)
+	for field in ["streaming", "preload_margin", "unload_margin", "region_radius",
+			"include_viewport", "unload_delay", "unload_clock"]:
+		expect(field in exported, field)
+	policy.preload_margin = 3.5
+	policy.unload_delay = 4.25
+	Vest.get_tree().root.add_child(first)
+	expect_equal(first.rooms.chunks.Entry.preload_margin, 3.5 * Vault.TILE)
+	expect_equal(first.rooms.chunks.Entry.unload_delay, 4.25)
+	_tap(KEY_T)
+	_click(first.tuner.position + Vector2(206, 297))
+	expect(policy.include_viewport)
+	_click(first.tuner.position + Vector2(75, 297))
+	expect_equal(policy.preload_margin, 3.5)
+	expect_equal(policy.unload_delay, 4.25)
+	expect_equal(second.streaming.preload_margin, 7.0)
+	expect_equal(second.streaming.unload_delay, 0.0)
+	first.free()
+	second.free()
+
+
+func test_tuner_mouse_keyboard_and_live_presets() -> void:
+	var game := _start(2)
+	var initial: int = game.generation
+	var panel: Control = game.tuner
+	var policy: StreamPolicy = game.streaming
+	var step := Vector2(257, 73)
+	_click(panel.position + panel.size / 2)
+	expect(panel.expanded)
+	_click(panel.position + step)
+	expect_equal(policy.preload_margin, 7.5)
+	expect_equal(panel.preview(), &"preload_margin")
+	expect(game.get_node("World/Ranges").visible)
+	_click(panel.position + step, MOUSE_BUTTON_WHEEL_UP)
+	expect_equal(policy.preload_margin, 8.0)
+	_click(panel.position + Vector2(155, 109))
+	expect_equal(policy.unload_margin, 1.5)
+	expect_equal(panel.preview(), &"unload_margin")
+	_click(panel.position + Vector2(257, 145), MOUSE_BUTTON_LEFT, true)
+	expect_equal(policy.region_radius, 5.0)
+	expect_equal(panel.preview(), &"region_radius")
+	expect(game.rooms.chunks.Gallery.is_loaded())
+	_click(panel.position + Vector2(207, 216))
+	expect(policy.include_viewport)
+	expect_not(game.get_node("World/Ranges").visible)
+	for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
+		expect(chunk.include_viewport)
+		expect_equal(chunk.preload_margin, 8.0 * Vault.TILE)
+	expect_empty(game.trail.route)
+	expect_equal(game.generation, initial)
+	_tap(KEY_M)
+	game._framing(true)
+	_click(panel.position + Vector2(206, 297))
+	expect_equal(game.loaded, game.rooms.chunks.size())
+	expect_equal(policy.unload_delay, 1.25)
+	_click(panel.position + Vector2(75, 297))
+	expect_equal(game.loaded, 2)
+	expect_equal(policy.preload_margin, 7.0)
+	expect_equal(policy.unload_margin, 2.0)
+	expect_equal(policy.region_radius, 0.0)
+	expect_not(policy.include_viewport)
+	expect_equal(policy.unload_delay, 0.0)
+	_tap(KEY_T)
+	expect_not(panel.expanded)
+	_tap(KEY_T)
+	expect(panel.expanded)
+	_tap(KEY_TAB)
+	game._process(0.0)
+	expect_not(panel.visible)
+	_tap(KEY_T)
+	expect(panel.expanded)
+	_tap(KEY_TAB)
+	game._process(0.0)
+	expect(panel.visible)
+	_click(panel.position + Vector2(254, 29))
+	expect_not(panel.expanded)
+	expect_empty(game.trail.route)
+	game.free()
+
+
+func test_tuner_manual_delay_ticks_and_seed_replay_preserve_policy_and_progress() -> void:
+	var game := _start(2)
+	_tap(KEY_T)
+	var panel: Control = game.tuner
+	var policy: StreamPolicy = game.streaming
+	var entry: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
+	for i in 2:
+		_click(panel.position + Vector2(201, 253))
+	expect_equal(policy.unload_clock, Clock.MANUAL)
+	for i in 5:
+		_click(panel.position + Vector2(257, 181))
+	expect_equal(policy.unload_delay, 1.25)
+	_walk(game, game.vault.centers.Forge)
+	expect(entry.unload_pending)
+	expect_equal(game.hud.count, 1)
+	_click(panel.position + Vector2(207, 297))
+	expect_equal(entry.unload_remaining, 0.25)
+	expect("NEXT 0.25S" in game.hud.detail)
+	expect(entry.is_loaded())
+	_click(panel.position + Vector2(207, 297))
+	expect_not(entry.is_loaded())
+	expect_equal(game.hud.count, 1)
+	expect_not(game.rooms.relics.Forge.visible)
+	_tap(KEY_R)
+	expect_equal(game.rooms.chunks.Entry.unload_delay, 1.25)
+	expect_equal(game.rooms.chunks.Entry.unload_clock, Clock.MANUAL)
+	expect_equal(game.hud.count, 0)
+	expect_equal(game.cell, game.vault.entry)
+	expect_empty(game.trail.route)
+	game.free()
+
+
+func test_two_wicks_covers_visible_rooms_through_motion_and_zoom_without_debug_plans() -> void:
+	var game := _start(6)
+	var entry: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
+	expect_not(game.margins.show_unloaded)
+	expect_not("LOADED" in game.hud.detail)
+	expect_not(game.has_node("Tuner"))
+	expect(entry.include_viewport)
+	var view := entry.get_viewport_rect()
+	_walk(game, game.vault.centers.Shrine)
+	var before: PackedByteArray = game.fog.field.snapshot()
+	for frame in 240:
+		if frame == 80 or frame == 120:
+			_press(game, KEY_M)
+		var delta := 1.0 / 40.0
+		game._process(delta)
+		for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
+			chunk._process(delta)
+			if (chunk.get_global_transform_with_canvas() * chunk.bounds).intersects(view) and not chunk.is_loaded():
+				fail("Camera crossed unloaded %s at frame %d" % [chunk.name, frame])
+				game.free()
+				return
+		if frame == 119:
+			expect_equal(game.loaded, game.rooms.chunks.size())
+	expect_not(entry.is_loaded())
+	expect_equal(before, game.fog.field.snapshot())
+	expect_equal(game.chart.veil.field, game.fog.field)
+	_check_single_player(game)
 	game.free()

@@ -13,7 +13,6 @@ const PAPER := Color("1c1821")
 @onready var legend: Node2D = $Legend
 @onready var pins: Node2D = $Pins
 
-var active := {}
 var fogged: bool:
 	get: return veil.visible
 	set(value):
@@ -56,8 +55,6 @@ func _draw() -> void:
 
 func draw_room(room: Dictionary, polygon: PackedVector2Array) -> void:
 	var tint := Color("d1b887") if room.is_corridor else Ink.BONE
-	if not fogged and not active.is_empty() and room.room not in active:
-		tint = Color("695d68")
 	draw_colored_polygon(polygon, tint)
 	var stroke := polygon.duplicate()
 	stroke.append(polygon[0])
@@ -80,9 +77,6 @@ func _draw_legend() -> void:
 	if fogged:
 		_swatch(45, Ink.BONE, "IN SIGHT")
 		_swatch(154, Ink.BONE.lerp(PAPER, veil.explored_opacity), "EXPLORED")
-	elif not active.is_empty():
-		_swatch(42, Ink.BONE, "LOADED")
-		_swatch(140, Color("695d68"), "UNLOADED")
 	else:
 		Ink.write(legend, "CLICK TO WALK", Vector2(size.x * 0.5, size.y - 28), 10, Ink.FAINT, 0.5)
 

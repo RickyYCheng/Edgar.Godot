@@ -23,6 +23,8 @@ if generator:
 
 ## Streaming
 
+In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Smooth** keeps the camera view loaded. **Reset** restores the scene settings.
+
 Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. **Bounds** and both margins use local pixels. The unload margin adds distance only while loaded.
 
 - **Target** checks any live **Target** or member of **Targets**. **Viewport** follows the canvas camera. Any mode can add **Include Viewport** and an **Activation Area** monitoring bodies or areas via its collision mask.

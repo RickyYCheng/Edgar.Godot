@@ -149,13 +149,18 @@ func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 	var public_names := []
 	for entry in ProjectSettings.get_global_class_list():
 		var path: String = entry.path
+		expect_not(path.begins_with("res://examples/"), path)
 		if not path.begins_with("res://addons/edgar.godot/") or "/kernel/" in path:
 			continue
 		var global: String = entry["class"]
 		expect(global.begins_with("Edgar"), global)
 		expect_not("/views/" in path, path)
 		public_names.append(global)
-	for type in [EdgarFogGrid, EdgarFogCodec, EdgarFogSync, EdgarLayoutGrid, EdgarLoadableRenderer2D, EdgarFogOfWar2D]:
+	for type in [EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogCodec, EdgarFogSync,
+			EdgarLayoutGrid, EdgarLoadableRenderer2D, EdgarFogOfWar2D]:
 		expect(type.get_global_name() in public_names)
+	for path in ["edgar_fog_mask.gd", "edgar_fog_sight.gd"]:
+		var helper: Script = load("res://addons/edgar.godot/fog_of_war/" + path)
+		expect_equal(helper.get_global_name(), &"")
 	expect_equal(load("uid://nmm371y0kjra"), EdgarFogOfWar2D)
 	expect_equal(load("uid://cjess7w71ko5d"), EdgarLoadableRenderer2D)

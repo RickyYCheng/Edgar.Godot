@@ -23,7 +23,7 @@ const TITLES := ["THE VAULT", "LANTERN LIGHT", "ROOM BY ROOM", "THE BELFRY",
 const TOPICS := ["DUNGEON + MINIMAP", "FOG OF WAR", "ROOM STREAMING", "TILED PLATFORMER",
 	"RANDOM GRAPH", "SCENE PLATFORMER", "SHARED SIGHT"]
 const NOTES := ["CLICK A ROOM ON THE MINIMAP TO WALK THERE.", "WALLS BLOCK SIGHT. EXPLORED TILES STAY DIM.",
-	"ROOMS LINGER BRIEFLY OUT OF VIEW.", "CLIMB THE ROPES AND JUMP BETWEEN LEDGES",
+	"DASHED ROOMS ARE UNLOADED. PRESS T TO TUNE.", "CLIMB THE ROPES AND JUMP BETWEEN LEDGES",
 	"G CHANGES THE LINKS. L MOVES THE SAME ROOMS.", "TWO GODOT ROOMS MEET AT A DOOR",
 	"H TO HOST. J TO JOIN A LOCAL HOST. C TO LEAVE."]
 
@@ -117,6 +117,7 @@ func _draw() -> void:
 	Ink.write(self, TITLES[page], Vector2(188, 32), 21, Ink.BONE, 0, 0.21)
 	Ink.write(self, seed_label if seed_label else "SEED " + str(map_seed), Vector2(189, 64), 10, Ink.FAINT)
 	if not detail.is_empty():
+		Ink.write(self, detail, Vector2(704, 36), 15, Ink.INK, 0.5, 0.55)
 		Ink.write(self, detail, Vector2(704, 36), 15, Ink.MINT, 0.5)
 	for i in total:
 		var p := Vector2(1228 - 49 * (total - 1 - i), 50)

@@ -1,6 +1,17 @@
 [gd_scene format=3 uid="uid://guyvp6p4l5p3"]
 
 [ext_resource type="PackedScene" path="res://examples/network/multiplayer_dungeon.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/loadable/stream_policy.gd" id="2"]
+
+[sub_resource type="Resource" id="SharedSight"]
+resource_local_to_scene = true
+script = ExtResource("2")
+preload_margin = 1.0
+unload_margin = 1.0
+region_radius = 8.0
+include_viewport = true
+unload_delay = 1.25
 
 [node name="Dungeon" instance=ExtResource("1")]
 page = 6
+streaming = SubResource("SharedSight")

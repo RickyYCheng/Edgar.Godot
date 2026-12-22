@@ -21,7 +21,7 @@ The **graph** defines which rooms connect. **Room templates** define the shape, 
 
 Open this repository in Godot 4.8 and press **F5**, then **5** for [Secret Passages](examples/random_graph/random_graph_test.tscn). Press **L** to rearrange the same rooms, **G** to generate new connections or **R** to replay the current layout. Click a room card to walk there.
 
-Press **Tab** to explore all seven examples, including [a side-scrolling platformer](examples/custom_renderer/edgar_renderer_2d.tscn), [a clickable dungeon map](examples/minimap/minimap-test.tscn), [fog of war on the world and minimap](examples/fog_of_war/fow-test.tscn) and [room streaming with shared sight](examples/network/network_test.tscn).
+Press **Tab** to explore all seven examples, including [a side-scrolling platformer](examples/custom_renderer/edgar_renderer_2d.tscn), [a clickable dungeon map](examples/minimap/minimap-test.tscn), [fog of war on the world and minimap](examples/fog_of_war/fow-test.tscn), [room streaming](examples/loadable/loadable_test.tscn) and [shared sight in co-op](examples/network/network_test.tscn).
 
 ## Installation
 
