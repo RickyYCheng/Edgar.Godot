@@ -8,8 +8,14 @@ const Guide := preload("res://examples/shared/guide.gd")
 
 func _peer(label: String, page: int) -> Node:
 	var tree := Vest.get_tree()
-	var branch := Node.new()
+	# Independent peers need separate canvases and physics worlds as well as
+	# separate multiplayer APIs. Never composite both games into the test window.
+	var branch := SubViewport.new()
 	branch.name = label
+	branch.size = Vector2i(1280, 720)
+	branch.world_2d = World2D.new()
+	branch.disable_3d = true
+	branch.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	tree.root.add_child(branch)
 	tree.set_multiplayer(SceneMultiplayer.new(), branch.get_path())
 	var game: Node = load(Guide.SCENES[page]).instantiate()
@@ -58,6 +64,9 @@ func _walk(game: Node, target: Vector2i) -> void:
 func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
+	expect_not_equal(host.get_viewport(), guest.get_viewport())
+	expect_not_equal(host.get_world_2d(), guest.get_world_2d())
+	expect_not_equal(host.get_viewport(), Vest.get_tree().root)
 	var transfers := []
 	host.sync.published.connect(func(serial, _count, _bytes): transfers.append(serial))
 	host._generate(8)

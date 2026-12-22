@@ -154,6 +154,8 @@ func _leave_ledge(game: Node, page: int) -> void:
 func test_platform_and_dungeon_actors_measure_the_same_step() -> void:
 	var game := _stage(3)
 	var dungeon := _stage(0)
+	# Only the stride measurement is needed from the second scene.
+	dungeon.hide()
 	dungeon.set_process(false)
 	await Vest.get_tree().physics_frame
 	await Vest.get_tree().physics_frame

@@ -260,6 +260,27 @@ func test_map_uses_the_rendered_floor_and_clicks_follow_the_doors() -> void:
 	game.free()
 
 
+func _check_single_player(game: Node) -> void:
+	var actors := []
+	var painted := {}
+	for node in game.world.find_children("*", "Node2D", true, false):
+		if not node.is_visible_in_tree():
+			continue
+		if node.get_script() == preload("res://examples/dungeon/walker.gd"):
+			actors.append(node)
+		if node.get_script() == preload("res://examples/dungeon/stonework.gd"):
+			expect_not(painted.has(node._room), "Duplicate room %s" % node._room)
+			painted[node._room] = true
+	expect_equal(actors, [game.player])
+	if game._streams:
+		expect_equal(painted, game.rooms.active)
+		expect_empty(game.world.get_node("col").get_used_cells())
+		for chunk in game.rooms.chunks.values():
+			expect_equal(chunk.get_child_count(), 1 if chunk.is_loaded() else 0)
+	else:
+		expect_equal(painted.size(), game.vault.centers.size())
+
+
 func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> void:
 	for page in [0, 1, 2, 6]:
 		var game := _start(page)
@@ -267,10 +288,15 @@ func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> v
 		var original: Dictionary = game.edgar_renderer.layout
 		expect_equal(game.page, page)
 		expect_not(original.is_empty())
+		_check_single_player(game)
 		_press(game, KEY_G)
+		_check_single_player(game)
 		expect_equal(game.edgar_renderer.seed, seed + 1)
 		game._generate(seed)
 		expect_equal(game.edgar_renderer.layout, original)
+		_check_single_player(game)
+		await Vest.get_tree().process_frame
+		_check_single_player(game)
 		if page in [2, 6]:
 			expect_equal(game.rooms.chunks.size(), game.rooms.get_child_count())
 		else:
@@ -392,6 +418,7 @@ func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	_settle_rooms(game)
 	expect_not(game.rooms.chunks.Forge.is_loaded())
 	_walk(game, game.vault.centers.Forge)
+	_check_single_player(game)
 	expect_not(game.rooms.relics.Forge.visible)
 	expect_equal(game.hud.count, 1)
 	game.free()
@@ -405,6 +432,7 @@ func test_link_rolls_and_layout_rolls_are_independent_and_replayable() -> void:
 	for attempt in 5:
 		var layout_seed := graph.seed
 		_press(game, KEY_G)
+		_check_single_player(game)
 		expect_equal(graph.seed, layout_seed)
 		expect_not_equal(graph.links, old_links)
 		var graph_seed := graph.graph_seed
@@ -413,6 +441,7 @@ func test_link_rolls_and_layout_rolls_are_independent_and_replayable() -> void:
 		var centers: Dictionary = game.vault.centers
 		old_links = graph.links.duplicate(true)
 		_press(game, KEY_L)
+		_check_single_player(game)
 		expect_not_equal(graph.seed, layout_seed)
 		expect_equal(graph.graph_seed, graph_seed)
 		expect_equal(graph.level, resource)
