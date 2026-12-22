@@ -43,6 +43,7 @@ func _initialize() -> void:
 		_negative_controls(first)
 		_steps(primary, first, next)
 		await _async_checks(primary, first, next)
+		await _finished_signal(primary, first)
 	_check(layouts == 22, "all expected layouts validated")
 	print("Kernel: %s layouts=%d checks=%d failures=%d" % [id, layouts, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -178,3 +179,38 @@ func _async_checks(gen: EdgarGodotGenerator, replay: Dictionary, following: Dict
 
 func _collect(gen: EdgarGodotGenerator, responses: Array) -> void:
 	responses.append(await gen.generate_layout_async(10, 1, 0))
+
+
+func _finished_signal(gen: EdgarGodotGenerator, expected: Dictionary) -> void:
+	var reports := []
+	var listen := func(report: Dictionary) -> void:
+		reports.append(report.status)
+		report.layout.clear()
+	gen.generation_finished.connect(listen)
+	_check(gen.generate_layout_with_seed_injection(-1) == expected and reports == ["success"], "synchronous observer cannot change the layout")
+	gen.begin_generation(1)
+	gen.step_generation(0, 1)
+	gen.step_generation(1, 0)
+	_check(reports.size() == 1, "only terminal reports are signalled")
+	gen.cancel_generation()
+	gen.cancel_generation()
+	_check(reports == ["success","cancelled"], "signal cancellation immediately")
+	_check(gen.step_generation().status == "cancelled" and gen.step_generation().status == "idle" and reports.size() == 2, "no duplicate when polled")
+	gen.begin_generation(-1)
+	_check(gen.step_generation(10000,0).layout == expected and reports.size() == 3, "manual completion is observable")
+	_check(await gen.generate_layout_async(-1, 1, 0) == expected and reports.size() == 4, "await and observer can coexist")
+	gen.generation_finished.disconnect(listen)
+	var next := []
+	var weak: WeakRef = weakref(gen)
+	gen.generation_finished.connect(func(_report):
+		next.append(weak.get_ref().generate_layout_with_seed_injection(17)), CONNECT_ONE_SHOT)
+	_check(await gen.generate_layout_async(-1, 1, 0) == expected and next.size() == 1 and not next[0].is_empty(), "reentrant listener cannot satisfy another await")
+	var east := _link(5)
+	east.doors.remove_at(0)
+	var impossible := EdgarGodotGenerator.cons(NODES, [EDGE], [{"east":east}])
+	if impossible:
+		impossible.generation_finished.connect(listen)
+		var result := await impossible.generate_layout_async(-1)
+		_check(result.is_empty() and reports.size() == 5 and reports.back() == "no_solution", "no solution notification")
+	else:
+		_check(false, "geometrically impossible search is still valid input")

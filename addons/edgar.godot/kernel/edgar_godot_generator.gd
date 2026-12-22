@@ -5,12 +5,20 @@
 class_name EdgarGodotGenerator
 extends RefCounted
 
-signal _async_finished(layout: Dictionary)
+## Emitted once when an accepted search ends, including cancellation or failure.
+## The report uses the same fields as step_generation().
+signal generation_finished(report: Dictionary)
+
+# An await belongs to one run. A public listener may immediately start another.
+class _FrameRun:
+	signal completed(layout: Dictionary)
+	var tick: Callable
 
 const _INT_MIN := -2147483648
 const _INT_MAX := 2147483647
 
-var _frame_step: Callable
+var _frame_run: _FrameRun
+var _cancelled: Dictionary
 var _generator: RefCounted
 var _backend: StringName
 var _nodes: Dictionary[String, Dictionary]
@@ -120,24 +128,35 @@ func inject_seed(seed: Variant) -> void:
 
 
 func generate_layout() -> Dictionary:
-	if is_generating():
-		return {}
-	if _generator == null:
-		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
-		return {}
-	return _layout(_generator.call(&"generate_layout"))
+	return _generate(null)
 
 
 func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
-	if is_generating():
-		return {}
-	if _generator == null:
-		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
-		return {}
 	var normalized: Variant = _seed(seed)
-	if normalized == null:
+	return _generate(normalized) if normalized != null else {}
+
+
+func _generate(seed: Variant) -> Dictionary:
+	if _generator == null:
+		push_error("Edgar: uninitialized generator. Use cons() or from_resource().")
 		return {}
-	return _layout(_generator.call(&"generate_layout_with_seed_injection", normalized))
+	if supports_stepping():
+		if not begin_generation(seed):
+			return {}
+		var report := step_generation(_INT_MAX, 0)
+		while not report.done:
+			report = step_generation(_INT_MAX, 0)
+		return report.layout
+
+	var start := Time.get_ticks_msec()
+	var layout := _layout(_generator.call(&"generate_layout") if seed == null else
+		_generator.call(&"generate_layout_with_seed_injection", seed))
+	var result := _failure("The synchronous kernel returned no layout.")
+	result.elapsed_ms = Time.get_ticks_msec() - start
+	if not layout.is_empty():
+		result.merge({"layout": layout, "status": "success", "error": ""}, true)
+	_finish_generation(result)
+	return layout
 
 
 ## Drivers that predate incremental generation still support the synchronous API.
@@ -159,7 +178,10 @@ func begin_generation(seed: Variant = null) -> bool:
 		seed = _seed(seed)
 		if seed == null:
 			return false
-	return _generator.call(&"begin_generation", seed)
+	if not _generator.call(&"begin_generation", seed):
+		return false
+	_cancelled = {}
+	return true
 
 
 ## Consume one cooperative slice. Only a successful terminal report has a layout.
@@ -167,11 +189,17 @@ func begin_generation(seed: Variant = null) -> bool:
 func step_generation(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
 	if not supports_stepping():
 		return _failure("This kernel does not support incremental generation.")
+	if not _cancelled.is_empty():
+		var terminal := _cancelled
+		_cancelled = {}
+		return terminal
 	var value: Variant = _generator.call(&"step_generation", max_iterations, max_milliseconds)
 	if not value is Dictionary or not value.get("done") is bool or not value.get("status") is String \
 			or not value.get("iterations") is int or not value.get("elapsed_ms") is int:
-		cancel_generation()
-		return _failure("Invalid kernel progress report.")
+		_generator.call(&"cancel_generation")
+		var failure := _failure("Invalid kernel progress report.")
+		_finish_generation(failure)
+		return failure
 	var report: Dictionary = value
 	if report.status == "success" and report.done:
 		report.layout = _layout(report.get("layout"))
@@ -180,15 +208,18 @@ func step_generation(max_iterations: int = 64, max_milliseconds: int = 2) -> Dic
 			report.error = "Invalid layout returned by the kernel."
 	else:
 		report.layout = {}
-	if report.done:
-		_finish_async(report.layout)
+	if report.done and report.status != "idle":
+		_finish_generation(report)
 	return report
 
 
 func cancel_generation() -> void:
-	if is_generating():
-		_generator.call(&"cancel_generation")
-	_finish_async({})
+	if not is_generating():
+		return
+	_generator.call(&"cancel_generation")
+	# Keep the terminal report readable for manual polling after this signal.
+	_cancelled = _generator.call(&"step_generation", 1, 0)
+	_finish_generation(_cancelled)
 
 
 ## Await one slice per SceneTree process frame. Cancelling disconnects immediately,
@@ -198,21 +229,25 @@ func generate_layout_async(seed: Variant = null, max_iterations: int = 64, max_m
 	if not tree or max_iterations < 1 or max_iterations > _INT_MAX \
 			or max_milliseconds < 0 or max_milliseconds > _INT_MAX or not begin_generation(seed):
 		return {}
-	_frame_step = step_generation.bind(max_iterations, max_milliseconds)
-	tree.process_frame.connect(_frame_step)
-	# Keep a one-shot generator alive even when called on a temporary expression.
+	_frame_run = _FrameRun.new()
+	_frame_run.tick = step_generation.bind(max_iterations, max_milliseconds)
+	tree.process_frame.connect(_frame_run.tick)
+	# Keep a generator created in a temporary expression alive until completion.
 	var owner := self
-	return await owner._async_finished
+	return await owner._frame_run.completed
 
 
-func _finish_async(result: Dictionary) -> void:
-	if _frame_step.is_null():
-		return
-	var tree := Engine.get_main_loop() as SceneTree
-	if tree and tree.process_frame.is_connected(_frame_step):
-		tree.process_frame.disconnect(_frame_step)
-	_frame_step = Callable()
-	_async_finished.emit(result)
+func _finish_generation(report: Dictionary) -> void:
+	var run := _frame_run
+	_frame_run = null
+	if run:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree and tree.process_frame.is_connected(run.tick):
+			tree.process_frame.disconnect(run.tick)
+	if generation_finished.has_connections():
+		generation_finished.emit(report.duplicate(true))
+	if run:
+		run.completed.emit(report.layout)
 
 
 static func _failure(message: String) -> Dictionary:
