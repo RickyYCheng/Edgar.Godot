@@ -186,16 +186,22 @@ func _area_changed(_other: Node = null) -> void:
 func _apply_area_change() -> void:
 	if not _area_dirty or not is_inside_tree() or is_queued_for_deletion():
 		return
+	_area_dirty = false
 	_sample_area()
 	if not _failed:
 		refresh_streaming()
 
 
 func _sample_area() -> void:
-	_area_dirty = false
 	_area_hit = is_instance_valid(activation_area) and activation_area.is_inside_tree() \
 			and not activation_area.is_queued_for_deletion() and activation_area.monitoring \
-			and (activation_area.has_overlapping_bodies() or activation_area.has_overlapping_areas())
+			and (activation_area.get_overlapping_bodies().any(_still_present) \
+			or activation_area.get_overlapping_areas().any(_still_present))
+
+
+# The physics overlap count can lag a peer's removal by one tick.
+static func _still_present(other: Node) -> bool:
+	return is_instance_valid(other) and other.is_inside_tree() and not other.is_queued_for_deletion()
 
 
 func _check_sources_changed() -> void:

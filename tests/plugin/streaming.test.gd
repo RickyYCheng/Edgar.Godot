@@ -488,60 +488,35 @@ func _settle_physics() -> void:
 	await Vest.get_tree().process_frame
 
 
-func test_compound_trigger_uses_native_shapes_without_polling_or_padding() -> void:
+func test_area_only_stream_keeps_its_payload_until_the_last_observer_leaves() -> void:
 	var chunk := _chunk()
-	chunk.preload_margin = 5000
 	var area := Area2D.new()
-	area.position = Vector2(400, 180)
-	area.rotation = PI / 3
 	area.collision_mask = 16
-	var elbow := CollisionPolygon2D.new()
-	elbow.polygon = PackedVector2Array([Vector2.ZERO, Vector2(100, 0), Vector2(100, 24),
-			Vector2(24, 24), Vector2(24, 100), Vector2(0, 100)])
-	area.add_child(elbow)
-	var island := CollisionShape2D.new()
-	island.shape = CircleShape2D.new()
-	island.position = Vector2(164, 60)
-	area.add_child(island)
-	Vest.get_tree().root.add_child(area)
-	var body := CharacterBody2D.new()
-	body.collision_layer = 16
-	body.position = area.to_global(Vector2(60, 60))
-	_collision(body)
-	chunk.activation_area = area
-	await _settle_physics()
-	# In the notch, inside the bounding rectangle but outside both shapes.
-	expect_not(chunk.is_loaded())
-	expect_not(chunk.is_processing())
-	body.position = area.to_global(Vector2(60, 12))
-	await _settle_physics()
-	expect(chunk.is_loaded())
-	expect_not(chunk.is_processing())
-	var payload_id := chunk.payload.get_instance_id() if chunk.is_loaded() else 0
+	_collision(area)
+	var player := CharacterBody2D.new()
+	player.collision_layer = 16
+	_collision(player)
 	var peer := Area2D.new()
 	peer.collision_layer = 16
-	peer.position = island.global_position
 	_collision(peer)
 	await _settle_physics()
-	body.free()
-	await _settle_physics()
-	expect_equal(chunk.payload.get_instance_id() if chunk.is_loaded() else -1, payload_id)
-	island.disabled = true
-	await _settle_physics()
-	expect_not(chunk.is_loaded())
-	chunk.activation_area = null
-	island.disabled = false
-	await _settle_physics()
-	expect_not(chunk.is_loaded())
-	# Binding an already occupied trigger must work without a new enter event.
+	# The trigger is occupied before it is assigned. No polling or manual refresh.
 	chunk.activation_area = area
+	expect(chunk.wants_content()) # A query must not consume the pending event.
 	await _settle_physics()
 	expect(chunk.is_loaded())
-	area.free()
+	expect_not(chunk.is_processing())
+	var releases := []
+	chunk.content_unloaded.connect(func(): releases.append(true))
+	player.free()
+	await _settle_physics()
+	expect(chunk.is_loaded())
+	expect_empty(releases)
+	peer.free()
 	await _settle_physics()
 	expect_not(chunk.is_loaded())
-	expect_not(chunk.is_processing())
-	peer.free()
+	expect_equal(releases.size(), 1)
+	area.free()
 	chunk.free()
 
 
