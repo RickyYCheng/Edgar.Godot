@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using Edgar.Algorithms.Algorithms.Common;
 using Edgar.Algorithms.Algorithms.Polygons;
 using Edgar.Algorithms.DataStructures.Common;
 
@@ -11,22 +12,17 @@ namespace Edgar.Geometry
     /// A class representing an immutable polygon where each of its vertices has integer coordinates.
     /// </summary>
     /// <remarks>
-    /// Several invariants hold:
-    /// - a polygon has at least 4 points
-    /// - all lines must be parallel to one of the axis
-    /// - no two adjacent line can be both horizontal or both vertical
-    /// - points are in a clockwise order
+    /// Edges alternate between axes. The clockwise outline can meet one
+    /// counterclockwise inner boundary at a single corner.
     /// </remarks>
     public class PolygonGrid2D
     {
         public static readonly int[] PossibleRotations = {0, 90, 180, 270};
 
-        // TODO: handle better
         private readonly List<Vector2Int> points;
 
         private readonly int hash;
 
-        // TODO: maybe should be struct rather than a class
         public RectangleGrid2D BoundingRectangle { get; }
 
         /// <summary>
@@ -38,73 +34,100 @@ namespace Edgar.Geometry
         {
             this.points = new List<Vector2Int>(points);
 
-            CheckIntegrity();
-
+            BoundingRectangle = CheckIntegrity();
             hash = ComputeHash();
-            BoundingRectangle = GetBoundingRectabgle();
         }
 
-        private void CheckIntegrity()
+        private RectangleGrid2D CheckIntegrity()
         {
-            // Each polygon must have at least 4 vertices
             if (points.Count < 4)
-            {
-                throw new ArgumentException("Each polygon must have at least 4 points.");
-            }
+                throw new ArgumentException("Each polygon must have at least four vertices.");
 
-            // Check if all lines are parallel to axis X or Y
-            var previousPoint = points[points.Count - 1];
-            foreach (var point in points)
-            {
-                if (point == previousPoint)
-                    throw new ArgumentException("All lines must be parallel to one of the axes.");
-
-                if (point.X != previousPoint.X && point.Y != previousPoint.Y)
-                    throw new ArgumentException("All lines must be parallel to one of the axes.");
-
-                previousPoint = point;
-            }
-
-            // Check if no two adjacent lines are both horizontal or vertical
+            var low = points[0];
+            var high = low;
             for (var i = 0; i < points.Count; i++)
             {
-                var p1 = points[i];
-                var p2 = points[(i + 1) % points.Count];
-                var p3 = points[(i + 2) % points.Count];
-
-                if (p1.X == p2.X && p2.X == p3.X)
-                    throw new ArgumentException("No two adjacent lines can be both horizontal or vertical.");
-
-                if (p1.Y == p2.Y && p2.Y == p3.Y)
-                    throw new ArgumentException("No two adjacent lines can be both horizontal or vertical.");
+                var a = points[i];
+                var b = points[(i + 1) % points.Count];
+                var c = points[(i + 2) % points.Count];
+                if (a == b || (a.X != b.X && a.Y != b.Y))
+                    throw new ArgumentException("Edges must be nonempty and axis-aligned.");
+                if ((a.X == b.X) == (b.X == c.X))
+                    throw new ArgumentException("Adjacent edges must be perpendicular.");
+                low = new Vector2Int(Math.Min(low.X, a.X), Math.Min(low.Y, a.Y));
+                high = new Vector2Int(Math.Max(high.X, a.X), Math.Max(high.Y, a.Y));
             }
 
-            if (!IsClockwiseOriented(points))
-                throw new ArgumentException("Points must be in a clockwise order.");
+            if (!Clockwise(points))
+                throw new ArgumentException("Points must be in clockwise order.");
+            if (points.Count > 4)
+                CheckIntersections();
+            return new RectangleGrid2D(low, high);
         }
 
-        private bool IsClockwiseOriented(IList<Vector2Int> points)
+        // The edge leaving the lowest leftmost corner determines the winding
+        // without coordinate products that can overflow on translated outlines.
+        private static bool Clockwise(List<Vector2Int> ring)
         {
-            var previous = points[points.Count - 1];
-            var sum = 0L;
+            var first = 0;
+            for (var i = 1; i < ring.Count; i++)
+                if (ring[i] < ring[first])
+                    first = i;
+            return ring[(first + 1) % ring.Count].Y > ring[first].Y;
+        }
 
-            foreach (var point in points)
+        private void CheckIntersections()
+        {
+            var lines = GetLines();
+            var intersections = new OrthogonalLineIntersection();
+            Vector2Int? join = null;
+            for (var i = 0; i < lines.Count; i++)
+            for (var j = i + 2; j < lines.Count; j++)
             {
-                sum += (point.X - previous.X) * (long) (point.Y + previous.Y);
-                previous = point;
+                if (i == 0 && j == lines.Count - 1)
+                    continue;
+                var a = lines[i];
+                var b = lines[j];
+                if (!intersections.TryGetIntersection(a, b, out var hit))
+                    continue;
+                var corner = hit.From;
+                if (corner != hit.To || (join.HasValue && corner != join.Value) ||
+                    (corner != a.From && corner != a.To) || (corner != b.From && corner != b.To))
+                    throw new ArgumentException("Polygon edges must not intersect.");
+                join = corner;
             }
 
-            return sum > 0;
+            if (join.HasValue && !HasNestedHole(join.Value))
+                throw new ArgumentException("A shared corner must connect one nested inner boundary.");
         }
 
-        private RectangleGrid2D GetBoundingRectabgle()
+        private bool HasNestedHole(Vector2Int corner)
         {
-            var smallestX = points.Min(x => x.X);
-            var biggestX = points.Max(x => x.X);
-            var smallestY = points.Min(x => x.Y);
-            var biggestY = points.Max(x => x.Y);
+            var first = points.IndexOf(corner);
+            var last = points.LastIndexOf(corner);
+            if (last - first < 4 || points.Count - (last - first) < 4 || points.IndexOf(corner, first + 1) != last)
+                return false;
 
-            return new RectangleGrid2D(new Vector2Int(smallestX, smallestY), new Vector2Int(biggestX, biggestY));
+            var outer = points.GetRange(first, last - first);
+            var inner = points.GetRange(last, points.Count - last);
+            inner.AddRange(points.GetRange(0, first));
+            if (!Clockwise(outer))
+                (outer, inner) = (inner, outer);
+            if (!Clockwise(outer) || Clockwise(inner))
+                return false;
+
+            // Other intersections have already been ruled out. A ray from
+            // any non-shared inner corner must cross the outer ring an odd number of times.
+            var point = inner[1];
+            var inside = false;
+            var a = outer[outer.Count - 1];
+            foreach (var b in outer)
+            {
+                if (a.X == b.X && a.X > point.X && (a.Y > point.Y) != (b.Y > point.Y))
+                    inside = !inside;
+                a = b;
+            }
+            return inside;
         }
 
         private int ComputeHash()
