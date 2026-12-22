@@ -8,6 +8,8 @@ extends EdgarRenderer2D
 ## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.
 
 enum StreamMode { MANUAL, TARGET, VIEWPORT }
+enum Interest { TARGET = 1, REGION = 2, VIEWPORT = 4, AREA = 8, MANUAL = 16 }
+enum UnloadClock { GAME, REAL_TIME, MANUAL }
 
 signal content_loaded(payload: Node)
 signal content_unloaded
@@ -27,8 +29,10 @@ signal load_failed(reason: String)
 @export_group("Streaming")
 @export var stream_mode := StreamMode.MANUAL:
 	set(value):
+		if stream_mode != value:
+			_manual_hits = 0
 		stream_mode = value
-		set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
+		_update_processing()
 		queue_redraw()
 		update_configuration_warnings()
 @export var target: Node2D:
@@ -50,6 +54,42 @@ signal load_failed(reason: String)
 ## Extra distance required to unload, to avoid flicker at a chunk boundary.
 @export_range(0, 4096, 1, "or_greater", "suffix:px") var unload_margin := 128.0
 
+## Combine the primary mode with the current canvas view or a trigger volume.
+## The Area2D's collision mask selects relevant bodies and other areas.
+@export var include_viewport := false:
+	set(value):
+		include_viewport = value
+		_check_sources_changed()
+@export var activation_area: Area2D:
+	set(value):
+		activation_area = value
+		_check_sources_changed()
+## Seconds without interest before release. Explicit unload_content() stays immediate.
+@export_range(0, 300, 0.1, "or_greater", "suffix:s") var unload_delay := 0.0:
+	set(value):
+		unload_delay = maxf(value, 0.0) if is_finite(value) else 0.0
+		_update_processing()
+## Game time follows pause and time scale. Real time includes pauses on resume.
+## Manual uses only calls to advance_unload(), e.g. a server simulation step.
+@export var unload_clock := UnloadClock.GAME:
+	set(value):
+		if unload_clock == value:
+			return
+		if _waiting:
+			_elapsed = _elapsed_seconds()
+			_started = Time.get_ticks_usec()
+		unload_clock = value
+		_update_processing()
+
+## Optional (chunk, hits: int) -> bool. Use the Interest flags in both
+## automatic and manual modes. Assign a shared function or override accepts_interest.
+var interest_policy: Callable
+
+var unload_pending: bool:
+	get: return _waiting
+var unload_remaining: float:
+	get: return maxf(0.0, unload_delay - _elapsed_seconds()) if _waiting else 0.0
+
 var payload: Node:
 	get: return _payload if is_instance_valid(_payload) else null
 
@@ -58,16 +98,20 @@ var _owned_layers: Array[TileMapLayer] = []
 var _failed := false
 var _changing := false
 var _exiting := false
+var _manual_hits := 0
+var _waiting := false
+var _elapsed := 0.0
+var _started := 0
 
 
 func _enter_tree() -> void:
 	_exiting = false
 	super()
-	set_process(not Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL)
+	_update_processing()
 
 
 func _ready() -> void:
-	if stream_mode == StreamMode.MANUAL:
+	if not _automatic():
 		super()
 	elif not Engine.is_editor_hint() and generate_on_ready:
 		generate_layout()
@@ -92,9 +136,30 @@ func _draw() -> void:
 		draw_rect(bounds.grow(preload_margin + unload_margin), Color("ffc15c88"), false)
 
 
-func _process(_delta: float) -> void:
+func _automatic() -> bool:
+	return stream_mode != StreamMode.MANUAL or include_viewport or is_instance_valid(activation_area)
+
+
+func _check_sources_changed() -> void:
+	# Recheck the previous sample once when the final automatic source is removed.
+	if is_loaded() and not Engine.is_editor_hint():
+		set_process(true)
+	else:
+		_update_processing()
+
+
+func _update_processing() -> void:
+	set_process(not Engine.is_editor_hint() and (_automatic() or (_waiting and unload_clock != UnloadClock.MANUAL)))
+
+
+func _process(delta: float) -> void:
+	var counting := _waiting
 	if not _failed:
 		refresh_streaming()
+	if counting and _waiting and unload_clock != UnloadClock.MANUAL:
+		_tick(delta)
+	if not _automatic():
+		_update_processing()
 
 
 func interest_area() -> Rect2:
@@ -109,31 +174,63 @@ func _inside(observer: Node2D, area: Rect2) -> bool:
 		and not observer.is_queued_for_deletion() and area.has_point(to_local(observer.global_position))
 
 
-## Override for an alternate streaming policy, e.g. room adjacency.
+# Test both sets of separating axes for a rotated or skewed rectangle.
+static func _intersects(local: Rect2, transform: Transform2D, other: Rect2) -> bool:
+	return other.is_finite() and other.has_area() and (transform * local).intersects(other) \
+		and transform.determinant() != 0.0 and (transform.affine_inverse() * other).intersects(local)
+
+
+func _extra_hits(area: Rect2) -> int:
+	var hits := 0
+	if (stream_mode == StreamMode.VIEWPORT or include_viewport) and is_inside_tree() \
+			and _intersects(area, get_global_transform_with_canvas(), get_viewport_rect()):
+		hits |= Interest.VIEWPORT
+	if is_instance_valid(activation_area) and activation_area.is_inside_tree() \
+			and not activation_area.is_queued_for_deletion() and activation_area.monitoring \
+			and (activation_area.has_overlapping_bodies() or activation_area.has_overlapping_areas()):
+		hits |= Interest.AREA
+	return hits
+
+
+## Override to combine checks or consult game state, such as a quest or room graph.
+func accepts_interest(hits: int) -> bool:
+	if interest_policy.is_valid():
+		return interest_policy.call(self, hits)
+	return hits != 0
+
+
+## Override for an entirely different automatic policy.
 func wants_content() -> bool:
 	var area := interest_area()
-	match stream_mode:
-		StreamMode.TARGET:
-			if is_instance_valid(target) and _inside(target, area):
-				return true
+	var hits := _extra_hits(area)
+	if stream_mode == StreamMode.TARGET:
+		if is_instance_valid(target) and _inside(target, area):
+			hits |= Interest.TARGET
+		else:
 			for observer in targets:
 				if is_instance_valid(observer) and _inside(observer, area):
-					return true
-			return false
-		StreamMode.VIEWPORT:
-			return is_inside_tree() and (get_global_transform_with_canvas() * area).intersects(get_viewport_rect())
-	return is_loaded()
+					hits |= Interest.TARGET
+					break
+	elif stream_mode == StreamMode.MANUAL:
+		hits |= _manual_hits
+	return accepts_interest(hits)
 
 
-## Call in manual mode with the latest global positions in your simulation.
-## An empty set releases the chunk. No avatar nodes or network peer required.
-func refresh_for_positions(positions: PackedVector2Array) -> void:
+## Global points and rectangles are a complete sample for this simulation step.
+## The last sample stays valid between steps while camera and trigger checks run.
+func refresh_for_positions(positions: PackedVector2Array, regions: Array[Rect2] = []) -> void:
 	var area := interest_area()
+	var hits := 0
 	for point in positions:
 		if point.is_finite() and area.has_point(to_local(point)):
-			_set_active(true)
-			return
-	_set_active(false)
+			hits |= Interest.TARGET
+			break
+	for region in regions:
+		if _intersects(area, global_transform, region.abs()):
+			hits |= Interest.REGION
+			break
+	_manual_hits = hits
+	_set_active(accepts_interest(hits | _extra_hits(area)))
 
 
 ## Also retries a failed automatic load after the caller repairs the configuration.
@@ -143,10 +240,48 @@ func refresh_streaming() -> void:
 
 func _set_active(active: bool) -> void:
 	if active:
-		if not is_loaded() and load_content() and not layout.is_empty():
+		_cancel_unload()
+		if not is_loaded() and _mount_content() and not layout.is_empty():
 			render()
-	else:
+	elif is_loaded():
+		if unload_delay <= 0.0:
+			unload_content()
+		elif not _waiting:
+			_waiting = true
+			_started = Time.get_ticks_usec()
+			_elapsed = 0.0
+			_update_processing()
+		elif unload_remaining <= 0.0:
+			unload_content()
+
+
+func _elapsed_seconds() -> float:
+	if unload_clock == UnloadClock.REAL_TIME:
+		return _elapsed + (Time.get_ticks_usec() - _started) / 1000000.0
+	return _elapsed
+
+
+## Supply elapsed simulation seconds, never a timestamp. Repeated position
+## refreshes and render frames do not advance a manual deadline.
+func advance_unload(delta: float) -> void:
+	if _waiting and unload_clock == UnloadClock.MANUAL and is_finite(delta) and delta >= 0:
+		if _automatic():
+			refresh_streaming()
+		if _waiting:
+			_tick(delta)
+
+
+func _tick(delta: float) -> void:
+	if unload_clock != UnloadClock.REAL_TIME:
+		_elapsed += delta
+	if unload_remaining <= 0.0000001:
 		unload_content()
+
+
+func _cancel_unload() -> void:
+	if _waiting:
+		_waiting = false
+		_update_processing()
 
 
 func is_loaded() -> bool:
@@ -176,11 +311,19 @@ func collect_layers(root: Node) -> Array[TileMapLayer]:
 
 
 func load_content() -> bool:
+	_cancel_unload()
+	var success := _mount_content()
+	if success and stream_mode == StreamMode.MANUAL:
+		_manual_hits = Interest.MANUAL
+	return success
+
+
+func _mount_content() -> bool:
 	if _changing or _exiting:
 		return false
 	if is_loaded():
 		return true
-	unload_content()
+	_unmount_content()
 	if is_loaded():
 		return true
 	if not payload_scene or not payload_scene.can_instantiate():
@@ -223,6 +366,14 @@ func _fail(reason: String) -> bool:
 
 
 func unload_content() -> void:
+	if _changing:
+		return
+	_manual_hits = 0
+	_cancel_unload()
+	_unmount_content()
+
+
+func _unmount_content() -> void:
 	if _changing or (_owned_layers.is_empty() and not payload):
 		return
 	_changing = true
@@ -239,7 +390,7 @@ func unload_content() -> void:
 
 
 func render() -> void:
-	if load_content():
+	if is_loaded() or load_content():
 		super()
 	else:
 		_render_succeeded = false
@@ -249,6 +400,7 @@ func _get_configuration_warnings() -> PackedStringArray:
 	var warnings := PackedStringArray()
 	if not payload_scene:
 		warnings.append("Assign a payload scene containing at least one TileMapLayer.")
-	if stream_mode == StreamMode.TARGET and not is_instance_valid(target) and not targets.any(is_instance_valid):
+	if stream_mode == StreamMode.TARGET and not is_instance_valid(target) and not targets.any(is_instance_valid) \
+			and not include_viewport and not is_instance_valid(activation_area) and not interest_policy.is_valid():
 		warnings.append("Assign at least one target that should activate this chunk.")
 	return warnings

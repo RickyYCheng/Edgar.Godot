@@ -35,6 +35,7 @@ var include_companion := true
 var _cooldown := 0.0
 var _has_fog := false
 var _streams := false
+var _watch_camera := false
 var _zoom := 1.0
 var _focus := Vector2.ZERO
 var _previous_target := Vector2.ZERO
@@ -69,6 +70,7 @@ func _generate(value: int) -> void:
 	margins.vault = vault
 	margins.streamed = _streams
 	margins.loaded = chart.active
+	_watch_camera = false
 	rooms.build(vault, edgar_renderer, _streams)
 	cell = vault.entry
 	remote_cell = cell + Vector2i.RIGHT
@@ -91,8 +93,8 @@ func _generate(value: int) -> void:
 	hud.count = 0
 	hud.won = false
 	hud.status = ""
-	_refresh_rooms()
 	_framing(true)
+	_refresh_rooms()
 	_guide()
 
 
@@ -111,8 +113,19 @@ func _refresh_rooms() -> void:
 	var observers := PackedVector2Array([world.to_global(Vault.pixel(cell))])
 	if include_companion and companion.visible:
 		observers.append(world.to_global(Vault.pixel(remote_cell)))
-	var active: Dictionary = rooms.refresh(observers)
-	if active == chart.active:
+	# Each player contributes a sight rectangle even on a headless host.
+	var regions: Array[Rect2] = []
+	var reach := (8.0 if _has_fog else 6.0) * Vault.TILE
+	var half := world.global_scale.abs() * reach
+	for point in observers:
+		regions.append(Rect2(point - half, half * 2))
+	rooms.refresh(observers, regions)
+	_sync_loaded()
+
+
+func _sync_loaded() -> void:
+	var active: Dictionary = rooms.active
+	if active == chart.active and active.size() == loaded:
 		return
 	chart.active.assign(active)
 	if loaded != active.size():
@@ -157,6 +170,13 @@ func _camera(delta: float, snap := false) -> void:
 	_anchor = _anchor.lerp(_frame.get_center(), weight)
 	world.position = _anchor - _focus * world.scale
 	chart.position.y = lerpf(chart.position.y, 90.0 if close else 271.0, weight)
+	# Room by Room keeps the playable camera covered during turns. Its overview
+	# shows the unloaded plans. In Two Wicks the lanterns define the visible area.
+	var watch := _streams and not _has_fog and close and world.scale.x >= 0.70
+	if _watch_camera != watch:
+		_watch_camera = watch
+		for chunk in rooms.chunks.values():
+			chunk.include_viewport = watch
 
 
 func _guide() -> void:
@@ -280,3 +300,5 @@ func _process(delta: float) -> void:
 		companion.walk(Vault.pixel(remote_cell) + FEET, delta)
 		chart.companion = (companion.position - FEET) / Vault.TILE
 	_camera(delta)
+	if _streams:
+		_sync_loaded()

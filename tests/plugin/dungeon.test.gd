@@ -70,6 +70,17 @@ func _walk(scene: Node, destination: Vector2i) -> void:
 	expect_equal(scene.cell, destination)
 
 
+# A route can finish in a single simulation step. Move the camera to the new
+# position and advance one full retention period before checking eviction.
+func _settle_rooms(game: Node) -> void:
+	game.player.place(Vault.pixel(game.cell) + game.FEET)
+	game._framing(true)
+	game._refresh_rooms()
+	for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
+		chunk._process(chunk.unload_delay)
+	game._sync_loaded()
+
+
 func test_pickup_stars_draw_at_the_end_of_the_tween() -> void:
 	var burst := Node2D.new()
 	var drawn := [false]
@@ -301,6 +312,8 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		expect_empty(game.trail.route)
 		_walk(game, forge)
 		if page == 6:
+			expect(game.rooms.chunks.Entry.unload_pending)
+			_settle_rooms(game)
 			expect_not(game.rooms.chunks.Entry.is_loaded())
 		_press(game, KEY_M)
 		_press(game, KEY_F)
@@ -365,11 +378,18 @@ func test_reloading_rooms_releases_tiles_but_keeps_the_key_ring() -> void:
 	expect(game.loaded < game.rooms.chunks.size())
 	expect_not(first.tile_map_layers[0].get_used_cells().is_empty())
 	_walk(game, game.vault.centers.Forge)
+	# The old room is still on screen while the player and camera catch up.
+	expect(first.is_loaded())
+	expect_not(first.unload_pending)
+	_settle_rooms(game)
 	expect_not(first.is_loaded())
+	expect_not(game.chart.active.has("Entry"))
+	expect_equal(game.loaded, game.rooms.active.size())
 	expect_empty(first.tile_map_layers)
 	expect_empty(game.edgar_renderer.tile_map_layers)
 	_walk(game, game.vault.entry)
 	expect(first.is_loaded())
+	_settle_rooms(game)
 	expect_not(game.rooms.chunks.Forge.is_loaded())
 	_walk(game, game.vault.centers.Forge)
 	expect_not(game.rooms.relics.Forge.visible)

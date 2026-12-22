@@ -8,6 +8,9 @@ const Stonework := preload("stonework.gd")
 const Relic := preload("../shared/relic.gd")
 const PAYLOAD := preload("../loadable/payload.tscn")
 
+@export_range(0, 60, 0.1, "or_greater", "suffix:s") var unload_delay := 1.25
+
+var active := {}
 var chunks: Dictionary[String, EdgarLoadableRenderer2D] = {}
 var relics: Dictionary[String, Relic] = {}
 var vault: Vault
@@ -18,6 +21,7 @@ func build(model: Vault, renderer: EdgarRenderer2D, streamed: bool) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
+	active.clear()
 	chunks.clear()
 	relics.clear()
 	vault = model
@@ -38,22 +42,28 @@ func build(model: Vault, renderer: EdgarRenderer2D, streamed: bool) -> void:
 		chunk.layout = {"rooms": [room]}
 		chunk.anchor_offset = renderer.anchor_offset
 		chunk.bounds = Rect2((rect.position + renderer.cell_offset()) * Vault.TILE, rect.size * Vault.TILE)
-		chunk.preload_margin = 7 * Vault.TILE
-		chunk.unload_margin = 2 * Vault.TILE
-		chunk.content_loaded.connect(_decorate.bind(id))
-		chunk.content_unloaded.connect(func(): relics.erase(id))
+		chunk.preload_margin = Vault.TILE * 0.5
+		chunk.unload_margin = Vault.TILE * 0.5
+		chunk.unload_delay = unload_delay
+		chunk.content_loaded.connect(_load_room.bind(id))
+		chunk.content_unloaded.connect(_unload_room.bind(id))
 		add_child(chunk)
 		chunks[id] = chunk
 
 
-func refresh(points: PackedVector2Array) -> Dictionary:
-	var loaded := {}
-	for id in chunks:
-		var chunk := chunks[id]
-		chunk.refresh_for_positions(points)
-		if chunk.is_loaded():
-			loaded[id] = true
-	return loaded
+func refresh(points: PackedVector2Array, regions: Array[Rect2]) -> void:
+	for chunk in chunks.values():
+		chunk.refresh_for_positions(points, regions)
+
+
+func _load_room(parent: Node, id: String) -> void:
+	active[id] = true
+	_decorate(parent, id)
+
+
+func _unload_room(id: String) -> void:
+	active.erase(id)
+	relics.erase(id)
 
 
 func _decorate(parent: Node, id: String) -> void:

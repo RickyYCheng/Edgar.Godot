@@ -1,5 +1,7 @@
 extends VestTest
 
+const Chunk := preload("res://addons/edgar.godot/renderers/edgar_loadable_renderer_2d.gd")
+
 
 func _scene(paths: Variant = null) -> PackedScene:
 	var root := Node2D.new()
@@ -217,4 +219,204 @@ func test_manual_stream_accepts_simulation_positions_and_no_avatar_nodes() -> vo
 	expect(chunk.is_loaded())
 	chunk.refresh_for_positions([])
 	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func _chunk() -> EdgarLoadableRenderer2D:
+	var chunk := Chunk.new()
+	chunk.payload_scene = _scene()
+	chunk.bounds = Rect2(0, 0, 64, 32)
+	chunk.preload_margin = 0
+	chunk.unload_margin = 0
+	Vest.get_tree().root.add_child(chunk)
+	return chunk
+
+
+func test_combined_checks_allow_a_shared_rule_without_subclassing() -> void:
+	var chunk := _chunk()
+	var eye := Vector2(16, 12)
+	var view := Rect2(50, -8, 60, 20)
+	chunk.include_viewport = true
+	chunk.refresh_for_positions([])
+	expect(chunk.is_loaded())
+	var samples := []
+	var mission := [false]
+	chunk.interest_policy = func(subject: EdgarLoadableRenderer2D, hits: int) -> bool:
+		samples.append(hits)
+		return (mission[0] and subject.is_loaded()) or (hits & Chunk.Interest.TARGET and hits & Chunk.Interest.REGION)
+	chunk.refresh_for_positions([eye])
+	expect_equal(samples.back(), Chunk.Interest.TARGET | Chunk.Interest.VIEWPORT)
+	expect_not(chunk.is_loaded())
+	chunk.refresh_for_positions([eye], [view])
+	expect_equal(samples.back(), Chunk.Interest.TARGET | Chunk.Interest.VIEWPORT | Chunk.Interest.REGION)
+	expect(chunk.is_loaded())
+	mission[0] = true
+	chunk.refresh_for_positions([])
+	expect(chunk.is_loaded())
+	mission[0] = false
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	chunk.interest_policy = Callable()
+	chunk.include_viewport = false
+	chunk.refresh_for_positions([], [view])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([], [Rect2(Vector2.INF, Vector2.ONE), Rect2()])
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func test_global_regions_handle_rotation_and_multiple_independent_cameras() -> void:
+	var chunk := _chunk()
+	chunk.rotation = PI / 4
+	chunk.position = Vector2(-340, -280)
+	chunk.scale = Vector2(2, 0.75)
+	var false_positive := Rect2(-355, -278, 2, 2)
+	expect((chunk.global_transform * chunk.bounds).intersects(false_positive))
+	chunk.refresh_for_positions([], [false_positive])
+	expect_not(chunk.is_loaded())
+	var hit := Rect2(chunk.to_global(Vector2(56, 13)), Vector2(2, 3))
+	chunk.refresh_for_positions([], [false_positive, hit])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([], [false_positive])
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func test_minute_after_last_observer_cancels_on_return_and_can_be_stepped_offline() -> void:
+	var chunk := _chunk()
+	var a := Vector2(20, 20)
+	var b := Vector2(60, 25)
+	chunk.unload_delay = 60
+	chunk.unload_clock = Chunk.UnloadClock.MANUAL
+	chunk.refresh_for_positions([a, b])
+	var first := chunk.payload
+	var releases := []
+	chunk.content_unloaded.connect(func(): releases.append(true))
+	chunk.refresh_for_positions([b])
+	chunk.advance_unload(200)
+	expect_not(chunk.unload_pending)
+	chunk.refresh_for_positions([])
+	expect(chunk.unload_pending)
+	expect_not(chunk.is_processing())
+	chunk.advance_unload(59.75)
+	chunk.advance_unload(-3.0)
+	chunk.advance_unload(NAN)
+	chunk.advance_unload(INF)
+	chunk.refresh_for_positions([])
+	expect_equal(chunk.unload_remaining, 0.25)
+	chunk.refresh_for_positions([], [Rect2(7, 7, 10, 10)])
+	chunk.advance_unload(180)
+	expect_equal(chunk.payload, first)
+	expect_not(chunk.unload_pending)
+	chunk.refresh_for_positions([])
+	chunk.advance_unload(59.99)
+	expect_equal(chunk.payload, first)
+	chunk.advance_unload(0.01)
+	expect_not(chunk.is_loaded())
+	expect_equal(releases.size(), 1)
+	chunk.refresh_for_positions([a])
+	chunk.refresh_for_positions([])
+	chunk.unload_content()
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.unload_pending)
+	expect_equal(releases.size(), 2)
+	chunk.free()
+
+
+func test_game_time_and_explicit_replacement_do_not_leave_running_deadlines() -> void:
+	var chunk := _chunk()
+	chunk.unload_delay = 2
+	chunk.refresh_for_positions([Vector2.ONE])
+	chunk.refresh_for_positions([])
+	expect(chunk.is_processing())
+	chunk._process(0.75)
+	chunk.refresh_for_positions([])
+	chunk.advance_unload(20)
+	expect_equal(chunk.unload_remaining, 1.25)
+	chunk.unload_clock = Chunk.UnloadClock.MANUAL
+	chunk.advance_unload(0.75)
+	expect_equal(chunk.unload_remaining, 0.5)
+	chunk.unload_clock = Chunk.UnloadClock.GAME
+	chunk._process(0.5)
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.is_processing())
+	chunk.refresh_for_positions([Vector2.ONE])
+	chunk.refresh_for_positions([])
+	chunk.payload_scene = _scene()
+	expect_not(chunk.unload_pending)
+	expect(chunk.load_content())
+	chunk._process(61)
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([])
+	Vest.get_tree().root.remove_child(chunk)
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.unload_pending)
+	chunk.free()
+
+
+func test_real_time_counts_suspended_frames_and_game_time_does_not() -> void:
+	var real := _chunk()
+	var game := _chunk()
+	real.unload_clock = Chunk.UnloadClock.REAL_TIME
+	for chunk in [real, game]:
+		chunk.unload_delay = 0.025
+		chunk.refresh_for_positions([Vector2.ONE])
+		chunk.refresh_for_positions([])
+		chunk.set_process(false)
+	# A simulated frame may advance a SceneTreeTimer by more than real time.
+	var until := Time.get_ticks_usec() + 35000
+	while Time.get_ticks_usec() < until:
+		await Vest.get_tree().process_frame
+	real.refresh_streaming()
+	game.refresh_streaming()
+	expect_not(real.is_loaded())
+	expect(game.is_loaded())
+	real.free()
+	game.free()
+
+
+func _collision(parent: CollisionObject2D) -> void:
+	var collider := CollisionShape2D.new()
+	collider.shape = CircleShape2D.new()
+	parent.add_child(collider)
+	Vest.get_tree().root.add_child(parent)
+
+
+func test_area_masks_and_viewport_keep_payload_alive_between_position_samples() -> void:
+	var chunk := _chunk()
+	var area := Area2D.new()
+	area.collision_mask = 16
+	_collision(area)
+	var body := StaticBody2D.new()
+	body.collision_layer = 16
+	_collision(body)
+	var other := Area2D.new()
+	other.collision_layer = 32
+	_collision(other)
+	chunk.activation_area = area
+	chunk.refresh_for_positions([])
+	for _i in 3:
+		await Vest.get_tree().physics_frame
+	chunk.refresh_streaming()
+	expect(chunk.is_loaded())
+	body.position.x = 600
+	for _i in 3:
+		await Vest.get_tree().physics_frame
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	area.collision_mask = 32
+	for _i in 3:
+		await Vest.get_tree().physics_frame
+	chunk.refresh_streaming()
+	expect(chunk.is_loaded())
+	chunk.include_viewport = true
+	area.free()
+	chunk._process(0.1)
+	expect(chunk.is_loaded())
+	chunk.include_viewport = false
+	chunk._process(0.1)
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.is_processing())
+	body.free()
+	other.free()
 	chunk.free()

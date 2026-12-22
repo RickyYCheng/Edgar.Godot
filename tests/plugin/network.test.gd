@@ -150,7 +150,8 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 	var host := _peer("Server", 2)
 	var guest := _peer("Client", 2)
 	_walk(host, host.vault.centers.Shrine)
-	expect_not(host.rooms.chunks.Entry.is_loaded())
+	expect(host.rooms.chunks.Entry.is_loaded())
+	expect(await _wait_for(func(): return not host.rooms.chunks.Entry.is_loaded()))
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -162,6 +163,8 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 		guest._refresh_rooms()
 		expect(guest.rooms.chunks.Shrine.is_loaded())
 		guest.party.close()
+		expect(await _wait_for(func(): return host.rooms.chunks.Entry.unload_pending))
+		expect(host.rooms.chunks.Entry.is_loaded())
 		expect(await _wait_for(func(): return not host.rooms.chunks.Entry.is_loaded()))
 		expect(host.rooms.chunks.Shrine.is_loaded())
 	_release_peers(host, guest)
