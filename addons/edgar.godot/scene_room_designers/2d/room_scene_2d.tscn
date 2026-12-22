@@ -28,7 +28,6 @@ metadata/_custom_type_script = "uid://batc36ftx6pvx"
 
 [node name="EdgarBoundary2D" type="Polygon2D" parent="lnk" unique_id=1501102166]
 process_mode = 4
-color = Color(0.32, 0.86, 0.74, 0.16)
 polygon = PackedVector2Array(0, 0, 256, 0, 256, 192, 0, 192)
 script = ExtResource("2_mou25")
 metadata/_custom_type_script = "uid://cs5q0q73ulxsy"
@@ -43,26 +42,22 @@ metadata/_custom_type_script = "uid://com1gcxrxar8p"
 process_mode = 4
 points = PackedVector2Array(96, 0, 160, 0)
 width = 6.0
-default_color = Color(1, 0.76, 0.29, 0.8)
 script = ExtResource("4")
 
 [node name="East" type="Line2D" parent="lnk" unique_id=1296193479]
 process_mode = 4
 points = PackedVector2Array(256, 64, 256, 128)
 width = 6.0
-default_color = Color(1, 0.76, 0.29, 0.8)
 script = ExtResource("4")
 
 [node name="South" type="Line2D" parent="lnk" unique_id=1293854212]
 process_mode = 4
 points = PackedVector2Array(160, 192, 96, 192)
 width = 6.0
-default_color = Color(1, 0.76, 0.29, 0.8)
 script = ExtResource("4")
 
 [node name="West" type="Line2D" parent="lnk" unique_id=1583667072]
 process_mode = 4
 points = PackedVector2Array(0, 128, 0, 64)
 width = 6.0
-default_color = Color(1, 0.76, 0.29, 0.8)
 script = ExtResource("4")

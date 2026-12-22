@@ -4,6 +4,7 @@ const GraphView := preload("res://addons/edgar.godot/views/graph_edit/edgar_grap
 const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn")
 const ROOM := preload("res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn")
+const Palette := preload("res://addons/edgar.godot/colors.gd")
 
 
 func _level() -> EdgarGraphResource:
@@ -17,6 +18,36 @@ func _level() -> EdgarGraphResource:
 	level.set_meta("layer_names", ["Shore", "Cave", "Tower"])
 	level.set_meta("layers", [[], [], []])
 	return level
+
+
+func test_project_colors_update_inherited_values_and_preserve_local_overrides() -> void:
+	var before := {}
+	for key in Palette.DEFAULTS.get_color_list(Palette.GROUP):
+		var path := Palette.PREFIX + key
+		before[path] = ProjectSettings.get_setting(path, null)
+	var door := Line2D.new()
+	var path := Palette.PREFIX + "door"
+	ProjectSettings.set_setting(path, Color.AQUA)
+	Palette.register()
+	var binding := Palette.new(door, &"default_color", &"door")
+	expect_equal(door.default_color, Color.AQUA)
+	var inherited := {"name": &"default_color", "usage": PROPERTY_USAGE_DEFAULT}
+	binding.validate(inherited)
+	expect_equal(inherited.usage & PROPERTY_USAGE_STORAGE, 0)
+	ProjectSettings.set_setting(path, Color.TEAL)
+	await Vest.get_tree().process_frame
+	expect_equal(door.default_color, Color.TEAL)
+	door.default_color = Color.CORAL
+	ProjectSettings.set_setting(path, Color.INDIGO)
+	await Vest.get_tree().process_frame
+	expect_equal(door.default_color, Color.CORAL)
+	var local := {"name": &"default_color", "usage": PROPERTY_USAGE_DEFAULT}
+	binding.validate(local)
+	expect_not_equal(local.usage & PROPERTY_USAGE_STORAGE, 0)
+	for setting in before:
+		ProjectSettings.set_setting(setting, before[setting])
+	binding = null
+	door.free()
 
 
 func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:

@@ -5,12 +5,28 @@
 class_name EdgarBoundary2D
 extends Polygon2D
 
+const Palette := preload("../../../colors.gd")
+
+var _palette: Palette
+
+
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
-	
-	if Engine.is_editor_hint() \
-	and color == Color.WHITE:
-		color = Color("55dfbd29")
+	if Engine.is_editor_hint():
+		_palette = Palette.new(self, &"color", &"boundary_fill")
+
+
+func _validate_property(property: Dictionary) -> void:
+	if _palette:
+		_palette.validate(property)
+
+
+func _property_can_revert(property: StringName) -> bool:
+	return property == &"color"
+
+
+func _property_get_revert(property: StringName) -> Variant:
+	return Palette.color(&"boundary_fill") if _property_can_revert(property) else null
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -36,11 +52,14 @@ func _is_orthogonal(a: Vector2, b: Vector2) -> bool:
 func _draw() -> void:
 	if not Engine.is_editor_hint() or polygon.size() < 2:
 		return
+	var outline := Palette.color(&"outline")
+	var valid := Palette.color(&"boundary_edge")
+	var invalid := Palette.color(&"invalid_segment")
 	for i in polygon.size():
 		var a := polygon[i - 1] + offset
 		var b := polygon[i] + offset
-		var tint := Color("65efd1") if _is_orthogonal(a, b) else Color("ff626a")
-		draw_line(a, b, Color("18223c"), 4.0, true)
+		var tint := valid if _is_orthogonal(a, b) else invalid
+		draw_line(a, b, outline, 4.0, true)
 		draw_line(a, b, tint, 2.0, true)
-		draw_circle(a, 4.5, Color("18223c"), true, -1, true)
+		draw_circle(a, 4.5, outline, true, -1, true)
 		draw_circle(a, 3.0, tint, true, -1, true)

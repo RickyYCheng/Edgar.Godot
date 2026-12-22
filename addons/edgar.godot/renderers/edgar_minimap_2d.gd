@@ -11,6 +11,8 @@ extends Control
 signal cell_pressed(cell: Vector2)
 signal projection_changed
 
+const DEFAULT_COLORS := preload("../colors.tres")
+
 @export var renderer: EdgarRenderer2D:
 	set(value):
 		if is_instance_valid(renderer) and renderer.layout_generated.is_connected(_read_layout):
@@ -45,19 +47,19 @@ signal projection_changed
 		pan = value
 		_fit()
 @export_group("Palette")
-@export var room_color := Color("87ceb1"):
+@export var room_color := DEFAULT_COLORS.get_color(&"room", &"EdgarMinimap"):
 	set(value):
 		room_color = value
 		queue_redraw()
-@export var ink_color := Color("28233e"):
+@export var ink_color := DEFAULT_COLORS.get_color(&"ink", &"EdgarMinimap"):
 	set(value):
 		ink_color = value
 		queue_redraw()
-@export var door_color := Color("fff4b0"):
+@export var door_color := DEFAULT_COLORS.get_color(&"door", &"EdgarMinimap"):
 	set(value):
 		door_color = value
 		queue_redraw()
-@export var marker_color := Color("f55e42"):
+@export var marker_color := DEFAULT_COLORS.get_color(&"marker", &"EdgarMinimap"):
 	set(value):
 		marker_color = value
 		queue_redraw()

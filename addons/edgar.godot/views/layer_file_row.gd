@@ -32,9 +32,10 @@ func setup(p_layer_index: int, p_file_index: int, path: String, file_exists: boo
 	path_label.text = path.get_file()
 	path_label.tooltip_text = path
 	if not file_exists:
-		path_label.add_theme_color_override("font_color", Color(1.0, 0.3, 0.3))
+		path_label.add_theme_color_override("font_color", get_theme_color(&"error_color", &"Editor"))
 		file_icon.texture = get_theme_icon("FileBroken", "EditorIcons")
 	else:
+		path_label.remove_theme_color_override("font_color")
 		file_icon.texture = _get_file_icon(path)
 
 

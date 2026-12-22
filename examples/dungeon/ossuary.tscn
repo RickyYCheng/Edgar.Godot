@@ -29,7 +29,6 @@ transformations = PackedInt32Array(0)
 
 [node name="Boundary" type="Polygon2D" parent="lnk" unique_id=337114314]
 process_mode = 4
-color = Color(0.3, 0.8, 0.7, 0.15)
 polygon = PackedVector2Array(128, 0, 448, 0, 448, 128, 576, 128, 576, 448, 448, 448, 448, 576, 128, 576, 128, 448, 0, 448, 0, 128, 128, 128)
 script = ExtResource("3_u0aka")
 
@@ -37,28 +36,24 @@ script = ExtResource("3_u0aka")
 process_mode = 4
 points = PackedVector2Array(192, 0, 384, 0)
 width = 9.0
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_8qheg")
 
 [node name="Door1" type="Line2D" parent="lnk" unique_id=2039241989]
 process_mode = 4
 points = PackedVector2Array(576, 192, 576, 384)
 width = 9.0
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_8qheg")
 
 [node name="Door2" type="Line2D" parent="lnk" unique_id=951408239]
 process_mode = 4
 points = PackedVector2Array(384, 576, 192, 576)
 width = 9.0
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_8qheg")
 
 [node name="Door3" type="Line2D" parent="lnk" unique_id=1236035091]
 process_mode = 4
 points = PackedVector2Array(0, 384, 0, 192)
 width = 9.0
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_8qheg")
 
 [node name="Anchor" type="Marker2D" parent="lnk" unique_id=223181291]

@@ -5,12 +5,28 @@
 class_name EdgarDoor2D
 extends Line2D
 
+const Palette := preload("../../../colors.gd")
+
+var _palette: Palette
+
+
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
-	
-	if Engine.is_editor_hint() \
-	and default_color == Color.WHITE:
-		default_color = Color("ffc34acc")
+	if Engine.is_editor_hint():
+		_palette = Palette.new(self, &"default_color", &"door")
+
+
+func _validate_property(property: Dictionary) -> void:
+	if _palette:
+		_palette.validate(property)
+
+
+func _property_can_revert(property: StringName) -> bool:
+	return property == &"default_color"
+
+
+func _property_get_revert(property: StringName) -> Variant:
+	return Palette.color(&"door") if _property_can_revert(property) else null
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -34,11 +50,14 @@ func _is_orthogonal(a: Vector2, b: Vector2) -> bool:
 func _draw() -> void:
 	if not Engine.is_editor_hint():
 		return
+	var outline := Palette.color(&"outline")
+	var valid := Palette.color(&"door_end")
+	var invalid := Palette.color(&"invalid_segment")
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
 		var normal := a.direction_to(b).orthogonal() * 7
-		var tint := Color("ffda6c") if _is_orthogonal(a, b) else Color("ff626a")
+		var tint := valid if _is_orthogonal(a, b) else invalid
 		for end in [a, b]:
-			draw_line(end - normal, end + normal, Color("18223c"), 6, true)
+			draw_line(end - normal, end + normal, outline, 6, true)
 			draw_line(end - normal, end + normal, tint, 3, true)

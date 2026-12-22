@@ -4,6 +4,8 @@
 
 Godot room scenes store a grid-aligned, orthogonal boundary, door segments and an optional anchor under `lnk`. Save the scene or run **Bake Room** to update its metadata. For Tiled, put the polygon and polylines in an object layer named `lnk`. Mark them with the `lnk` property set to `boundary` or `door`. Use `anchor` for the pivot point.
 
+Change room and streaming guides in **Project Settings → Edgar → Editor Colors**. A door or boundary can override its color in the Inspector.
+
 To support another format, set `Edgar/kernel/edgar_kernel_proxy` to a script with static `get_lnk(path)`, `get_anchor(path)` and `load_room(path)` methods.
 
 ## Layout and rendering

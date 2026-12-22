@@ -11,12 +11,14 @@ var _main_dock
 var _room_template_2d_file_dialog: EditorFileDialog
 
 
+const Palette := preload("colors.gd")
 const EdgarGraphImporter := preload("res://addons/edgar.godot/edgar_graph_importer.gd")
 const KERNEL_PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
 const EDGAR_YATI_PROXY_PATH := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
 
 
 func _enter_tree() -> void:
+	Palette.register()
 	importer = EdgarGraphImporter.new()
 	add_import_plugin(importer)
 

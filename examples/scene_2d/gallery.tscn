@@ -27,7 +27,6 @@ transformations = PackedInt32Array(0, 5)
 
 [node name="Boundary" type="Polygon2D" parent="lnk" unique_id=1614109000]
 process_mode = 4
-color = Color(0.36, 0.81, 0.7, 0.13)
 polygon = PackedVector2Array(0, 0, 352, 0, 352, 272, 0, 272)
 script = ExtResource("3_ipp0y")
 
@@ -35,14 +34,12 @@ script = ExtResource("3_ipp0y")
 process_mode = 4
 points = PackedVector2Array(0, 144, 0, 208)
 width = 3.2
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_3kdyc")
 
 [node name="East" type="Line2D" parent="lnk" unique_id=1380969433]
 process_mode = 4
 points = PackedVector2Array(352, 128, 352, 192)
 width = 3.2
-default_color = Color(1, 0.65, 0.2, 1)
 script = ExtResource("4_3kdyc")
 
 [node name="Anchor" type="Marker2D" parent="lnk" unique_id=1784026947]

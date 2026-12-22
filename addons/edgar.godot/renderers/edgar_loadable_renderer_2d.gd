@@ -7,6 +7,8 @@ extends EdgarRenderer2D
 ## Keep the generated layout while releasing an entire scene and its layers.
 ## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.
 
+const Palette := preload("../colors.gd")
+
 enum StreamMode { MANUAL, TARGET, VIEWPORT }
 enum Interest { TARGET = 1, REGION = 2, VIEWPORT = 4, AREA = 8, MANUAL = 16 }
 enum UnloadClock { GAME, REAL_TIME, MANUAL }
@@ -115,6 +117,8 @@ var _started := 0
 
 
 func _enter_tree() -> void:
+	if Engine.is_editor_hint():
+		ProjectSettings.settings_changed.connect(queue_redraw)
 	_exiting = false
 	super()
 	if is_instance_valid(activation_area):
@@ -133,6 +137,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if ProjectSettings.settings_changed.is_connected(queue_redraw):
+		ProjectSettings.settings_changed.disconnect(queue_redraw)
 	_exiting = true
 	_watch_area(false)
 	_area_dirty = false
@@ -149,9 +155,9 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
 	if Engine.is_editor_hint() and stream_mode != StreamMode.MANUAL:
-		draw_rect(bounds, Color("69e3bf"), false, 2)
-		draw_rect(bounds.grow(preload_margin), Color("69e3bf88"), false)
-		draw_rect(bounds.grow(preload_margin + unload_margin), Color("ffc15c88"), false)
+		draw_rect(bounds, Palette.color(&"stream_bounds"), false, 2)
+		draw_rect(bounds.grow(preload_margin), Palette.color(&"stream_preload"), false)
+		draw_rect(bounds.grow(preload_margin + unload_margin), Palette.color(&"stream_buffer"), false)
 
 
 func _tracks_motion() -> bool:

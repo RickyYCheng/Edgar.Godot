@@ -9,6 +9,7 @@ extends Sprite2D
 
 enum ObserverMode { CELL_SIGHT, RADIUS }
 
+const DEFAULT_COLORS := preload("../colors.tres")
 const Mask := preload("edgar_fog_mask.gd")
 const DEFAULT_SHADER := preload("edgar_fog.gdshader")
 
@@ -86,7 +87,7 @@ var _extent := Vector2i(1152, 648)
 		if _field:
 			_bind(_field)
 		queue_redraw()
-@export var fog_color := Color("172035"):
+@export var fog_color := DEFAULT_COLORS.get_color(&"fog", &"EdgarFog"):
 	set(value):
 		fog_color = value
 		queue_redraw()

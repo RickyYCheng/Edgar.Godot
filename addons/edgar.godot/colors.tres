@@ -1,0 +1,19 @@
+[gd_resource type="Theme" format=3]
+
+[resource]
+EdgarEditor/colors/door = Color(1, 0.764705882, 0.290196078, 0.8)
+EdgarEditor/colors/door_end = Color(1, 0.854901961, 0.423529412, 1)
+EdgarEditor/colors/boundary_fill = Color(0.333333333, 0.874509804, 0.741176471, 0.160784314)
+EdgarEditor/colors/boundary_edge = Color(0.396078431, 0.937254902, 0.819607843, 1)
+EdgarEditor/colors/invalid_segment = Color(1, 0.384313725, 0.415686275, 1)
+EdgarEditor/colors/outline = Color(0.094117647, 0.133333333, 0.235294118, 1)
+EdgarEditor/colors/anchor_ring = Color(1, 0.474509804, 0.396078431, 1)
+EdgarEditor/colors/anchor_center = Color(1, 0.945098039, 0.737254902, 1)
+EdgarEditor/colors/stream_bounds = Color(0.411764706, 0.890196078, 0.749019608, 1)
+EdgarEditor/colors/stream_preload = Color(0.411764706, 0.890196078, 0.749019608, 0.533333333)
+EdgarEditor/colors/stream_buffer = Color(1, 0.756862745, 0.360784314, 0.533333333)
+EdgarMinimap/colors/room = Color(0.529411765, 0.807843137, 0.694117647, 1)
+EdgarMinimap/colors/ink = Color(0.156862745, 0.137254902, 0.243137255, 1)
+EdgarMinimap/colors/door = Color(1, 0.956862745, 0.690196078, 1)
+EdgarMinimap/colors/marker = Color(0.960784314, 0.368627451, 0.258823529, 1)
+EdgarFog/colors/fog = Color(0.090196078, 0.125490196, 0.207843137, 1)
