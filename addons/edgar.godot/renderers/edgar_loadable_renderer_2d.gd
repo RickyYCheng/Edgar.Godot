@@ -30,7 +30,7 @@ signal load_failed(reason: String)
 @export var stream_mode := StreamMode.MANUAL:
 	set(value):
 		if stream_mode != value:
-			_manual_hits = 0
+			_set_manual_hits(0)
 		stream_mode = value
 		_update_processing()
 		queue_redraw()
@@ -99,6 +99,7 @@ var _failed := false
 var _changing := false
 var _exiting := false
 var _manual_hits := 0
+var _retention_hits := 0
 var _waiting := false
 var _elapsed := 0.0
 var _started := 0
@@ -212,14 +213,16 @@ func wants_content() -> bool:
 					hits |= Interest.TARGET
 					break
 	elif stream_mode == StreamMode.MANUAL:
-		hits |= _manual_hits
+		hits |= _retention_hits if is_loaded() else _manual_hits
 	return accepts_interest(hits)
 
 
-## Global points and rectangles are a complete sample for this simulation step.
-## The last sample stays valid between steps while camera and trigger checks run.
-func refresh_for_positions(positions: PackedVector2Array, regions: Array[Rect2] = []) -> void:
-	var area := interest_area()
+func _set_manual_hits(hits: int) -> void:
+	_manual_hits = hits
+	_retention_hits = hits
+
+
+func _sample_hits(area: Rect2, positions: PackedVector2Array, regions: Array[Rect2]) -> int:
 	var hits := 0
 	for point in positions:
 		if point.is_finite() and area.has_point(to_local(point)):
@@ -229,8 +232,21 @@ func refresh_for_positions(positions: PackedVector2Array, regions: Array[Rect2] 
 		if _intersects(area, global_transform, region.abs()):
 			hits |= Interest.REGION
 			break
-	_manual_hits = hits
-	_set_active(accepts_interest(hits | _extra_hits(area)))
+	return hits
+
+
+## Global points and rectangles are a complete sample for this simulation step.
+## The last sample stays valid between steps while camera and trigger checks run.
+func refresh_for_positions(positions: PackedVector2Array, regions: Array[Rect2] = []) -> void:
+	var area := interest_area()
+	if unload_margin > 0.0 and not is_loaded():
+		# A camera or trigger can load the room before the next sample.
+		# Check the wider bounds first so distant rooms only test once.
+		_retention_hits = _sample_hits(area.grow(unload_margin), positions, regions)
+		_manual_hits = _sample_hits(area, positions, regions) if _retention_hits else 0
+	else:
+		_set_manual_hits(_sample_hits(area, positions, regions))
+	_set_active(accepts_interest(_manual_hits | _extra_hits(area)))
 
 
 ## Also retries a failed automatic load after the caller repairs the configuration.
@@ -314,7 +330,7 @@ func load_content() -> bool:
 	_cancel_unload()
 	var success := _mount_content()
 	if success and stream_mode == StreamMode.MANUAL:
-		_manual_hits = Interest.MANUAL
+		_set_manual_hits(Interest.MANUAL)
 	return success
 
 
@@ -368,7 +384,7 @@ func _fail(reason: String) -> bool:
 func unload_content() -> void:
 	if _changing:
 		return
-	_manual_hits = 0
+	_set_manual_hits(0)
 	_cancel_unload()
 	_unmount_content()
 

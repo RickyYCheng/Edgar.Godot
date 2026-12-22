@@ -265,6 +265,38 @@ func test_combined_checks_allow_a_shared_rule_without_subclassing() -> void:
 	chunk.free()
 
 
+func test_camera_activation_applies_the_buffer_to_stationary_players_and_regions() -> void:
+	var chunk := _chunk()
+	chunk.unload_margin = 8
+	var player := Vector2(68, 16)
+	var region := Rect2(-6, 4, 3, 5)
+	for use_point in [true, false]:
+		if use_point:
+			chunk.refresh_for_positions([player])
+		else:
+			chunk.refresh_for_positions([], [region])
+		chunk.refresh_streaming()
+		expect_not(chunk.is_loaded())
+		# A camera enters and leaves before the next simulation sample.
+		chunk.include_viewport = true
+		chunk.refresh_streaming()
+		expect(chunk.is_loaded())
+		var payload := chunk.payload
+		chunk.include_viewport = false
+		chunk.refresh_streaming()
+		expect_equal(chunk.payload, payload)
+		chunk.refresh_for_positions([])
+		expect_not(chunk.is_loaded())
+	# A new manual load owns its lifetime even without a player.
+	expect(chunk.load_content())
+	chunk.refresh_streaming()
+	expect(chunk.is_loaded())
+	chunk.unload_content()
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
 func test_global_regions_handle_rotation_and_multiple_independent_cameras() -> void:
 	var chunk := _chunk()
 	chunk.rotation = PI / 4
