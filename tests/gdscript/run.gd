@@ -42,7 +42,7 @@ func _init() -> void:
 	_suite(preload("test_geometry.gd"), 10, 208)
 	_suite(preload("test_graphs.gd"), 7, 41)
 	_suite(preload("test_spaces.gd"), 6, 43)
-	_suite(preload("test_generation.gd"), 12, 64)
+	_suite(preload("test_generation.gd"), 14, 72)
 	_suite(preload("test_contracts.gd"), 14, 52)
 	_suite(preload("test_stepping.gd"), 9, 95)
 	var examples: Array[LevelDescriptionGrid2D] = [Fixtures.simple(), Fixtures.basics()]

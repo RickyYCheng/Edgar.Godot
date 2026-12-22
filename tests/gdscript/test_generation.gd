@@ -23,6 +23,13 @@ class PreferSecond extends EdgarLayoutController:
 		samples.append(a.position)
 		return 1.0 if samples.size() == 1 else 0.0
 
+class RestrictedSpaces extends ConfigurationSpacesGrid2D:
+	var checked := 0
+
+	func have_valid_position(_a: ConfigurationGrid2D, _b: ConfigurationGrid2D) -> bool:
+		checked += 1
+		return false
+
 func _path(templates: Array[RoomTemplateGrid2D], size: int) -> LevelDescriptionGrid2D:
 	var level := LevelDescriptionGrid2D.new()
 	var description := RoomDescriptionGrid2D.new(false, templates)
@@ -367,3 +374,74 @@ func test_full_layout_scan_against_every_ordered_pair(check: Callable) -> void:
 				expected += a.get_energy(10.0 * data.average_size)
 			consistent = consistent and total == expected
 		check.call(consistent, "Full scan preserves overlaps, direct doors and collapsed corridors at distance %d" % gap)
+
+
+func test_intersection_scoring(check: Callable) -> void:
+	var level := _path([F.template(6, 6)], 2)
+	level.add_room(2, RoomDescriptionGrid2D.new(true, [F.hallway(2)]))
+	level.add_room(3, level.get_room_description(0))
+	level.add_connection(0, 2)
+	level.add_connection(2, 3)
+	for gap in [0, 3]:
+		level.minimum_room_distance = gap
+		var data := LevelGeometryData.new(level)
+		for x in [8, 40]:
+			var layout := {
+				1: ConfigurationGrid2D.new(1, data.shapes[1][0], Vector2i(-6, 0)),
+				3: ConfigurationGrid2D.new(3, data.shapes[3][0], Vector2i(x, 0)),
+			}
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 12
+			var controller := EdgarLayoutController.new(data, GraphBasedGeneratorConfiguration.new(), rng)
+			var p := EdgarLayoutController.Placement.new()
+			controller.advance_placement(p, layout, 0, false)
+			var same := not p.positions.is_empty() and p.satisfied.size() == (2 if x == 8 else 0)
+			for position in p.positions:
+				p.candidate.position = position
+				var full := controller.node_energy(layout, p.candidate)
+				var score := controller._sample_energy(p.placed, p.bounds, p.candidate, false, p.satisfied)
+				same = same and full == score
+			check.call(same, "Direct and corridor intersection at x=%d, gap=%d" % [x, gap])
+
+	# A custom provider can reject a geometrically valid door.
+	var data := LevelGeometryData.new(level)
+	var restricted := RestrictedSpaces.new(level, data.shapes, false)
+	data.spaces = restricted
+	var controller := EdgarLayoutController.new(data, GraphBasedGeneratorConfiguration.new(), RandomNumberGenerator.new())
+	var layout := {1: ConfigurationGrid2D.new(1, data.shapes[1][0])}
+	controller.add_room(layout, 0, false)
+	check.call(restricted.checked > 1 and restricted.checked == controller.trials,
+		"Every sample reaches a custom position constraint")
+
+
+func test_moving_between_groups(check: Callable) -> void:
+	var level := F.corridors()
+	var settings := GraphBasedGeneratorConfiguration.new()
+	for gap in [0, 2, 5]:
+		level.minimum_room_distance = gap
+		var data := LevelGeometryData.new(level)
+		var controller := EdgarLayoutController.new(data, settings, RandomNumberGenerator.new())
+		# Rooms 0 and 1 connect through 13. Rooms 3 and 12 can overlap
+		# opposite ends of the move without a direct connection to 0.
+		var layout := {}
+		var positions := {0: 0, 1: 10, 13: 8, 3: -4, 12: 36, 7: 160}
+		for id: int in positions:
+			layout[id] = ConfigurationGrid2D.new(id, data.shapes[id][0], Vector2i(positions[id], 0))
+		var components: Dictionary[Variant, EnergyData] = {}
+		var energy := controller.get_energy(layout, components)
+		var consistent := true
+		for move in [[0, 32], [0, 1], [13, 91], [13, 8], [0, 1 << 29], [0, 0]]:
+			var next := layout.duplicate()
+			var id: int = move[0]
+			next[id] = ConfigurationGrid2D.new(id, data.shapes[id][0], Vector2i(move[1], 0))
+			energy = controller.update_energy(layout, next, components, energy)
+			var expected := 0.0
+			for room: ConfigurationGrid2D in next.values():
+				var full := controller._components(next, room)
+				var current := components[room.room]
+				consistent = consistent and full.overlap == current.overlap and full.move_distance == current.move_distance \
+					and full.corridor_distance == current.corridor_distance and full.wrong_distance_count == current.wrong_distance_count
+				expected += full.get_energy(10.0 * data.average_size)
+			consistent = consistent and energy == expected
+			layout = next
+		check.call(consistent, "Moves preserve overlap, spacing and long-range door scores at gap %d" % gap)

@@ -89,6 +89,11 @@ func get_maximum_intersection(main: ConfigurationGrid2D, neighbors: Array[Config
 	EdgarRandom.shuffle(spaces, _rng)
 	return _intersect(spaces, 0, [], 0, null)
 
+# A custom space provider may have additional position constraints.
+func _covers_all_neighbors(space: ConfigurationSpaceGrid2D, count: int) -> bool:
+	return get_script() == ConfigurationSpacesGrid2D and generator.get_script() == _LevelGenerator \
+		and space.configurations_satisfied == count
+
 ## Branch and bound over subsets; a tie keeps the first shuffled subset.
 func _intersect(spaces: Array[Array], start: int, current: Array[OrthogonalLineGrid2D],
 		count: int, best: ConfigurationSpaceGrid2D) -> ConfigurationSpaceGrid2D:

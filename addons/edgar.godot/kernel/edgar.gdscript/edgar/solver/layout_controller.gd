@@ -71,6 +71,7 @@ class Placement:
 	var placed: Array
 	var bounds: Array[Rect2i]
 	var use_bounds := false
+	var satisfied: Array[ConfigurationGrid2D]
 	var trials := 0
 	var success := false
 
@@ -121,6 +122,11 @@ func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: 
 		p.shape_index += 1
 		var space := _data.spaces.get_maximum_intersection(p.candidate, p.neighbors)
 		if space and (not corridor or space.configurations_satisfied == 2):
+			p.satisfied.clear()
+			if p.use_bounds and not corridor and _data.spaces._covers_all_neighbors(space, p.neighbors.size()):
+				for other in p.neighbors:
+					if _world_bounds(other, 0).has_area():
+						p.satisfied.append(other)
 			p.positions = space.shuffle_and_sample_positions(20, _rng)
 			p.position_index = 0
 		return false
@@ -132,7 +138,7 @@ func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: 
 		p.candidate.position = p.positions[index]
 		if corridor and not _Doors.can_open(_data.spaces, p.candidate, p.neighbors[0], p.neighbors[1]):
 			continue
-		var energy := (_sample_energy(p.placed, p.bounds, p.candidate, certified)
+		var energy := (_sample_energy(p.placed, p.bounds, p.candidate, certified, p.satisfied)
 			if p.use_bounds else node_energy(layout, p.candidate, certified))
 		if energy == 0:
 			layout[id] = p.candidate
@@ -166,15 +172,24 @@ func _placement_bounds(id: Variant, placed: Array) -> Array[Rect2i]:
 			result.append(_world_bounds(other, 0))
 	return result
 
-func _sample_energy(placed: Array, bounds: Array[Rect2i], candidate: ConfigurationGrid2D, certified: bool) -> float:
-	var region := _world_bounds(candidate, _data.level.minimum_room_distance)
+func _sample_energy(placed: Array, bounds: Array[Rect2i], candidate: ConfigurationGrid2D,
+		certified: bool, satisfied: Array[ConfigurationGrid2D] = []) -> float:
+	var minimum := _data.level.minimum_room_distance
+	var region := _world_bounds(candidate, minimum)
 	var data := EnergyData.new()
 	for i in placed.size():
 		# Disjoint expanded bounds prove zero overlap and sufficient gap
 		# for every rectangle pair, including at the exact minimum distance.
 		if region.has_area() and bounds[i].has_area() and not region.intersects(bounds[i]):
 			continue
-		_accumulate(data, candidate, placed[i], 1, certified)
+		var other: ConfigurationGrid2D = placed[i]
+		if region.has_area() and satisfied.has(other):
+			# The intersection already excludes overlap and proves door fit.
+			# Only the gap across a corridor can still be too small.
+			if minimum > 0 and not _data.graph.has_edge(candidate.room, other.room):
+				_check_spacing(data, candidate, other, minimum, 1)
+		else:
+			_accumulate(data, candidate, other, 1, certified)
 	return data.get_energy(10.0 * _data.average_size)
 
 func _accumulate(data: EnergyData, a: ConfigurationGrid2D, b: ConfigurationGrid2D,
@@ -190,8 +205,12 @@ func _accumulate(data: EnergyData, a: ConfigurationGrid2D, b: ConfigurationGrid2
 	elif _data.collapsed.has_vertex(a.room) and _data.collapsed.has_vertex(b.room):
 		if _data.collapsed.has_edge(a.room, b.room) and not _data.spaces.have_valid_position(a, b):
 			data.corridor_distance += weight * maxi(1, TransformationGrid2D.manhattan_distance(a.center, b.center))
-		if minimum > 0 and not PolygonOverlap.do_have_minimum_distance(shape, a.position, other, b.position, minimum):
-			data.wrong_distance_count += weight
+		if minimum > 0:
+			_check_spacing(data, a, b, minimum, weight)
+
+func _check_spacing(data: EnergyData, a: ConfigurationGrid2D, b: ConfigurationGrid2D, minimum: int, weight: int) -> void:
+	if not PolygonOverlap.do_have_minimum_distance(a.room_shape.room_shape, a.position, b.room_shape.room_shape, b.position, minimum):
+		data.wrong_distance_count += weight
 
 func _components(layout: Dictionary, a: ConfigurationGrid2D, certified: bool = false) -> EnergyData:
 	var result := EnergyData.new()
@@ -254,6 +273,25 @@ func get_energy(layout: Dictionary, components: Dictionary[Variant, EnergyData] 
 		pass
 	return scan.energy
 
+# A move only changes overlap or clearance inside its old and new bounds.
+# Connected rooms still need their door constraints checked at any distance.
+func _affected_rooms(layout: Dictionary, old: ConfigurationGrid2D, moved: ConfigurationGrid2D) -> Dictionary:
+	if layout.size() <= 4 or get_script() != EdgarLayoutController:
+		return layout
+	var margin := _data.level.minimum_room_distance
+	var previous := _world_bounds(old, margin)
+	var current := _world_bounds(moved, margin)
+	if not previous.has_area() or not current.has_area():
+		return layout
+	var neighbors := _data.graph.get_neighbors(moved.room)
+	neighbors.append_array(_data.collapsed.get_neighbors(moved.room))
+	var affected := {}
+	for room: ConfigurationGrid2D in layout.values():
+		var bounds := _world_bounds(room, 0)
+		if not bounds.has_area() or previous.intersects(bounds) or current.intersects(bounds) or neighbors.has(room.room):
+			affected[room.room] = room
+	return affected
+
 ## Configurations are immutable once inserted. A perturbation replaces at most
 ## one entry, so only ordered pairs incident to that entry need recomputing.
 func update_energy(before: Dictionary, after: Dictionary, components: Dictionary[Variant, EnergyData], previous: float) -> float:
@@ -264,15 +302,18 @@ func update_energy(before: Dictionary, after: Dictionary, components: Dictionary
 			break
 	if changed == null:
 		return previous
+	var affected := _affected_rooms(after, before[changed], after[changed])
 	var energy := 0.0
 	for a: ConfigurationGrid2D in after.values():
 		var data: EnergyData
 		if is_same(a.room, changed):
-			data = _components(after, a)
-		else:
+			data = _components(affected, a)
+		elif affected.has(a.room):
 			data = components[a.room].smart_clone()
 			_accumulate(data, a, before[changed], -1)
 			_accumulate(data, a, after[changed], 1)
+		else:
+			data = components[a.room]
 		components[a.room] = data
 		energy += data.get_energy(10.0 * _data.average_size)
 	return energy
