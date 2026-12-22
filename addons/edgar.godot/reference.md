@@ -43,6 +43,19 @@ Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for 
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
+For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. [The Old Mine](../../examples/scene_2d/scene_room_level_test.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
+
+Use `EdgarFogBrush` without a node to map arbitrary coordinates to a mask. Choose its resolution independently of the level. For a team, start one pass and paint each player's motion and sight.
+
+```gdscript
+var field := EdgarFogGrid.new(Vector2i(512, 256))
+var brush := EdgarFogBrush.new(field, world_bounds)
+# Each update
+field.begin_visibility_pass()
+brush.paint_stroke(previous, current, radius, EdgarFogGrid.State.EXPLORED)
+brush.paint_circle(current, radius)
+```
+
 Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Query `field` for exact gameplay decisions. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/fog_of_war/charcoal.gdshader). Visibility queries and saves work without a renderer.
 
 ## Saves and multiplayer

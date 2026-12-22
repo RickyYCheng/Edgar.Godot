@@ -397,33 +397,63 @@ func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 	bounds.end = Vector2i(clampi(center.x + radius + 1, 0, size.x),
 		clampi(center.y + radius + 1, 0, size.y))
 	var dirty := false
+	var state := State.VISIBLE if reveal else State.HIDDEN
 	for y in range(bounds.position.y, bounds.end.y):
 		var dy := y - center.y
 		var span := floori(sqrt(maxf(0.0, squared - dy * dy)))
 		var left := maxi(0, center.x - span)
-		var right := mini(size.x - 1, center.x + span)
-		if left > right:
-			continue
-		# Cover the inclusive span in bytes, preserving both ends of shared rows.
-		var first := y * size.x + left
-		var last := y * size.x + right
-		for byte in range(first >> 3, (last >> 3) + 1):
-			var mask := 255
-			if byte == (first >> 3):
-				mask &= 255 << (first & 7)
-			if byte == (last >> 3):
-				mask &= (2 << (last & 7)) - 1
-			if reveal:
-				if (_visible[byte] & mask) != mask:
-					_visible[byte] |= mask
-					_explored[byte] |= mask
-					dirty = true
-			elif _explored[byte] & mask:
-				_visible[byte] &= ~mask
-				_explored[byte] &= ~mask
-				dirty = true
+		var right := mini(size.x, center.x + span + 1)
+		if left < right and _paint_row(y, left, right, state):
+			dirty = true
 	if dirty:
 		_notify(bounds, reveal)
+
+
+## An inclusive start and exclusive end for each consecutive row, clipped to
+## this field. Custom brushes can submit a shape with a single notification.
+func paint_rows(first_y: int, spans: PackedInt32Array, state := State.VISIBLE) -> void:
+	if (spans.size() & 1) or state < State.HIDDEN or state > State.VISIBLE:
+		return
+	var count := spans.size() / 2
+	if first_y >= size.y or first_y <= -count:
+		return
+	var start := size
+	var end := Vector2i.ZERO
+	for i in range(maxi(0, -first_y), mini(count, size.y - first_y)):
+		var left := maxi(0, spans[i * 2])
+		var right := mini(size.x, spans[i * 2 + 1])
+		var y := first_y + i
+		if left < right and _paint_row(y, left, right, state):
+			start = start.min(Vector2i(left, y))
+			end = end.max(Vector2i(right, y + 1))
+	if end.y > start.y:
+		_notify(Rect2i(start, end - start), state == State.VISIBLE)
+
+
+func _paint_row(y: int, left: int, right: int, state: State) -> bool:
+	var first := y * _size.x + left
+	var last := y * _size.x + right - 1
+	var dirty := false
+	for byte in range(first >> 3, (last >> 3) + 1):
+		var mask := 255
+		if byte == (first >> 3):
+			mask &= 255 << (first & 7)
+		if byte == (last >> 3):
+			mask &= (2 << (last & 7)) - 1
+		if state == State.VISIBLE:
+			if (_visible[byte] & mask) != mask:
+				_visible[byte] |= mask
+				_explored[byte] |= mask
+				dirty = true
+		elif state == State.EXPLORED:
+			if (_explored[byte] & mask) != mask:
+				_explored[byte] |= mask
+				dirty = true
+		elif _explored[byte] & mask:
+			_visible[byte] &= ~mask
+			_explored[byte] &= ~mask
+			dirty = true
+	return dirty
 
 
 ## Coordinates are expressed in cells. Coverage uses the center of each cell.

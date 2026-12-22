@@ -4,6 +4,7 @@
 extends Node2D
 
 const Relic := preload("../shared/relic.gd")
+const Survey := preload("../minimap/survey.gd")
 const TILE := 64
 
 @export_enum("Tiled:3", "Scene:5") var page := 3
@@ -21,6 +22,8 @@ var gate: Relic
 var spawn := Vector2.ZERO
 var bounds := Rect2()
 var overview := false
+var survey: Survey
+var _chart_open := true
 var _pressed := false
 var _floor_y := 0.0
 var _look := 1.0
@@ -30,6 +33,11 @@ func _ready() -> void:
 	hud.page = page
 	hud.hints.assign(["AD RUN", "SPACE JUMP", "WS CLIMB", "M MAP", "G SEED"])
 	sky.mine = page == 5
+	if sky.mine:
+		survey = Survey.new()
+		survey.position = Vector2(583, 3)
+		$HUD.add_child(survey)
+		hud.hints.insert(4, "V CHART")
 	_generate(edgar_renderer.seed)
 
 
@@ -48,6 +56,9 @@ func _generate(value: int) -> void:
 	bounds = Rect2(Vector2(box.position) * TILE, Vector2(box.size) * TILE)
 	spawn = _landing(box.position.x + 1, box)
 	player.place(spawn, edgar_renderer.ladders)
+	if survey:
+		survey.rebuild(terrain, edgar_renderer.ladders, bounds)
+		survey.track(player.position - Vector2(0, 39))
 	for cell in edgar_renderer.keys:
 		var key := Relic.new()
 		key.position = terrain.map_to_local(cell) + Vector2(0, TILE * 0.5)
@@ -59,6 +70,7 @@ func _generate(value: int) -> void:
 	gate.position = _landing(box.end.x - 2, box)
 	gate.height = 156
 	$Relics.add_child(gate)
+	_mark_survey()
 	dressing.build(edgar_renderer, terrain, page == 5, spawn)
 	$Masonry.read(terrain, page == 5)
 	_floor_y = spawn.y
@@ -71,6 +83,15 @@ func _generate(value: int) -> void:
 	_look = 1.0
 	_pressed = false
 	_frame(1.0)
+
+
+func _mark_survey() -> void:
+	if survey:
+		var marks := PackedVector2Array()
+		for key in keys:
+			if key.visible:
+				marks.append(key.position)
+		survey.mark(marks, gate.position)
 
 
 func _landing(x: int, box: Rect2i) -> Vector2:
@@ -87,6 +108,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_G: _generate((edgar_renderer.seed + 1) % 10000)
 		KEY_R: _generate(edgar_renderer.seed)
 		KEY_M: overview = not overview
+		KEY_V: _chart_open = not _chart_open
 		KEY_SPACE: _pressed = true
 
 
@@ -106,6 +128,8 @@ func drive(delta: float, axis: Vector2, jump: bool, held: bool) -> void:
 	player.position.x = clampf(player.position.x, bounds.position.x + 27, bounds.end.x - 27)
 	if player.position.y > bounds.end.y + TILE * 2:
 		player.place(spawn, edgar_renderer.ladders)
+	if survey:
+		survey.track(player.position - Vector2(0, 39))
 	if player.is_on_floor() or player.climbing:
 		_floor_y = player.position.y
 	else:
@@ -118,6 +142,7 @@ func drive(delta: float, axis: Vector2, jump: bool, held: bool) -> void:
 		var diff: Vector2 = key.position - player.position
 		if absf(diff.x) < 47 and diff.y >= -9 and diff.y < 87:
 			key.collect()
+			_mark_survey()
 			hud.count += 1
 			$Chimes.pickup(hud.count, keys.size())
 			gate.unlocked = hud.count == keys.size()
@@ -128,6 +153,8 @@ func drive(delta: float, axis: Vector2, jump: bool, held: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if survey:
+		survey.visible = _chart_open and not overview and not hud.menu
 	if gate:
 		_frame(1.0 - exp(-delta * 7.5))
 

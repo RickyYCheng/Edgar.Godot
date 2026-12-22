@@ -7,6 +7,8 @@ extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
+enum ObserverMode { CELL_SIGHT, RADIUS }
+
 const Mask := preload("edgar_fog_mask.gd")
 const DEFAULT_SHADER := preload("edgar_fog.gdshader")
 
@@ -33,16 +35,28 @@ var _extent := Vector2i(1152, 648)
 @export var observer: Node2D:
 	set(value):
 		observer = value
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 		set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+## Cell sight uses the optional wall test. Radius paints at the observer's
+## continuous position in this view's local pixels, independent of TileMap cells.
+@export var observer_mode := ObserverMode.CELL_SIGHT:
+	set(value):
+		observer_mode = value
+		_forget_observer()
+@export_range(0, 4096, 0.25, "or_greater", "suffix:px") var brush_radius := 120.0:
+	set(value):
+		brush_radius = maxf(value, 0.0) if is_finite(value) else 0.0
+		_forget_observer()
+## Bridge motion up to this distance. Longer jumps start a new stroke.
+@export_range(0, 4096, 1, "or_greater", "suffix:px") var sweep_limit := 256.0
 @export_range(0, 256, 1, "or_greater") var vision_radius := 5:
 	set(value):
 		vision_radius = maxi(0, value)
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 @export var dim_explored := true:
 	set(value):
 		dim_explored = value
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 ## Optional. Any painted cell on the wall layer blocks sight by default.
 @export var blocker_layer: TileMapLayer:
 	set(value):
@@ -100,9 +114,17 @@ var field: EdgarFogGrid:
 		if value == null or value == _field:
 			return
 		_bind(value)
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 		_match_size()
 		queue_redraw()
+
+## Paint using local pixel coordinates, even when no tile grid exists.
+var brush: EdgarFogBrush:
+	get:
+		var canvas := Rect2(fog_rect().position, Vector2(field.size) * tile_size)
+		if not _brush or _brush.bounds != canvas:
+			_brush = EdgarFogBrush.new(field, canvas)
+		return _brush
 
 ## Read-only view data. Use field for edits, visibility and saves.
 var display_field: EdgarFogGrid:
@@ -118,6 +140,8 @@ var grid: PackedByteArray:
 	set(value): field.restore(value)
 
 var _last_cell := Vector2i.MAX
+var _last_point := Vector2.INF
+var _brush: EdgarFogBrush
 var _field: EdgarFogGrid
 var _partition: EdgarFogPartition
 var _mask: Mask
@@ -136,7 +160,13 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(observer):
 		set_process(false)
 		return
-	if not observer.is_inside_tree():
+	if not observer.is_inside_tree() or observer.is_queued_for_deletion():
+		_forget_observer()
+		return
+	if observer_mode == ObserverMode.RADIUS:
+		var point := to_local(observer.global_position)
+		if point != _last_point:
+			_reveal_radius(point, true)
 		return
 	if global_to_grid(observer.global_position) != _last_cell or _with_walls != _has_walls():
 		refresh_observer()
@@ -160,9 +190,33 @@ func _has_walls() -> bool:
 	return is_instance_valid(blocker_layer) and blocker_layer.tile_set != null and blocker_layer.is_inside_tree()
 
 
+func _forget_observer() -> void:
+	_last_cell = Vector2i.MAX
+	_last_point = Vector2.INF
+
+
+func _reveal_radius(point: Vector2, moving: bool) -> void:
+	if not point.is_finite():
+		_forget_observer()
+		return
+	var sweep := moving and _last_point.is_finite() and sweep_limit > 0.0 \
+			and _last_point.distance_to(point) <= sweep_limit
+	if dim_explored:
+		field.begin_visibility_pass()
+	if sweep:
+		var state := EdgarFogGrid.State.EXPLORED if dim_explored else EdgarFogGrid.State.VISIBLE
+		brush.paint_stroke(_last_point, point, brush_radius, state)
+	if not sweep or dim_explored:
+		brush.paint_circle(point, brush_radius)
+	_last_point = point
+
+
 ## Force a new pass even if the observer hasn't moved, e.g. after a restore.
 func refresh_observer() -> void:
 	if not is_instance_valid(observer):
+		return
+	if observer_mode == ObserverMode.RADIUS:
+		_reveal_radius(to_local(observer.global_position), false)
 		return
 	_last_cell = global_to_grid(observer.global_position)
 	_elapsed = 0.0
@@ -183,7 +237,7 @@ func _sample_wall(cell: Vector2i) -> bool:
 
 
 func _walls_changed() -> void:
-	_last_cell = Vector2i.MAX
+	_forget_observer()
 
 
 ## Override to customize the automatic observer's wall test.
@@ -212,13 +266,14 @@ func _bind(value: EdgarFogGrid) -> void:
 	if _mask:
 		_mask.changed.disconnect(_on_changed)
 	_field = value
+	_brush = null
 	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
 	_mask = Mask.acquire(display_field)
 	_mask.changed.connect(_on_changed)
 
 
 func _resize() -> void:
-	_last_cell = Vector2i.MAX
+	_forget_observer()
 	# A view that changes resolution must not erase another view's exploration.
 	var dimensions := Vector2i(grid_cols, grid_rows)
 	if _field and _field.size != dimensions:
@@ -229,7 +284,7 @@ func _resize() -> void:
 func _match_size() -> void:
 	if _field.size != Vector2i(grid_cols, grid_rows):
 		_extent = _field.size * tile_size
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 
 
 func _on_changed(layout_changed: bool) -> void:
@@ -334,4 +389,4 @@ func unfog_all() -> void:
 
 func refog_all() -> void:
 	field.reset()
-	_last_cell = Vector2i.MAX
+	_forget_observer()

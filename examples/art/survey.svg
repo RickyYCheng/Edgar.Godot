@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="568" height="240" viewBox="0 0 284 120">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<!-- Hand-beaten rim around a clear 238 by 84 viewing slot. -->
+<path fill="#170f19" opacity=".56" d="M10 21 20 10 254 7l19 14 4 80-15 13-212 4-31-6-8-11ZM23 18v84h238V18Z" fill-rule="evenodd" transform="translate(1 2)"/>
+<path fill="#493039" stroke="#18141f" stroke-width="5" fill-rule="evenodd" d="M9 19 21 7 87 6l9 2 44-2 118-2 14 14 2 81-13 12-84 2-6-2-146 2-14-12ZM24 19l-1 82 117-1 120 1 1-83Z"/>
+<path fill="#ae6442" stroke="#1f1721" stroke-width="2.8" d="M12 17 23 7l12-1-2 10-11 5-1 11-11 2ZM252 5l7-1 13 13 1 13-10-1-3-11-9-4ZM10 86l12 2 1 12 14 2 1 10-13 1-14-12ZM263 87l10-1 1 12-13 13-12 1 1-10 12-4Z"/>
+<path stroke="#e8ae63" stroke-width="2.7" d="m11 26 2-10 10-9 13-1m4 2 44-1m25 1 109-3 8 1 25-1m5 1 4 1 10 10 1 8M11 90l1 9 13 12m238-4 9-10 1-6"/>
+<path stroke="#f5d083" stroke-width="1.8" d="m21 33 1-15 69-1m64 0 100-1m9 17-1 45M34 103l93-1 12 1 94-1"/>
+<path stroke="#996746" stroke-width="1.4" d="M14 41l1 31m1 3 1 6m249-6 3-33M46 108l75-2m65 1 50-1"/>
+<path stroke="#201825" stroke-width="2" d="m27 8-6 6m10-7-3 5m230-5 6 8m-6-3 3 5m-243 76 1 7 9 7m232-2 8-8"/>
+<path stroke="#f5d487" stroke-width="1.7" d="m53 11 1 3m11-4v3m25-2 1 2m11-1v2m13-3v2m24-4v5m24-3 1 2m11-2v2m13-3v3m12-4 1 4m12-4v2m11-2v3"/>
+<path fill="#211820" stroke="#eebb72" stroke-width="2" d="m16 49 5 9-5 10-5-9Zm253-1 5 10-5 10-5-10Z"/>
+<path stroke="#efbd76" stroke-width="1.8" d="m134 105 4 4 6-4m-15 0 3 3m15-2-2 3"/>
+<path fill="#271b25" stroke="#16101a" stroke-width="3" d="m4 82 8-8 14-1 8 8v13l-7 9-15 2-9-10Z"/>
+<path stroke="#be7954" stroke-width="2" d="m5 83 9-8 12 1 6 5 1 13-8 8-12 1-7-7Z"/>
+<path stroke="#f5cd7e" stroke-width="3.7" d="M11 98 25 82"/>
+<path fill="#ffe9bb" stroke="#241924" stroke-width="1.4" d="M10 79q15-3 20 15l-11-9Z"/>
+<path fill="#ce7552" stroke="#251822" stroke-width="1.2" d="m18 84 3-4 4 3-3 4Z"/>
+</g></svg>

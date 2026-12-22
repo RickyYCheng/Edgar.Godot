@@ -255,3 +255,47 @@ func test_buffered_landing_uses_the_real_collision_floor() -> void:
 			break
 	expect(game.player.velocity.y < -700)
 	game.free()
+
+
+func _press(game: Node, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	game._unhandled_input(event)
+	game._process(0)
+
+
+func test_mine_chart_remembers_travel_while_folded_and_starts_fresh_on_restart() -> void:
+	var game := _stage(5)
+	var chart: Node2D = game.survey
+	var brush: EdgarFogBrush = chart.brush
+	var start: Vector2 = game.spawn - Vector2(0, 39)
+	var finish: Vector2 = game.gate.position - Vector2(0, 39)
+	var midpoint := start.lerp(finish, 0.5)
+	expect_equal(brush.state_at(start), EdgarFogGrid.State.VISIBLE)
+	expect_equal(brush.state_at(finish), EdgarFogGrid.State.HIDDEN)
+	expect_equal(chart.veil.field, brush.field)
+	_press(game, KEY_V)
+	expect_not(chart.visible)
+	chart.track(finish)
+	expect_equal(brush.state_at(midpoint), EdgarFogGrid.State.HIDDEN)
+	var steps := ceili(finish.distance_to(start) / TILE)
+	for i in range(1, steps + 1):
+		chart.track(finish.lerp(start, float(i) / steps))
+	_press(game, KEY_V)
+	expect(chart.visible)
+	expect_equal(brush.state_at(start), EdgarFogGrid.State.VISIBLE)
+	expect_equal(brush.state_at(midpoint), EdgarFogGrid.State.EXPLORED)
+	expect_equal(brush.state_at(finish), EdgarFogGrid.State.EXPLORED)
+	_press(game, KEY_M)
+	expect_not(chart.visible)
+	_press(game, KEY_M)
+	expect(chart.visible)
+	_press(game, KEY_R)
+	expect_not_equal(chart.brush, brush)
+	expect_equal(chart.brush.state_at(start), EdgarFogGrid.State.VISIBLE)
+	expect_equal(chart.brush.state_at(finish), EdgarFogGrid.State.HIDDEN)
+	game.free()
+	var belfry := _stage(3)
+	expect_equal(belfry.survey, null)
+	belfry.free()
