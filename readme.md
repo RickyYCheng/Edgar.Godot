@@ -4,7 +4,7 @@
 
 <h1 align="center">Edgar.Godot</h1>
 
-Edgar.Godot is a procedural level generator for 2D dungeons and platformers in Godot 4.8. It combines a **room graph** with **handcrafted room templates** to generate different layouts while preserving the routes, branches and shortcuts you designed.
+Edgar.Godot is a procedural level generator for Godot. It combines a **room graph** with **handcrafted room templates** to create different layouts that preserve the routes, branches and shortcuts you design.
 
 <p align="center">
   <a href="#installation">Installation</a> ·
@@ -16,9 +16,12 @@ Edgar.Godot is a procedural level generator for 2D dungeons and platformers in G
 
 ![A room graph on the left and a generated dungeon on the right. Matching numbers show how the layout preserves each connection.](.github/secret-passages.png)
 
-The graph defines which rooms connect. Each template is a Godot scene or Tiled map that defines a room’s shape, doors and contents. Edgar selects compatible templates, aligns their doors and joins rooms directly or through corridors.
+The graph defines which rooms connect. Templates define their shapes, doors and contents. Edgar picks compatible templates, aligns their doors and joins rooms directly or through corridors. Change the seed to try a different floor plan with the same connections.
 
-Change the seed to generate a new floor plan from the same graph. Render it on `TileMapLayer` nodes or use the room outlines, positions and doors in your own renderer.
+The generator returns room positions, outlines, transformations and door connections. You choose how to render them.
+
+- **2D** — Use `EdgarRenderer2D` to paint Godot or Tiled room templates onto `TileMapLayer` nodes.
+- **3D** — Map the floor plan onto the XZ plane in your own renderer. For each room, instantiate the matching `Node3D` scene and apply the room's position and orientation.
 
 | [Room streaming](addons/edgar.godot/reference.md#streaming) | [Fog of war and minimaps](addons/edgar.godot/reference.md#fog) |
 | --- | --- |
