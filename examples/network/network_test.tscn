@@ -6,9 +6,8 @@
 [sub_resource type="Resource" id="SharedSight"]
 resource_local_to_scene = true
 script = ExtResource("2")
-preload_margin = 1.0
+preload_margin = 9.0
 unload_margin = 1.0
-region_radius = 8.0
 include_viewport = true
 unload_delay = 1.25
 

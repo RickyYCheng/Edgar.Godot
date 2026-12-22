@@ -14,10 +14,11 @@ extends Resource
 	set(value):
 		unload_margin = clampf(value, 0.0, 32.0)
 		emit_changed()
-## Optional square around each player, on top of the point check.
-@export_range(0, 32, 0.5, "suffix:tiles") var region_radius := 0.0:
+## Follow graph connections from each occupied room, independently of distance.
+## One hop includes the connecting corridor and the next chamber. Zero disables it.
+@export_range(0, 8) var room_hops := 0:
 	set(value):
-		region_radius = clampf(value, 0.0, 32.0)
+		room_hops = clampi(value, 0, 8)
 		emit_changed()
 ## Keep everything in the camera frame, including during overview.
 @export var include_viewport := false:
@@ -49,7 +50,7 @@ func copy_from(other: Resource) -> void:
 	set_block_signals(true)
 	preload_margin = other.preload_margin
 	unload_margin = other.unload_margin
-	region_radius = other.region_radius
+	room_hops = other.room_hops
 	unload_delay = other.unload_delay
 	include_viewport = other.include_viewport
 	unload_clock = other.unload_clock
@@ -59,9 +60,6 @@ func copy_from(other: Resource) -> void:
 
 static func camera():
 	var result = new()
-	result.preload_margin = 0.5
-	result.unload_margin = 0.5
-	result.region_radius = 6.0
 	result.unload_delay = 1.25
 	result.include_viewport = true
 	return result

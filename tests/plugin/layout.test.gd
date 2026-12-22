@@ -44,16 +44,46 @@ func test_contact_alone_does_not_open_a_wall() -> void:
 	var layout := {"rooms": [a, b]}
 	var grid := EdgarLayoutGrid.from_layout(layout)
 	expect_not(grid.can_step(Vector2i(2, 1), Vector2i(3, 1)))
+	expect_equal(grid.rooms_within_hops(["a"], 5), {"a": 0})
 	a.doors.append({"from_room": "a", "to_room": "b", "door_line": {"from": Vector2(3, 1), "to": Vector2(3, 2)}})
 	expect_equal(EdgarLayoutGrid.from_layout(layout), null)
 	b.doors.append({"from_room": "b", "to_room": "a", "door_line": {"from": Vector2(0, 2), "to": Vector2(0, 1)}})
 	grid = EdgarLayoutGrid.from_layout(layout)
+	expect_equal(grid.rooms_within_hops(["a"], 1), {"a": 0, "b": 1})
+	expect_equal(grid.rooms_within_hops(["b"], 1), {"b": 0, "a": 1})
+	var block_return := func(door: Dictionary): return door.from_room == "b" and door.to_room == "a"
+	expect_equal(grid.rooms_within_hops(["a"], 1, block_return), {"a": 0, "b": 1})
+	expect_equal(grid.rooms_within_hops(["b"], 1, block_return), {"b": 0})
 	expect(grid.can_step(Vector2i(2, 1), Vector2i(3, 1)))
 	expect_not(grid.can_step(Vector2i(2, 0), Vector2i(3, 0)))
 	expect_empty(grid.path(Vector2i(-1, 2), Vector2i.ZERO))
 	expect_equal(grid.path(Vector2i.ZERO, Vector2i.ZERO), [Vector2i.ZERO])
 	b.position.x = 2
 	expect_equal(EdgarLayoutGrid.from_layout(layout), null)
+
+
+func test_room_hops_follow_doors_across_corridors_from_multiple_players() -> void:
+	var gen := EdgarGodotGenerator.from_resource(VAULT)
+	var grid := EdgarLayoutGrid.from_layout(gen.generate_layout_with_seed_injection(7))
+	expect_empty(grid.rooms_within_hops([], 1))
+	expect_empty(grid.rooms_within_hops(["Entry"], -1))
+	expect_equal(grid.rooms_within_hops(["Entry", "Unknown", "Entry"], 0), {"Entry": 0})
+	expect_equal(grid.rooms_within_hops(["Entry"], 1), {"Entry": 0, "Hall 1": 1, "Gallery": 1})
+	expect_equal(grid.rooms_within_hops(["Hall 1"], 1), {"Hall 1": 0, "Entry": 1, "Gallery": 1})
+	var team := grid.rooms_within_hops(["Entry", "Vault"], 2)
+	expect_equal(team.Gallery, 1)
+	expect_equal(team.Crypt, 1)
+	expect_equal(team.Library, 2)
+	expect_equal(team.Forge, 2)
+	expect_not(team.has("Shrine"))
+	var all := grid.rooms_within_hops(["Entry"], 1000)
+	expect_equal(all.size(), grid.rooms.size())
+	expect_equal(all.Vault, 4)
+	var skip := func(door: Dictionary): return door.to_room == "Hall 2"
+	var detour := grid.rooms_within_hops(["Entry"], 4, skip)
+	expect_not(detour.has("Hall 2"))
+	expect_equal(detour.Library, 4)
+	expect_not(detour.has("Shrine"))
 
 
 func test_incomplete_or_non_grid_rooms_do_not_create_partial_paths() -> void:

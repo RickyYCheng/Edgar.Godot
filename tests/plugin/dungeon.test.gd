@@ -276,8 +276,13 @@ func _check_single_player(game: Node) -> void:
 	if game._streams:
 		expect_equal(painted, game.rooms.active)
 		expect_empty(game.world.get_node("col").get_used_cells())
-		for chunk in game.rooms.chunks.values():
-			expect_equal(chunk.get_child_count(), 1 if chunk.is_loaded() else 0)
+		for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
+			var expected: Array[Node] = []
+			if game.page == 2:
+				expected.append(chunk.activation_area)
+			if chunk.is_loaded():
+				expected.append(chunk.payload)
+			expect_equal(chunk.get_children(), expected)
 	else:
 		expect_equal(painted.size(), game.vault.centers.size())
 
@@ -576,11 +581,13 @@ func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
 		for entry in object.get_property_list():
 			if entry.usage & PROPERTY_USAGE_EDITOR and entry.usage & PROPERTY_USAGE_STORAGE:
 				exported.append(entry.name)
-	for field in ["streaming", "preload_margin", "unload_margin", "region_radius",
+	expect_not("region_radius" in exported)
+	for field in ["streaming", "preload_margin", "unload_margin", "room_hops",
 			"include_viewport", "unload_delay", "unload_clock"]:
 		expect(field in exported, field)
 	policy.preload_margin = 3.5
 	policy.unload_delay = 4.25
+	policy.room_hops = 1
 	Vest.get_tree().root.add_child(first)
 	expect_equal(first.rooms.chunks.Entry.preload_margin, 3.5 * Vault.TILE)
 	expect_equal(first.rooms.chunks.Entry.unload_delay, 4.25)
@@ -590,6 +597,7 @@ func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
 	_click(first.tuner.position + Vector2(75, 297))
 	expect_equal(policy.preload_margin, 3.5)
 	expect_equal(policy.unload_delay, 4.25)
+	expect_equal(policy.room_hops, 1)
 	expect_equal(second.streaming.preload_margin, 7.0)
 	expect_equal(second.streaming.unload_delay, 0.0)
 	first.free()
@@ -613,10 +621,14 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	_click(panel.position + Vector2(155, 109))
 	expect_equal(policy.unload_margin, 1.5)
 	expect_equal(panel.preview(), &"unload_margin")
-	_click(panel.position + Vector2(257, 145), MOUSE_BUTTON_LEFT, true)
-	expect_equal(policy.region_radius, 5.0)
-	expect_equal(panel.preview(), &"region_radius")
+	expect_not(game.rooms.chunks.Gallery.is_loaded())
+	_click(panel.position + Vector2(257, 145))
+	expect_equal(policy.room_hops, 1)
+	expect_equal(panel.preview(), &"room_hops")
 	expect(game.rooms.chunks.Gallery.is_loaded())
+	expect_not(game.rooms.chunks.Library.is_loaded())
+	_click(panel.position + Vector2(257, 145), MOUSE_BUTTON_WHEEL_UP, true)
+	expect_equal(policy.room_hops, 6)
 	_click(panel.position + Vector2(207, 216))
 	expect(policy.include_viewport)
 	expect_not(game.get_node("World/Ranges").visible)
@@ -634,7 +646,7 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	expect_equal(game.loaded, 2)
 	expect_equal(policy.preload_margin, 7.0)
 	expect_equal(policy.unload_margin, 2.0)
-	expect_equal(policy.region_radius, 0.0)
+	expect_equal(policy.room_hops, 0)
 	expect_not(policy.include_viewport)
 	expect_equal(policy.unload_delay, 0.0)
 	_tap(KEY_T)
@@ -652,6 +664,60 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	_click(panel.position + Vector2(254, 29))
 	expect_not(panel.expanded)
 	expect_empty(game.trail.route)
+	game.free()
+
+
+func test_room_hops_start_at_occupied_rooms_and_do_not_cascade_from_loaded_neighbors() -> void:
+	var game := _start(2)
+	game.streaming.preload_margin = 0
+	game.streaming.unload_margin = 0
+	expect_equal(game.rooms.active, {"Entry": true})
+	game.streaming.room_hops = 1
+	expect_equal(game.rooms.active, {"Entry": true, "Hall 1": true, "Gallery": true})
+	var first: Node = game.rooms.chunks.Gallery.payload
+	for i in 4:
+		game._step(Vector2i.RIGHT)
+		expect_equal(game.loaded, 3)
+		expect_equal(game.rooms.chunks.Gallery.payload, first)
+	_walk(game, game.vault.centers.Gallery)
+	expect_equal(game.loaded, 7)
+	expect(game.rooms.chunks.Forge.is_loaded())
+	expect_not(game.rooms.chunks.Crypt.is_loaded())
+	_press(game, KEY_G)
+	expect_equal(game.rooms.linked, {"Entry": 0, "Hall 1": 1, "Gallery": 1})
+	game.streaming.room_hops = 0
+	expect_empty(game.rooms.linked)
+	expect_equal(game.rooms.active, {"Entry": true})
+	game.free()
+
+
+func test_sight_loads_distant_rooms_without_extending_the_graph_frontier() -> void:
+	var game := _start(2)
+	game.set_process(false) # Hold the aim still independently of the desktop pointer.
+	var sight: Area2D = game.get_node("World/Sight")
+	var forge: EdgarLoadableRenderer2D = game.rooms.chunks.Forge
+	var gallery: EdgarLoadableRenderer2D = game.rooms.chunks.Gallery
+	game.streaming.preload_margin = 0.0
+	game.streaming.unload_margin = 0.0
+	game.streaming.room_hops = 1
+	expect(gallery.is_loaded())
+	expect_not(forge.is_loaded())
+	sight.rotation = Vector2(game.vault.centers.Forge - game.cell).angle()
+	_tap(KEY_V)
+	for tick in 4:
+		await Vest.get_tree().physics_frame
+	expect(forge.is_loaded())
+	expect_not(game.rooms.linked.has("Forge"))
+	expect_not(game.rooms.chunks.Crypt.is_loaded())
+	game.streaming.room_hops = 0
+	expect_not(gallery.is_loaded())
+	expect(forge.is_loaded())
+	_tap(KEY_V)
+	for tick in 4:
+		await Vest.get_tree().physics_frame
+	expect_not(forge.is_loaded())
+	expect_equal(game.rooms.active, {"Entry": true})
+	_check_single_player(game)
 	game.free()
 
 

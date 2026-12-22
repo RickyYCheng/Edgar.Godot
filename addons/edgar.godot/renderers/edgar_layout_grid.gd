@@ -99,6 +99,39 @@ func room_at(cell: Vector2i) -> String:
 	return cells.get(cell, "")
 
 
+## Minimum room hops from any origin, including origins at zero. Connections
+## are bidirectional. A corridor and the chamber at its far end share a hop.
+## For game-specific rules, return true from blocked(door) to skip a direction.
+func rooms_within_hops(origins: PackedStringArray, hops: int, blocked := Callable()) -> Dictionary[String, int]:
+	var distance: Dictionary[String, int] = {}
+	if hops < 0:
+		return distance
+	var frontier := PackedStringArray()
+	for id in origins:
+		if rooms.has(id) and not distance.has(id):
+			distance[id] = 0
+			frontier.append(id)
+	var depth := 0
+	while depth < hops and not frontier.is_empty():
+		depth += 1
+		var next := PackedStringArray()
+		var i := 0
+		while i < frontier.size():
+			var room := rooms[frontier[i]]
+			i += 1
+			for door in room.get("doors", []):
+				var id: String = door.to_room
+				if distance.has(id) or (blocked.is_valid() and blocked.call(door)):
+					continue
+				distance[id] = depth
+				if rooms[id].get("is_corridor", false):
+					frontier.append(id)
+				else:
+					next.append(id)
+		frontier = next
+	return distance
+
+
 func can_step(start: Vector2i, to: Vector2i) -> bool:
 	if start.distance_squared_to(to) != 1 or not cells.has(start) or not cells.has(to):
 		return false

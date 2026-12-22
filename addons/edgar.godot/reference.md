@@ -19,16 +19,18 @@ if generator:
 - A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Filter by `room_inclusions`, `edgar_layer_inclusions` or `tile_inclusions` dictionaries. The corresponding `*_exceptions` apply when the inclusion dictionary is empty. Tile keys are `Vector4i(source, atlas_x, atlas_y, alternative)`.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
 - `EdgarLayoutGrid.from_layout(renderer.layout, renderer.cell_offset())` indexes floor cells and paired doors. Use `room_at(cell)`, `can_step(a, b)` or `path(start, goal, blocked)`. The optional blocker receives one cell.
+- `grid.rooms_within_hops(["Entry"], 1)` returns room names and hop counts. Connections work both ways. A corridor and the next room count as one hop. Pass multiple starting rooms for a team, or a third argument `blocked(door)` that returns true to skip a direction.
 - `EdgarMinimap2D` fits the renderer's rooms. Assign **Target** and **Source Layer** for tracking. Use `cell_pressed`, `project()`, `unproject()` and `draw_room()` for interaction and styling.
 
 ## Streaming
 
-In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Smooth** keeps the camera view loaded. **Reset** restores the scene settings.
+In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Room Hops** expands from players' rooms only. Press **V** and aim with the mouse to load rooms in sight. Change the shapes under `World/Sight` to adjust its coverage. **Smooth** keeps the camera view loaded. **Reset** restores the streaming settings.
 
 Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. **Bounds** and both margins use local pixels. The unload margin adds distance only while loaded.
 
-- **Target** checks any live **Target** or member of **Targets**. **Viewport** follows the canvas camera. Any mode can add **Include Viewport** and an **Activation Area** monitoring bodies or areas via its collision mask.
-- In **Manual**, pass a complete sample to `refresh_for_positions(global_points, global_rects)` on each simulation update. Supply all relevant players on the server and only local ones on each client. Camera and area checks keep using the latest sample across automatic unloads. An empty sample or explicit `unload_content()` clears it.
+- **Target** checks any live **Target** or member of **Targets**. **Viewport** follows the canvas camera. **Preload Margin** expands player points or the primary viewport.
+- Any mode can add **Include Viewport** or an **Activation Area**. Keep the Area2D outside the payload so it can detect bodies or areas while the room is unloaded. Use its collision mask and shapes to control coverage.
+- In **Manual**, call `refresh_for_positions(global_points)` on each simulation update. Supply all relevant players on the server and only local ones on each client. Optional world rectangles in the second argument use their own extents. Camera and area checks keep using the latest sample across automatic unloads. An empty sample or explicit `unload_content()` clears it.
 - **Unload Delay** starts after the last match and cancels on return. Game time follows pause and time scale. Real time uses a monotonic clock and catches up on resume. Manual time advances only with `advance_unload(seconds)`. Explicit `unload_content()` always releases immediately.
 
 By default any hit keeps a room loaded. Set `interest_policy` or override `accepts_interest(hits)` to combine the flags and game state. Override `wants_content()` to replace automatic checks entirely.

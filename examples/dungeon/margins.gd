@@ -49,11 +49,7 @@ func _plans() -> void:
 		if loaded.has(id):
 			continue
 		var room := vault.floor_map.rooms[id]
-		var local := EdgarRoomTransform2D.bounds(room.outline).get_center()
-		var base := Vector2(vault.centers[id] - local) * Vault.TILE
-		var points := PackedVector2Array()
-		for point in room.outline:
-			points.append(base + point * Vault.TILE)
+		var points := vault.outline(id)
 		draw_colored_polygon(points, Color("c2aa903d"))
 		points.append(points[0])
 		for i in points.size() - 1:

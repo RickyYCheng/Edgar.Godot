@@ -17,8 +17,9 @@ const VALUE_X := 206.0
 const BUTTON_OFFSET := 51.0
 const FIRST_ROW := 73.0
 const ROW_HEIGHT := 36.0
-const FIELDS := [&"preload_margin", &"unload_margin", &"region_radius", &"unload_delay"]
-const LABELS := ["PRELOAD", "BUFFER", "PLAYER BOX", "DELAY"]
+const FIELDS := [&"preload_margin", &"unload_margin", &"room_hops", &"unload_delay"]
+const LABELS := ["PRELOAD", "BUFFER", "ROOM HOPS", "DELAY"]
+const STEPS := [0.5, 0.5, 1, 0.25]
 const CLOCKS := ["GAME", "REAL TIME", "MANUAL"]
 const RUST := Color("a33e28")
 const GREEN := Color("206351")
@@ -67,7 +68,7 @@ func hint(fallback := "") -> String:
 	match _hover:
 		1: return "MINT LINE    LOAD ROOMS WITHIN THIS MANY TILES"
 		2: return "GOLD LINE    KEEP LOADED ROOMS FOR THIS MANY EXTRA TILES"
-		3: return "EXTRA REACH IN TILES AROUND EACH PLAYER"
+		3: return "ONE HOP LOADS THE HALL AND THE ROOM BEYOND IT    TRY M"
 		4: return "WAIT THIS MANY SECONDS AFTER THE LAST CHECK MISSES"
 		5: return "KEEP ALL ROOMS INSIDE THE CAMERA    TRY M FOR OVERVIEW"
 		6: return "CLICK TO CYCLE GAME TIME / REAL TIME / MANUAL STEPS"
@@ -118,9 +119,7 @@ func _gui_input(event: InputEvent) -> void:
 				var button_x := VALUE_X + (BUTTON_OFFSET if increase else -BUTTON_OFFSET)
 				if absf(event.position.x - button_x) > 19.0:
 					return
-			var unit := 0.25 if row == 4 else 0.5
-			if event.shift_pressed:
-				unit = 5.0
+			var unit: Variant = 5 if event.shift_pressed else STEPS[row - 1]
 			var key: StringName = FIELDS[row - 1]
 			_policy.set(key, _policy.get(key) + (unit if increase else -unit))
 		5: _policy.include_viewport = not _policy.include_viewport
@@ -153,7 +152,9 @@ func _draw() -> void:
 			if side > 0:
 				draw_line(at - Vector2(0, 5), at + Vector2(0.2, 5), Ink.BONE, 2.6, true)
 		var text := str(int(value)) if value == floorf(value) else String.num(value, 2)
-		if i == 3:
+		if i == 2 and value == 0:
+			text = "OFF"
+		elif i == 3:
 			text += "S"
 		Ink.write(self, text, Vector2(VALUE_X, y - 6), 12, RUST, 0.5, 0.22)
 	_label("KEEP VIEW", 5)

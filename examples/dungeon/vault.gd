@@ -53,6 +53,16 @@ static func pixel(cell: Vector2i) -> Vector2:
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * TILE
 
 
+func outline(id: String) -> PackedVector2Array:
+	var room := floor_map.rooms[id]
+	var local := EdgarRoomTransform2D.bounds(room.outline).get_center()
+	var base := Vector2(centers[id] - local) * TILE
+	var points := PackedVector2Array()
+	for point in room.outline:
+		points.append(base + point * TILE)
+	return points
+
+
 func locked() -> bool:
 	return collected != (1 << keys.size()) - 1
 

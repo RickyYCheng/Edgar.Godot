@@ -116,15 +116,10 @@ func _configure_rooms() -> void:
 func _refresh_rooms() -> void:
 	if not _streams:
 		return
-	var observers := PackedVector2Array([world.to_global(Vault.pixel(cell))])
+	var observers: Array[Vector2i] = [cell]
 	if include_companion and companion.visible:
-		observers.append(world.to_global(Vault.pixel(remote_cell)))
-	var regions: Array[Rect2] = []
-	if streaming.region_radius > 0:
-		var half := world.global_scale.abs() * (streaming.region_radius * Vault.TILE)
-		for point in observers:
-			regions.append(Rect2(point - half, half * 2))
-	rooms.refresh(observers, regions)
+		observers.append(remote_cell)
+	rooms.refresh(observers, streaming.room_hops)
 
 
 func _framing(snap := false) -> void:

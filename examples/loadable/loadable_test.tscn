@@ -10,7 +10,7 @@ resource_local_to_scene = true
 script = ExtResource("2")
 preload_margin = 7.0
 unload_margin = 2.0
-region_radius = 0.0
+room_hops = 0
 include_viewport = false
 unload_delay = 0.0
 
@@ -21,6 +21,16 @@ streaming = SubResource("PlayerDistance")
 
 [node name="Ranges" type="Node2D" parent="World" index="4"]
 visible = false
+
+[node name="Sight" type="Area2D" parent="World" index="5"]
+visible = false
+collision_layer = 16
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Beam" type="CollisionPolygon2D" parent="World/Sight"]
+polygon = PackedVector2Array(0, 0, 1250, -315, 1392, -184, 1430, 0, 1392, 184, 1250, 315)
 
 [node name="Tuner" type="Control" parent="."]
 offset_left = 849.0
