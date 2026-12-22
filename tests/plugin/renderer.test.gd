@@ -134,3 +134,103 @@ func test_minimap_uses_room_local_door_lines_and_transformed_layer() -> void:
 	expect_equal(map.marker, Vector2.INF)
 	expect_not(map.is_processing())
 	host.free()
+
+
+func _render_async(host: EdgarRenderer2D, results: Array) -> void:
+	results.append(await host.generate_and_render_async(1, 0))
+
+
+func test_await_and_manual_generation_agree_on_placement_and_events() -> void:
+	var host := _host()
+	var tree := Vest.get_tree()
+	tree.root.add_child(host)
+	var events := []
+	host.layout_generated.connect(func(_layout): events.append("layout"))
+	host.render_completed.connect(func(): events.append("render"))
+	expect(host.generate_and_render())
+	var expected := host.layout.duplicate(true)
+	var offset := host.anchor_offset
+	var cells := host.tile_map_layers[0].get_used_cells()
+	host.seed = 42
+	var start := Engine.get_process_frames()
+	expect(await host.generate_and_render_async(1, 0))
+	expect(Engine.get_process_frames() > start)
+	expect_equal(host.layout, expected)
+	expect_equal(host.anchor_offset, offset)
+	expect_equal(host.tile_map_layers[0].get_used_cells(), cells)
+	expect_equal(events, ["layout", "render", "layout", "render"])
+	host.seed = 42
+	expect_equal(await host.generate_layout_async(1, 0), expected)
+	expect_equal(events.back(), "layout")
+	expect_not(host.is_generating())
+	host.free()
+
+
+func test_cancelled_layout_keeps_tiles_and_resolves_await_on_exit() -> void:
+	var host := _host()
+	var tree := Vest.get_tree()
+	tree.root.add_child(host)
+	expect(host.generate_and_render())
+	var before := host.layout
+	var cells := host.tile_map_layers[0].get_used_cells()
+	var published := []
+	host.layout_generated.connect(func(_layout): published.append(true))
+	var results := []
+	for reason in ["cancel", "seed", "replace", "edit", "exit"]:
+		_render_async(host, results)
+		expect(host.is_generating())
+		expect_not(host.generate_and_render())
+		expect_not(await host.generate_and_render_async())
+		await tree.process_frame
+		match reason:
+			"cancel": host.cancel_generation()
+			"seed": host.seed = 17
+			"replace": host.level = GRAPH.duplicate() as EdgarGraphResource
+			"edit": host.level.emit_changed()
+			"exit": tree.root.remove_child(host)
+		expect_not(host.is_generating())
+		expect(is_same(host.layout, before))
+		expect_equal(host.tile_map_layers[0].get_used_cells(), cells)
+	expect_equal(results, [false, false, false, false, false])
+	expect(published.is_empty())
+	tree.root.add_child(host)
+	expect(await host.generate_and_render_async(1, 0))
+	expect_equal(published, [true])
+	_render_async(host, results)
+	host.free()
+	await tree.process_frame
+	expect_equal(results, [false, false, false, false, false, false])
+
+
+func test_async_runs_can_be_discarded_and_restart_from_callbacks() -> void:
+	var generator := EdgarGodotGenerator.from_resource(GRAPH)
+	var expected := generator.generate_layout_with_seed_injection(42)
+	var completed := []
+	_restart_from_await(generator, completed)
+	generator.cancel_generation()
+	expect(generator.is_generating())
+	for frame in 20:
+		if completed.size() == 2:
+			break
+		await Vest.get_tree().process_frame
+	expect_equal(completed, [{}, expected])
+	expect_not(generator.is_generating())
+	expect_equal(await EdgarGodotGenerator.from_resource(GRAPH).generate_layout_async(42, 1, 0), expected)
+
+
+func _restart_from_await(generator: EdgarGodotGenerator, completed: Array) -> void:
+	completed.append(await generator.generate_layout_async(42, 1, 0))
+	completed.append(await generator.generate_layout_async(42, 1, 0))
+
+
+func test_async_random_graph_uses_the_current_link_seed() -> void:
+	var example := preload("res://examples/random_graph/random_graph_test.gd").new()
+	example.graph_seed = 36
+	example.seed = 28
+	var first := await example.generate_layout_async()
+	expect(not first.is_empty())
+	var links := example.links.duplicate(true)
+	example.graph_seed += 1
+	var second := await example.generate_layout_async()
+	expect(not second.is_empty() and links != example.links)
+	example.free()

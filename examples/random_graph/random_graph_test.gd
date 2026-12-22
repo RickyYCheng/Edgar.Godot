@@ -16,12 +16,11 @@ var _points: Dictionary[String, Vector2i] = {}
 var _built_seed: int
 
 
-func generate_layout() -> void:
+func _prepare_level() -> void:
 	if links.is_empty() or _built_seed != graph_seed:
 		_roll_links()
 		level = _graph()
 		_built_seed = graph_seed
-	super()
 
 
 func _roll_links() -> void:

@@ -25,7 +25,16 @@ signal room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoom
 signal render_completed
 signal render_failed(reason: String)
 
-var generator: EdgarGodotGenerator
+var generator: EdgarGodotGenerator:
+	set(value):
+		if value == generator:
+			return
+		var old := generator
+		generator = value
+		if old:
+			old.cancel_generation()
+var _publishing := false
+var _exiting_tree := false
 var _translated_layers: Dictionary = {}
 var _render_succeeded := false
 var _rendering := false
@@ -64,6 +73,7 @@ var _rendering := false
 	set(sd):
 		seed = sd
 		if generator:
+			cancel_generation()
 			generator.inject_seed(seed)
 @export var anchor_offset: Vector2
 
@@ -74,6 +84,7 @@ func _init() -> void:
 	clear_tiles.connect(func(renderer, tml): _clear_tiles(tml))
 
 func _enter_tree() -> void:
+	_exiting_tree = false
 	if level and not level.changed.is_connected(_on_level_changed):
 		level.changed.connect(_on_level_changed)
 		_on_level_changed()
@@ -95,20 +106,56 @@ func _rebuild_generator() -> void:
 	if generator:
 		generator.inject_seed(seed)
 
-func generate_layout() -> void:
+
+## Override to supply a procedural graph before either kind of generation.
+func _prepare_level() -> void:
+	pass
+
+
+func _prepare_generation() -> bool:
+	if _exiting_tree or is_queued_for_deletion() or _rendering or _publishing or is_generating():
+		return false
+	_prepare_level()
 	if not level:
 		push_error("[EdgarGodot] Cannot generate layout: level is null.")
-		return
-
+		return false
 	if not generator:
 		_rebuild_generator()
-		if not generator:
-			return
+	return generator != null
 
+
+func is_generating() -> bool:
+	return generator != null and generator.is_generating()
+
+
+func cancel_generation() -> void:
+	if generator:
+		generator.cancel_generation()
+
+
+func generate_layout() -> void:
+	if not _prepare_generation():
+		return
 	var generated := generator.generate_layout()
 	if generated.is_empty():
 		push_error("[EdgarGodot] Layout generation failed.")
 		return
+	_publish_layout(generated)
+
+
+## Preserve the previous layout until a complete result is available.
+func generate_layout_async(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+	if not _prepare_generation():
+		return {}
+	var source := generator
+	var generated := await source.generate_layout_async(null, max_iterations, max_milliseconds)
+	if generated.is_empty() or source != generator or _exiting_tree or is_queued_for_deletion():
+		return {}
+	_publish_layout(generated)
+	return generated if source == generator and is_same(layout, generated) else {}
+
+
+func _publish_layout(generated: Dictionary) -> void:
 	layout = generated
 	for room in layout.rooms:
 		room["edgar_layer"] = level.get_meta("nodes")[room.room].edgar_layer
@@ -126,7 +173,9 @@ func generate_layout() -> void:
 		else:
 			anchor_offset = -_placement(room, boundary, Vector2.ZERO).point(anchor)
 		break
+	_publishing = true
 	layout_generated.emit(layout)
+	_publishing = false
 
 
 ## One-step runtime entry point. Never redraw stale data after generation failure.
@@ -137,6 +186,18 @@ func generate_and_render() -> bool:
 	generate_layout()
 	if is_same(previous, layout):
 		return false
+	return _render_generated()
+
+
+## Generation yields between frames. Painting a finished layout runs on the main thread.
+func generate_and_render_async(max_iterations: int = 64, max_milliseconds: int = 2) -> bool:
+	var generated := await generate_layout_async(max_iterations, max_milliseconds)
+	if generated.is_empty() or _exiting_tree or is_queued_for_deletion():
+		return false
+	return _render_generated()
+
+
+func _render_generated() -> bool:
 	_render_succeeded = false
 	render()
 	return _render_succeeded
@@ -308,6 +369,8 @@ func clear(tile_map_layer: TileMapLayer) -> void:
 	clear_tiles.emit(self, tile_map_layer)
 
 func _exit_tree() -> void:
+	_exiting_tree = true
+	cancel_generation()
 	# Clean up signal connections
 	if level and level.changed.is_connected(_on_level_changed):
 		level.changed.disconnect(_on_level_changed)

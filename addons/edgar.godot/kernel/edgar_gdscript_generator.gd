@@ -113,21 +113,58 @@ static func _templates(api: Dictionary[String, GDScript], layer: Dictionary, mod
 	return choices
 
 
-func inject_seed(seed: int) -> void:
+func inject_seed(seed: Variant) -> void:
+	_apply_seed(seed)
+
+
+func _apply_seed(value: Variant) -> bool:
+	if not _generator or is_generating():
+		return false
+	if not (value is int or (value is float and is_finite(value) and value == floorf(value))) \
+			or value < -2147483648 or value > 0xffffffff:
+		return false
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = int(value) if value <= 0x7fffffff else int(value) - 0x100000000
 	_generator.inject_random_generator(rng)
+	return true
 
 
-func generate_layout_with_seed_injection(seed: int) -> Dictionary:
-	inject_seed(seed)
-	return generate_layout()
+func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
+	return generate_layout() if _apply_seed(seed) else {}
 
 
 func generate_layout() -> Dictionary:
-	var layout: RefCounted = _generator.generate_layout()
-	if layout == null:
-		push_error("Edgar: GDScript generation failed: %s" % _generator.error)
+	if not _generator or is_generating():
+		return {}
+	return _encode(_generator.generate_layout())
+
+
+func begin_generation(seed: Variant = null) -> bool:
+	if not _generator or is_generating() or (seed != null and not _apply_seed(seed)):
+		return false
+	return _generator.begin_generation()
+
+
+func step_generation(max_iterations := 64, max_milliseconds := 2) -> Dictionary:
+	if not _generator:
+		return {"done": true, "status": "idle", "iterations": 0, "elapsed_ms": 0, "layout": {}, "error": ""}
+	var report: Dictionary = _generator.step(max_iterations, max_milliseconds)
+	report.layout = _encode(report.layout)
+	report.get_or_add("error", "")
+	return report
+
+
+func is_generating() -> bool:
+	return _generator != null and _generator.is_generating()
+
+
+func cancel_generation() -> void:
+	if _generator:
+		_generator.cancel_generation()
+
+
+static func _encode(layout: RefCounted) -> Dictionary:
+	if not layout:
 		return {}
 	var rooms: Array[Dictionary] = []
 	for room: RefCounted in layout.rooms:

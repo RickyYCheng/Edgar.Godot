@@ -41,6 +41,8 @@ func _initialize() -> void:
 		_check(_draw(primary, 17) == another, "peer replay")
 		_policy(primary, relaxed)
 		_negative_controls(first)
+		_steps(primary, first, next)
+		await _async_checks(primary, first, next)
 	_check(layouts == 22, "all expected layouts validated")
 	print("Kernel: %s layouts=%d checks=%d failures=%d" % [id, layouts, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -115,3 +117,64 @@ func _negative_controls(result: Dictionary) -> void:
 			"local door": a.doors[0].door_line.from.x = 99
 			"world door": a.position.y += 1
 		_check(LayoutCheck.problem(bad) == reason, "negative control: " + reason)
+
+
+func _steps(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary) -> void:
+	_check(gen.supports_stepping() and gen.step_generation().status == "idle", "incremental adapter")
+	_check(gen.begin_generation(0xffffffff) and not gen.begin_generation(7), "one active run")
+	_check(gen.is_generating() and gen.generate_layout().is_empty() and gen.generate_layout_with_seed_injection(0).is_empty(), "reject overlapping sync generation")
+	gen.inject_seed(21)
+	for args in [[0,1],[-1,0],[2147483648,0],[1,-1],[1,2147483648]]:
+		var invalid := gen.step_generation(args[0],args[1])
+		_check(not invalid.done and invalid.status == "invalid_budget" and invalid.iterations == 0, "reject budget without consuming work")
+	var last := 0
+	var elapsed := 0
+	for i in 100:
+		var step := gen.step_generation(1, 0)
+		_check(step.iterations >= last and step.iterations <= last + 1 and step.elapsed_ms >= elapsed, "cumulative progress")
+		last = step.iterations
+		elapsed = step.elapsed_ms
+		if step.done:
+			_check(i > 0 and step.status == "success" and step.layout == replay, "same seeded output")
+			break
+		_check(step.status == "running" and step.layout.is_empty(), "no partial layouts")
+	_check(not gen.is_generating() and gen.step_generation().status == "idle", "terminal report is consumed")
+	_check(gen.begin_generation() and gen.step_generation(10000,0).layout == following, "resume random stream")
+	gen.begin_generation(-2147483648)
+	var first := gen.step_generation(1, 0)
+	gen.cancel_generation()
+	gen.cancel_generation()
+	var cancelled := gen.step_generation()
+	_check(cancelled.status == "cancelled" and cancelled.done and cancelled.iterations == first.iterations, "cancel preserves counters")
+	_check(not gen.is_generating() and gen.step_generation().status == "idle", "idempotent cancel")
+	gen.begin_generation()
+	gen.cancel_generation()
+	_check(gen.generate_layout_with_seed_injection(-1) == replay, "restart after cancel")
+	_check(gen.step_generation().status == "idle", "no stale cancellation")
+	for bad in ["x", true, 1.5, INF, NAN, -2147483649, 4294967296]:
+		_check(not gen._generator.call("begin_generation", bad) and not gen.is_generating(), "raw seed validation")
+
+
+func _async_checks(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary) -> void:
+	var invalid := await gen.generate_layout_async(1, 0, 1)
+	_check(invalid.is_empty() and not gen.is_generating(), "invalid asynchronous budget")
+	var start := Engine.get_process_frames()
+	var result := await gen.generate_layout_async(-1, 1, 0)
+	_check(result == replay and Engine.get_process_frames() > start, "await uses process frames")
+	_check(await gen.generate_layout_async(null, 1, 1) == following, "asynchronous random stream")
+	var responses := []
+	_collect(gen, responses)
+	_check(gen.is_generating() and responses.is_empty(), "immediately reserved")
+	_check((await gen.generate_layout_async(500)).is_empty() and gen.is_generating(), "refuse second await")
+	gen.cancel_generation()
+	_check(responses == [{}] and not gen.is_generating(), "cancellation resolves the pending await")
+	_check(gen.begin_generation(-1), "immediately start next search")
+	await process_frame
+	var first := gen.step_generation(1, 0)
+	_check(not first.done and first.iterations <= 1, "old callback did not advance replacement")
+	gen.cancel_generation()
+	_check(await gen.generate_layout_async(-1, 1, 0) == replay and responses == [{}], "replay after cancellation")
+
+
+func _collect(gen: EdgarGodotGenerator, responses: Array) -> void:
+	responses.append(await gen.generate_layout_async(10, 1, 0))

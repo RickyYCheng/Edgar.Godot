@@ -5,9 +5,12 @@
 class_name EdgarGodotGenerator
 extends RefCounted
 
+signal _async_finished(layout: Dictionary)
+
 const _INT_MIN := -2147483648
 const _INT_MAX := 2147483647
 
+var _frame_step: Callable
 var _generator: RefCounted
 var _backend: StringName
 var _nodes: Dictionary[String, Dictionary]
@@ -106,6 +109,8 @@ func get_backend() -> StringName:
 
 
 func inject_seed(seed: Variant) -> void:
+	if is_generating():
+		return
 	if _generator == null:
 		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
 		return
@@ -115,6 +120,8 @@ func inject_seed(seed: Variant) -> void:
 
 
 func generate_layout() -> Dictionary:
+	if is_generating():
+		return {}
 	if _generator == null:
 		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
 		return {}
@@ -122,6 +129,8 @@ func generate_layout() -> Dictionary:
 
 
 func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
+	if is_generating():
+		return {}
 	if _generator == null:
 		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
 		return {}
@@ -129,6 +138,85 @@ func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
 	if normalized == null:
 		return {}
 	return _layout(_generator.call(&"generate_layout_with_seed_injection", normalized))
+
+
+## Drivers that predate incremental generation still support the synchronous API.
+func supports_stepping() -> bool:
+	return _generator != null and _generator.has_method(&"begin_generation") \
+		and _generator.has_method(&"step_generation") and _generator.has_method(&"is_generating") \
+		and _generator.has_method(&"cancel_generation")
+
+
+func is_generating() -> bool:
+	return supports_stepping() and _generator.call(&"is_generating")
+
+
+## Start a new search. Omitting the seed continues the current random stream.
+func begin_generation(seed: Variant = null) -> bool:
+	if not supports_stepping() or is_generating():
+		return false
+	if seed != null:
+		seed = _seed(seed)
+		if seed == null:
+			return false
+	return _generator.call(&"begin_generation", seed)
+
+
+## Consume one cooperative slice. Only a successful terminal report has a layout.
+## Zero milliseconds disables the time budget. A rejected budget consumes no work.
+func step_generation(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+	if not supports_stepping():
+		return _failure("This kernel does not support incremental generation.")
+	var value: Variant = _generator.call(&"step_generation", max_iterations, max_milliseconds)
+	if not value is Dictionary or not value.get("done") is bool or not value.get("status") is String \
+			or not value.get("iterations") is int or not value.get("elapsed_ms") is int:
+		cancel_generation()
+		return _failure("Invalid kernel progress report.")
+	var report: Dictionary = value
+	if report.status == "success" and report.done:
+		report.layout = _layout(report.get("layout"))
+		if report.layout.is_empty():
+			report.status = "error"
+			report.error = "Invalid layout returned by the kernel."
+	else:
+		report.layout = {}
+	if report.done:
+		_finish_async(report.layout)
+	return report
+
+
+func cancel_generation() -> void:
+	if is_generating():
+		_generator.call(&"cancel_generation")
+	_finish_async({})
+
+
+## Await one slice per SceneTree process frame. Cancelling disconnects immediately,
+## so a new run cannot be advanced by the previous run's frame callback.
+func generate_layout_async(seed: Variant = null, max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	if not tree or max_iterations < 1 or max_iterations > _INT_MAX \
+			or max_milliseconds < 0 or max_milliseconds > _INT_MAX or not begin_generation(seed):
+		return {}
+	_frame_step = step_generation.bind(max_iterations, max_milliseconds)
+	tree.process_frame.connect(_frame_step)
+	# Keep a one-shot generator alive even when called on a temporary expression.
+	var owner := self
+	return await owner._async_finished
+
+
+func _finish_async(result: Dictionary) -> void:
+	if _frame_step.is_null():
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and tree.process_frame.is_connected(_frame_step):
+		tree.process_frame.disconnect(_frame_step)
+	_frame_step = Callable()
+	_async_finished.emit(result)
+
+
+static func _failure(message: String) -> Dictionary:
+	return {"done": true, "status": "error", "iterations": 0, "elapsed_ms": 0, "layout": {}, "error": message}
 
 
 static func _seed(value: Variant) -> Variant:

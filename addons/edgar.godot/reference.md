@@ -24,6 +24,18 @@ if generator:
 - `grid.rooms_within_hops(["Entry"], 1)` returns room names and hop counts. Connections work both ways. A corridor and the next room count as one hop. Pass multiple starting rooms for a team, or a third argument `blocked(door)` that returns true to skip a direction.
 - `EdgarMinimap2D` fits the renderer's rooms. Assign **Target** and **Source Layer** for tracking. Use `cell_pressed`, `project()`, `unproject()` and `draw_room()` for interaction and styling.
 
+### Frame budgets
+
+```gdscript
+var layout := await generator.generate_layout_async(42, 64, 2)
+```
+
+All three kernels support one active search per generator. The arguments are the seed, maximum iterations per frame and a time budget in milliseconds. Omit the seed or pass `null` to continue the random stream. The clock checks between operations, so a single operation can exceed the budget. Zero disables the time budget.
+
+Call `begin_generation(seed)` and `step_generation(64, 2)` to schedule slices yourself. Each step reports `done`, `status`, cumulative `iterations`, active `elapsed_ms`, `layout` and `error`. Only `success` contains a layout. An `invalid_budget` leaves the search active. `cancel_generation()` releases the search and resolves a pending await with `{}`.
+
+On a renderer, set `seed` and use `await renderer.generate_layout_async()` or `await renderer.generate_and_render_async()`. Changing the seed or level or leaving the tree cancels generation. Tile painting runs once on the main thread after success.
+
 ## Streaming
 
 In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Room Hops** expands from players' rooms only. Press **V** and aim with the mouse to load rooms in sight. Change the shapes under `World/Sight` to adjust its coverage. **Smooth** keeps the camera view loaded. **Reset** restores the streaming settings.
