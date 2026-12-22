@@ -4,9 +4,7 @@
 
 <h1 align="center">Edgar.Godot</h1>
 
-<p align="center">
-  A procedural level generator for 2D dungeons and platformers in Godot 4.8.
-</p>
+Edgar.Godot is a procedural level generator for 2D dungeons and platformers in Godot 4.8. It combines a **room graph** with **handcrafted room templates** to generate different layouts while preserving the routes, branches and shortcuts you designed.
 
 <p align="center">
   <a href="#installation">Installation</a> ·
@@ -16,11 +14,11 @@
   <a href="addons/edgar.godot/reference.md">API reference</a>
 </p>
 
-Draw a **room graph** to plan the main route, side paths and shortcuts. Change the seed to generate different floor plans while preserving those connections.
-
 ![A room graph on the left and a generated dungeon on the right. Matching numbers show how the layout preserves each connection.](.github/secret-passages.png)
 
-Build **room templates** in Godot or Tiled. Edgar selects compatible rooms and aligns their doors, joining them directly or through corridors. Render the level on `TileMapLayer` nodes or use the room outlines, positions and doors in your own renderer.
+The graph defines which rooms connect. Each template is a Godot scene or Tiled map that defines a room’s shape, doors and contents. Edgar selects compatible templates, aligns their doors and joins rooms directly or through corridors.
+
+Change the seed to generate a new floor plan from the same graph. Render it on `TileMapLayer` nodes or use the room outlines, positions and doors in your own renderer.
 
 | [Room streaming](addons/edgar.godot/reference.md#streaming) | [Fog of war and minimaps](addons/edgar.godot/reference.md#fog) |
 | --- | --- |
