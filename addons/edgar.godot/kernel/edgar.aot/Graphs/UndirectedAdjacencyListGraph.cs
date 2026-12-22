@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace Edgar.Graphs
@@ -16,7 +16,10 @@ namespace Edgar.Graphs
         public IEnumerable<T> Vertices => adjacencyLists.Keys;
 
         /// <inheritdoc />
-        public IEnumerable<IEdge<T>> Edges => GetEdges();
+        public IEnumerable<IEdge<T>> Edges => edges;
+
+        // Preserve the order and orientation supplied by AddConnection.
+        private readonly List<IEdge<T>> edges = [];
 
         /// <inheritdoc />
         public int VerticesCount => adjacencyLists.Count;
@@ -38,9 +41,13 @@ namespace Edgar.Graphs
             if (!adjacencyLists.TryGetValue(from, out var fromList) || !adjacencyLists.TryGetValue(to, out var toList))
                 throw new ArgumentException("One of the vertices does not exist");
 
+            if (EqualityComparer<T>.Default.Equals(from, to))
+                throw new ArgumentException("A vertex cannot be connected to itself.");
+
             if (fromList.Contains(to))
                 throw new ArgumentException("The edge was already added");
 
+            edges.Add(new Edge<T>(from, to));
             fromList.Add(to);
             toList.Add(from);
         }
@@ -69,30 +76,6 @@ namespace Edgar.Graphs
             }
 
             return false;
-        }
-
-        private IEnumerable<IEdge<T>> GetEdges()
-        {
-            var usedEdges = new HashSet<Tuple<T, T>>();
-            var edges = new List<IEdge<T>>();
-
-            foreach (var pair in adjacencyLists)
-            {
-                var vertex = pair.Key;
-                var neighbours = pair.Value;
-
-                foreach (var neighbour in neighbours)
-                {
-                    if (usedEdges.Contains(Tuple.Create(vertex, neighbour)) ||
-                        usedEdges.Contains(Tuple.Create(neighbour, vertex)))
-                        continue;
-
-                    edges.Add(new Edge<T>(vertex, neighbour));
-                    usedEdges.Add(Tuple.Create(vertex, neighbour));
-                }
-            }
-
-            return edges;
         }
     }
 }

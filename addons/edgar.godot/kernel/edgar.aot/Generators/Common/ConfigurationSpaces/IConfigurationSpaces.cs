@@ -1,0 +1,23 @@
+using System.Collections.Generic;
+
+namespace Edgar.Generators.Common.ConfigurationSpaces
+{
+    public interface IConfigurationSpaces<in TConfiguration>
+    {
+        bool HaveValidPosition(TConfiguration configuration1, TConfiguration configuration2);
+    }
+
+    public interface IConfigurationSpaces<in TConfiguration, TPosition> : IConfigurationSpaces<TConfiguration>
+    {
+        bool CanConnectCorridor(TConfiguration corridor, TConfiguration first, TConfiguration second);
+
+        IConfigurationSpace<TPosition> GetConfigurationSpace(TConfiguration configuration1,
+            TConfiguration configuration2);
+
+        IConfigurationSpace<TPosition> GetMaximumIntersection(TConfiguration mainConfiguration,
+            IEnumerable<TConfiguration> configurations);
+
+        IConfigurationSpace<TPosition> GetMaximumIntersection(TConfiguration mainConfiguration,
+            IEnumerable<TConfiguration> configurations, out int configurationsSatisfied);
+    }
+}

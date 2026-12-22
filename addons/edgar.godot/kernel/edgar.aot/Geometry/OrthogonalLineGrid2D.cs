@@ -1,7 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
-using Edgar.Legacy.GeneralAlgorithms.Algorithms.Common;
+using Edgar.Algorithms.Algorithms.Common;
 
 namespace Edgar.Geometry
 {

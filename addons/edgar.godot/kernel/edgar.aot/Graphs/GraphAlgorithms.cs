@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using Edgar.Utils;
 
 namespace Edgar.Graphs
 {
@@ -179,64 +178,67 @@ namespace Edgar.Graphs
             return bestPath;
         }
 
-        public static List<IEdge<TNode>> FindBridges<TNode>(IGraph<TNode> graph)
-        {
-            var timer = 0;
-            var visited = new Dictionary<TNode, bool>();
-            var timeIn = new Dictionary<TNode, int>();
-            var low = new Dictionary<TNode, int>();
+        public static List<IEdge<TNode>> FindBridges<TNode>(IGraph<TNode> graph) =>
+            GetBlocks(graph).Where(block => block.Count == 1)
+                .Select(block => (IEdge<TNode>)new Edge<TNode>(block[0].To, block[0].From)).ToList();
 
-            foreach (var vertex in graph.Vertices)
+        // Pop each biconnected block in DFS postorder. The last edge of a
+        // block is its entering tree edge. A long path needs no call stack.
+        internal static List<List<IEdge<T>>> GetBlocks<T>(IGraph<T> graph)
+        {
+            var blocks = new List<List<IEdge<T>>>();
+            var order = new Dictionary<T, int>();
+            var low = new Dictionary<T, int>();
+            var edges = new Stack<IEdge<T>>();
+            var visits = new Stack<(T Node, T[] Neighbors, int Next)>();
+            void Visit(T node)
             {
-                visited[vertex] = false;
-                timeIn[vertex] = -1;
-                low[vertex] = -1;
+                low[node] = order[node] = order.Count;
+                visits.Push((node, graph.GetNeighbors(node).ToArray(), 0));
             }
 
-            var bridges = new List<IEdge<TNode>>();
-
-            foreach (var vertex in graph.Vertices)
+            foreach (var root in graph.Vertices)
             {
-                if (!visited[vertex])
-                {
-                    FindBridgesDfs(graph, vertex, default(TNode), true, visited, timeIn, low, ref timer, bridges);
-                }
-            }
-
-            return bridges;
-        }
-
-        private static void FindBridgesDfs<TNode>(IGraph<TNode> graph, TNode vertex, TNode parent, bool isRoot,
-            Dictionary<TNode, bool> visited, Dictionary<TNode, int> timeIn, Dictionary<TNode, int> low, ref int timer,
-            List<IEdge<TNode>> bridges)
-        {
-            visited[vertex] = true;
-            var time = timer++;
-            timeIn[vertex] = time;
-            low[vertex] = time;
-
-            foreach (var neighbor in graph.GetNeighbors(vertex))
-            {
-                if (!isRoot && neighbor.Equals(parent))
-                {
+                if (order.ContainsKey(root))
                     continue;
-                }
-
-                if (visited[neighbor])
+                Visit(root);
+                while (visits.TryPop(out var frame))
                 {
-                    low[vertex] = Math.Min(low[vertex], timeIn[neighbor]);
-                }
-                else
-                {
-                    FindBridgesDfs(graph, neighbor, vertex, false, visited, timeIn, low, ref timer, bridges);
-                    low[vertex] = Math.Min(low[vertex], low[neighbor]);
-
-                    if (low[neighbor] > timeIn[vertex])
+                    var node = frame.Node;
+                    var hasParent = visits.TryPeek(out var parent);
+                    if (frame.Next < frame.Neighbors.Length)
                     {
-                        bridges.Add(new Edge<TNode>(neighbor, vertex));
+                        var neighbor = frame.Neighbors[frame.Next++];
+                        visits.Push(frame);
+                        if (hasParent && neighbor.Equals(parent.Node))
+                            continue;
+                        if (!order.TryGetValue(neighbor, out var prior))
+                        {
+                            edges.Push(new Edge<T>(node, neighbor));
+                            Visit(neighbor);
+                        }
+                        else if (prior < order[node])
+                        {
+                            edges.Push(new Edge<T>(node, neighbor));
+                            low[node] = Math.Min(low[node], prior);
+                        }
+                        continue;
                     }
+
+                    if (!hasParent)
+                        continue;
+                    low[parent.Node] = Math.Min(low[parent.Node], low[node]);
+                    if (low[node] < order[parent.Node])
+                        continue;
+                    var block = new List<IEdge<T>>();
+                    do
+                    {
+                        block.Add(edges.Pop());
+                    } while (!block[^1].From.Equals(parent.Node) || !block[^1].To.Equals(node));
+                    blocks.Add(block);
                 }
             }
+            return blocks;
         }
     }
 }

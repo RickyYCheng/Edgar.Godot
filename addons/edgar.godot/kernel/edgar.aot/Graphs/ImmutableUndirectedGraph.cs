@@ -1,6 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
+using Edgar.Collections;
 
 namespace Edgar.Graphs
 {
@@ -8,22 +8,18 @@ namespace Edgar.Graphs
     /// Undirected immutable graph.
     /// </summary>
     /// <typeparam name="T"></typeparam>
-    public class UndirectedImmutableGraph<T> : IImmutableGraph<T>
+    public class UndirectedImmutableGraph<T> : IGraph<T>
     {
-        /// <inheritdoc />
         public bool IsDirected { get; } = false;
+
+        public ImmutableArray<T> Vertices { get; }
+
+        public ImmutableArray<IEdge<T>> Edges { get; }
 
         IEnumerable<T> IGraph<T>.Vertices => Vertices;
 
         IEnumerable<IEdge<T>> IGraph<T>.Edges => Edges;
 
-        /// <inheritdoc />
-        public ImmutableArray<T> Vertices { get; }
-
-        /// <inheritdoc />
-        public ImmutableArray<IEdge<T>> Edges { get; }
-
-        /// <inheritdoc />
         public int VerticesCount => Vertices.Length;
 
         private readonly Dictionary<T, ImmutableArray<T>> adjacencyLists;
@@ -48,19 +44,17 @@ namespace Edgar.Graphs
             }
         }
 
-        /// <inheritdoc />
         public void AddVertex(T vertex)
         {
             throw new NotSupportedException();
         }
 
-        /// <inheritdoc />
         public void AddEdge(T from, T to)
         {
             throw new NotSupportedException();
         }
 
-        ImmutableArray<T> IImmutableGraph<T>.GetNeighbors(T vertex)
+        public ImmutableArray<T> GetNeighbors(T vertex)
         {
             if (!adjacencyLists.TryGetValue(vertex, out var neighbors))
                 throw new ArgumentException("The vertex does not exist");
@@ -68,21 +62,19 @@ namespace Edgar.Graphs
             return neighbors;
         }
 
+        IEnumerable<T> IGraph<T>.GetNeighbors(T vertex)
+        {
+            return GetNeighbors(vertex);
+        }
+
         public IEnumerable<T> GetNeighbours(T vertex)
         {
             return GetNeighbors(vertex);
         }
 
-        /// <inheritdoc />
-        public IEnumerable<T> GetNeighbors(T vertex)
-        {
-            return ((IImmutableGraph<T>) this).GetNeighbors(vertex);
-        }
-
-        /// <inheritdoc />
         public bool HasEdge(T from, T to)
         {
-            foreach (var neighbor in ((IImmutableGraph<T>) this).GetNeighbors(from))
+            foreach (var neighbor in GetNeighbors(from))
             {
                 if (neighbor.Equals(to))
                     return true;

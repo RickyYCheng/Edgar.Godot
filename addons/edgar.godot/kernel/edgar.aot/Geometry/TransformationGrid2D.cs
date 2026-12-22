@@ -1,4 +1,4 @@
-﻿namespace Edgar.Geometry
+namespace Edgar.Geometry
 {
     public enum TransformationGrid2D
     {

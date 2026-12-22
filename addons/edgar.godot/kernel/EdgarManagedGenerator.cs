@@ -1,185 +1,205 @@
 // SPDX-FileCopyrightText: 2026 RickyYCheng
 // SPDX-License-Identifier: MIT
 
-using System.Collections.Generic;
-using System.Diagnostics.Contracts;
 using System.Linq;
-
 using Edgar.Geometry;
-using Edgar.GraphBasedGenerator.Common;
-using Edgar.GraphBasedGenerator.Grid2D;
-
+using Edgar.Generators.Common;
+using Edgar.Generators.Grid2D;
 using Godot;
 using Godot.Collections;
+using Templates = System.Collections.Generic.List<Edgar.Generators.Grid2D.RoomTemplateGrid2D>;
 
 [Tool, GlobalClass]
 public partial class EdgarManagedGenerator : RefCounted
 {
-    GraphBasedGeneratorGrid2D<string> _captured_generator;
-    Godot.Collections.Dictionary<string, Dictionary> _nodes;
-    Array<Dictionary> _edges;
-    Array<Godot.Collections.Dictionary<string, Dictionary>> _layers;
-    int _minimum_room_distance;
-    int? _room_template_repeat_mode_default;
-    int? _room_template_repeat_mode_override;
+    private const int IterationLimit = 12000;
 
-    public EdgarManagedGenerator() { }
+    private GraphBasedGeneratorGrid2D<string> _generator;
+    private readonly GodotRandom _random = new();
 
-    private EdgarManagedGenerator(Godot.Collections.Dictionary<string, Dictionary> nodes, Array<Dictionary> edges, Array<Godot.Collections.Dictionary<string, Dictionary>> layers, int minimum_room_distance, int? room_template_repeat_mode_default, int? room_template_repeat_mode_override)
+    public static EdgarManagedGenerator cons(Dictionary nodes, Array edges, Array layers,
+        int minimum_room_distance = 0, int room_template_repeat_mode_default = -1,
+        int room_template_repeat_mode_override = -1)
     {
-        _nodes = nodes;
-        _edges = edges;
-        _layers = layers;
-        _minimum_room_distance = minimum_room_distance;
-        _room_template_repeat_mode_default = room_template_repeat_mode_default;
-        _room_template_repeat_mode_override = room_template_repeat_mode_override;
-    }
-
-    private void PrepareGenerator(int? seed)
-    {
-        if (_captured_generator == null)
+        try
         {
-            var level_description = GetLevelDescription(_nodes, _edges, _layers, _minimum_room_distance, _room_template_repeat_mode_default, _room_template_repeat_mode_override);
-            if (level_description == null)
-                throw new System.InvalidOperationException("Managed generator is not initialized. Use cons() first.");
-            _captured_generator = new GraphBasedGeneratorGrid2D<string>(level_description);
+            var level = ReadLevel(nodes, edges, layers, minimum_room_distance,
+                room_template_repeat_mode_default, room_template_repeat_mode_override);
+            var adapter = new EdgarManagedGenerator
+            {
+                _generator = new(level, new() { EarlyStopIfIterationsExceeded = IterationLimit }),
+            };
+            adapter._generator.InjectRandomGenerator(adapter._random);
+            return adapter;
         }
-        if (seed.HasValue)
-            _captured_generator.InjectRandomGenerator(new System.Random(seed.Value));
-    }
-
-    [Pure]
-    private static LevelDescriptionGrid2D<string> GetLevelDescription(Godot.Collections.Dictionary<string, Dictionary> nodes, Array<Dictionary> edges, Array<Godot.Collections.Dictionary<string, Dictionary>> layers, int minimum_room_distance = 0, int? room_template_repeat_mode_default = null, int? room_template_repeat_mode_override = null)
-    {
-        if (nodes == null || edges == null || layers == null)
+        catch (System.Exception ex)
+        {
+            GD.PushError($"Edgar: invalid managed level. {ex.Message}");
             return null;
-
-        var level_description = new LevelDescriptionGrid2D<string>()
-        {
-            MinimumRoomDistance = minimum_room_distance,
-            RoomTemplateRepeatModeOverride = EdgarManagedKernel.FromInt(room_template_repeat_mode_override)
-        };
-        // An unspecified graph default must not erase LevelDescriptionGrid2D's own default.
-        if (EdgarManagedKernel.FromInt(room_template_repeat_mode_default) is { } defaultMode)
-            level_description.RoomTemplateRepeatModeDefault = defaultMode;
-
-        var layer_template_builders = new List<List<System.Func<RoomTemplateRepeatMode?, RoomTemplateGrid2D>>>(layers.Count);
-        foreach (var layer in layers)
-        {
-            var builders = new List<System.Func<RoomTemplateRepeatMode?, RoomTemplateGrid2D>>(layer.Count);
-            foreach (var kv in layer)
-            {
-                var name = kv.Key;
-                var lnk = kv.Value;
-                var boundary = new PolygonGrid2D(lnk["boundary"].AsVector2Array().Reverse().Select(pt => new Vector2Int((int)pt.X, (int)pt.Y)));
-                var doors = lnk["doors"].AsGodotArray<Vector2[]>().Select(door => door.Select(pt => new Vector2Int((int)pt.X, (int)pt.Y)).ToArray()).ToArray();
-
-                var doors_list = new List<DoorGrid2D>(doors.Length);
-                foreach (var door in doors)
-                {
-                    var pt = door[0];
-                    for (var i = 1; i < door.Length; i++)
-                    {
-                        doors_list.Add(new DoorGrid2D(pt, door[i]));
-                        pt = door[i];
-                    }
-                }
-
-                var transformations = lnk.ContainsKey("transformations") ? lnk["transformations"].AsInt32Array().Select(e => (TransformationGrid2D)e).ToList() : [TransformationGrid2D.Identity];
-
-                var manual_door = new ManualDoorModeGrid2D(doors_list);
-                builders.Add(repeatMode => new RoomTemplateGrid2D(boundary, manual_door, name, allowedTransformations: transformations, repeatMode: repeatMode));
-            }
-            layer_template_builders.Add(builders);
         }
-
-        // The shape handler groups transformations by template reference, not name or geometry.
-        // Each layer keeps one distinct object per template entry and effective policy.
-        var templates = new System.Collections.Generic.Dictionary<(int Layer, RoomTemplateRepeatMode Mode), RoomTemplateGrid2D[]>();
-        foreach (var node_name in nodes.Keys)
-        {
-            var node = nodes[node_name];
-            var layer = node["edgar_layer"].AsInt32();
-            var is_corridor = node["is_corridor_room"].AsBool();
-
-            var repeatMode = level_description.RoomTemplateRepeatModeOverride
-                ?? EdgarManagedKernel.FromInt(node.ContainsKey("repeat_mode") ? node["repeat_mode"].AsInt32() : -1)
-                ?? level_description.RoomTemplateRepeatModeDefault
-                ?? RoomTemplateRepeatMode.NoRepeat;
-            if (!templates.TryGetValue((layer, repeatMode), out var roomTemplates))
-            {
-                roomTemplates = layer_template_builders[layer].Select(build => build(repeatMode)).ToArray();
-                templates.Add((layer, repeatMode), roomTemplates);
-            }
-            var room_description = new RoomDescriptionGrid2D(is_corridor, roomTemplates.ToList());
-            level_description.AddRoom(node_name, room_description);
-        }
-
-        foreach (var connection in edges)
-        {
-            var from_node = connection["from_node"].AsString();
-            var to_node = connection["to_node"].AsString();
-            level_description.AddConnection(from_node, to_node);
-        }
-
-        return level_description;
     }
 
-    public static EdgarManagedGenerator cons(
-        Godot.Collections.Dictionary<string, Dictionary> nodes,
-        Array<Dictionary> edges,
-        Array<Godot.Collections.Dictionary<string, Dictionary>> layers,
-        int minimum_room_distance, int room_template_repeat_mode_default, int room_template_repeat_mode_override)
-        => new(nodes, edges, layers, minimum_room_distance, room_template_repeat_mode_default, room_template_repeat_mode_override);
+    private static LevelDescriptionGrid2D<string> ReadLevel(Dictionary nodes, Array edges, Array layers,
+        int distance, int defaultMode, int overrideMode)
+    {
+        var level = new LevelDescriptionGrid2D<string>
+        {
+            MinimumRoomDistance = distance,
+            RoomTemplateRepeatModeOverride = EdgarManagedKernel.FromInt(overrideMode),
+        };
+        if (EdgarManagedKernel.FromInt(defaultMode) is { } fallback)
+            level.RoomTemplateRepeatModeDefault = fallback;
+
+        // Each template is shared within one layer and effective repeat policy.
+        var cache = new System.Collections.Generic.Dictionary<(int, RoomTemplateRepeatMode?), Templates>();
+        foreach (var (key, value) in nodes)
+        {
+            var node = value.AsGodotDictionary();
+            var layer = node["edgar_layer"].AsInt32();
+            var mode = level.RoomTemplateRepeatModeOverride
+                ?? EdgarManagedKernel.FromInt(node.TryGetValue("repeat_mode", out var repeat) ? repeat.AsInt32() : -1)
+                ?? level.RoomTemplateRepeatModeDefault;
+            if (!cache.TryGetValue((layer, mode), out var templates))
+            {
+                templates = [];
+                foreach (var (name, link) in layers[layer].AsGodotDictionary())
+                    templates.Add(ReadTemplate(name.AsString(), link.AsGodotDictionary(), mode));
+                cache.Add((layer, mode), templates);
+            }
+            level.AddRoom(key.AsString(), new RoomDescriptionGrid2D(node["is_corridor_room"].AsBool(), templates));
+        }
+
+        foreach (var item in edges)
+        {
+            var edge = item.AsGodotDictionary();
+            level.AddConnection(edge["from_node"].AsString(), edge["to_node"].AsString());
+        }
+        return level;
+    }
+
+    private static RoomTemplateGrid2D ReadTemplate(string name, Dictionary link, RoomTemplateRepeatMode? mode)
+    {
+        static Vector2Int Point(Vector2 point) => new((int)point.X, (int)point.Y);
+
+        var boundary = new PolygonGrid2D(link["boundary"].AsVector2Array().Reverse().Select(Point));
+        var doors = new System.Collections.Generic.List<DoorGrid2D>();
+        foreach (var line in link["doors"].AsGodotArray())
+        {
+            var points = line.AsVector2Array();
+            for (var i = 1; i < points.Length; ++i)
+                doors.Add(new(Point(points[i - 1]), Point(points[i])));
+        }
+
+        var transforms = link.TryGetValue("transformations", out var allowed)
+            ? allowed.AsInt32Array().Select(x => (TransformationGrid2D)x).ToList()
+            : [TransformationGrid2D.Identity];
+        return new RoomTemplateGrid2D(boundary, new ManualDoorModeGrid2D(doors), name,
+            allowedTransformations: transforms, repeatMode: mode);
+    }
+
+    public void inject_seed(Variant seed) => ApplySeed(seed);
+
+    private bool ApplySeed(Variant seed)
+    {
+        if (_generator == null || is_generating() || seed.VariantType is not (Variant.Type.Int or Variant.Type.Float))
+            return false;
+        var value = seed.AsDouble();
+        if (!double.IsFinite(value) || value != System.Math.Truncate(value) ||
+            value < int.MinValue || value > uint.MaxValue)
+            return false;
+        _random.Reset(unchecked((int)(long)value));
+        return true;
+    }
+
+    public bool is_generating() => _generator?.IsGenerating == true;
+
+    public bool begin_generation(Variant seed = default) =>
+        _generator != null && !is_generating() &&
+        (seed.VariantType == Variant.Type.Nil || ApplySeed(seed)) && _generator.BeginGeneration();
+
+    public void cancel_generation() => _generator?.CancelGeneration();
+
+    public Dictionary step_generation(long max_iterations = 64, long max_milliseconds = 2)
+    {
+        try
+        {
+            if (_generator == null)
+                return Report("idle", true);
+            // Preserve idle and pending cancellation even when the supplied budget is invalid.
+            var iterations = max_iterations is > 0 and <= int.MaxValue ? (int)max_iterations : 0;
+            var milliseconds = max_milliseconds is >= 0 and <= int.MaxValue ? (int)max_milliseconds : -1;
+            var step = _generator.Step(iterations, milliseconds);
+            var (status, error) = step.Status switch
+            {
+                GenerationStatus.Idle => ("idle", ""),
+                GenerationStatus.Running => ("running", ""),
+                GenerationStatus.Success => ("success", ""),
+                GenerationStatus.Cancelled => ("cancelled", "Cancelled."),
+                GenerationStatus.IterationLimit => ("iteration_limit", "Iteration limit exceeded."),
+                GenerationStatus.TimeLimit => ("time_limit", "Time limit exceeded."),
+                GenerationStatus.NoSolution => ("no_solution", "No compatible layout."),
+                GenerationStatus.InvalidBudget => ("invalid_budget", "Invalid generation budget."),
+                _ => ("error", "Unknown generation status."),
+            };
+            return Report(status, step.Done, step.Iterations, step.ElapsedMilliseconds, step.Layout, error);
+        }
+        catch (System.Exception ex)
+        {
+            return Report("error", true, _generator.IterationsCount, _generator.TimeTotal, error: ex.Message);
+        }
+    }
+
+    private static Dictionary Report(string status, bool done, int iterations = 0, long elapsed = 0,
+        LayoutGrid2D<string> layout = null, string error = "") => new()
+    {
+        ["status"] = status, ["done"] = done, ["iterations"] = iterations, ["elapsed_ms"] = elapsed,
+        ["layout"] = Encode(layout), ["error"] = error,
+    };
+
+    public Dictionary generate_layout_with_seed_injection(Variant seed) =>
+        ApplySeed(seed) ? generate_layout() : new Dictionary();
 
     public Dictionary generate_layout()
-        => Generate(null);
-
-    public Dictionary generate_layout_with_seed_injection(int seed)
-        => Generate(seed);
-
-    private Dictionary Generate(int? seed)
     {
-        try
+        if (!begin_generation())
+            return new();
+        Dictionary step;
+        do
         {
-            PrepareGenerator(seed);
-            return ReadLayout();
-        }
-        catch (System.Exception ex)
-        {
-            GD.PushError($"Managed layout generation failed: {ex}");
-            return [];
-        }
+            step = step_generation(int.MaxValue, 0);
+        } while (!step["done"].AsBool());
+        return step["layout"].AsGodotDictionary();
     }
 
-    private Dictionary ReadLayout()
+    private static Dictionary Encode(LayoutGrid2D<string> layout)
     {
-        var layout = _captured_generator.GenerateLayout();
-        if (layout == null) return [];
-        return new Dictionary {
-            { "rooms", new Array(layout.Rooms.Select(room => (Variant)new Dictionary
+        if (layout == null)
+            return new();
+        static Vector2 Point(Vector2Int p) => new(p.X, p.Y);
+
+        var rooms = new Array<Dictionary>();
+        foreach (var room in layout.Rooms)
+        {
+            var doors = new Array<Dictionary>();
+            foreach (var door in room.Doors)
+            {
+                doors.Add(new Dictionary
                 {
-                    { "room", room.Room },
-                    { "position", new Vector2(room.Position.X, room.Position.Y) },
-                    { "outline", new Array(room.Outline.GetPoints().Select(pt => (Variant)new Vector2(pt.X, pt.Y))) },
-                    { "is_corridor", room.IsCorridor },
-                    { "transformation", (int)room.Transformation },
-                    { "doors", new Array(room.Doors.Select(door => (Variant)new Dictionary{ { "from_room", door.FromRoom }, { "to_room", door.ToRoom }, { "door_line", new Dictionary { { "from", new Vector2(door.DoorLine.From.X, door.DoorLine.From.Y) }, { "to", new Vector2(door.DoorLine.To.X, door.DoorLine.To.Y) } } } })) },
-                    { "template", room.RoomTemplate.Name },
-                }))
+                    ["from_room"] = door.FromRoom, ["to_room"] = door.ToRoom,
+                    ["door_line"] = new Dictionary
+                    {
+                        ["from"] = Point(door.DoorLine.From), ["to"] = Point(door.DoorLine.To),
+                    },
+                });
             }
-        };
-    }
-
-    public void inject_seed(int seed)
-    {
-        try
-        {
-            PrepareGenerator(seed);
+            rooms.Add(new Dictionary
+            {
+                ["room"] = room.Room, ["position"] = Point(room.Position),
+                ["outline"] = room.Outline.GetPoints().Select(Point).ToArray(),
+                ["is_corridor"] = room.IsCorridor, ["transformation"] = (int)room.Transformation,
+                ["doors"] = doors, ["template"] = room.RoomTemplate.Name,
+            });
         }
-        catch (System.Exception ex)
-        {
-            GD.PushError($"Managed seed injection failed: {ex}");
-        }
+        return new Dictionary { ["rooms"] = rooms };
     }
 }
