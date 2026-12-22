@@ -34,7 +34,14 @@ All three kernels support one active search per generator. The arguments are the
 
 Call `begin_generation(seed)` and `step_generation(64, 2)` to schedule slices yourself. Each step reports `done`, `status`, cumulative `iterations`, active `elapsed_ms`, `layout` and `error`. Only `success` contains a layout. An `invalid_budget` leaves the search active. `cancel_generation()` releases the search and resolves a pending await with `{}`.
 
-Without a renderer, connect to `generator.generation_finished` to receive a copy of the terminal report once per accepted search. This also works for synchronous generation and cancellation. Polling a cancelled run returns the same status once without repeating the signal.
+For signal-only use, connect before starting the search. No renderer or `await` is required.
+
+```gdscript
+generator.generation_finished.connect(func(report): print(report.status, report.layout))
+generator.generate_layout_async(42)
+```
+
+Each accepted search emits one copy of the final report on success, failure or cancellation. This includes synchronous and manually stepped runs. Polling after cancellation returns the report once without repeating the signal.
 
 On a renderer, set `seed` and use `await renderer.generate_layout_async()` or `await renderer.generate_and_render_async()`. Changing the seed or level or leaving the tree cancels generation. Tile painting runs once on the main thread after success.
 
