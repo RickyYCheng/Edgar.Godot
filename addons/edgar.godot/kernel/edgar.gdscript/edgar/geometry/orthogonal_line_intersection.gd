@@ -79,5 +79,8 @@ static func remove_intersections(lines: Array[OrthogonalLineGrid2D]) -> Array[Or
 			parts = subtract(parts, low, high)
 			if parts.is_empty():
 				break
-		result.append_array(parts)
+		for part in parts:
+			if part.length == 0 and part.get_direction() != line.get_direction():
+				part = OrthogonalLineGrid2D.new(part.from, part.to, line.get_direction())
+			result.append(part)
 	return result

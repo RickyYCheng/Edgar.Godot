@@ -70,19 +70,20 @@ static func remove_overlapping(moving: PolygonGrid2D, fixed: PolygonGrid2D,
 # Inclusive [start, end] indices can reach 2^32 - 1 even when both endpoints fit Vector2i.
 static func _overlap_intervals(moving: PolygonGrid2D, fixed: PolygonGrid2D, line: OrthogonalLineGrid2D) -> Array[Array]:
 	var intervals: Array[Array] = []
+	var axis := 0 if line.from.y == line.to.y else 1
+	var cross := 1 - axis
+	var reverse := line.from[axis] > line.to[axis]
 	for a in moving.get_rectangles():
 		for b in fixed.get_rectangles():
-			var low := line.from.min(line.to).max(b.a - a.b + Vector2i.ONE)
-			var high := line.from.max(line.to).min(b.b - a.a - Vector2i.ONE)
-			if low.x > high.x or low.y > high.y:
+			if line.from[cross] <= b.a[cross] - a.b[cross] or line.from[cross] >= b.b[cross] - a.a[cross]:
 				continue
-			var first := line.contains(low)
-			var last := line.contains(high)
-			var start := mini(first, last)
-			var end := maxi(first, last)
-			# Edgar's swept-rectangle events absorb a lone touching endpoint
-			# when the very next (or previous) translation overlaps this pair.
-			intervals.append([0 if start == 1 else start, line.length if end == line.length - 1 else end])
+			# Use 64-bit scalars until clipping to avoid overflowing a Vector2i.
+			var low := b.a[axis] - a.b[axis] + 1 - line.from[axis]
+			var high := b.b[axis] - a.a[axis] - 1 - line.from[axis]
+			var start := maxi(0, -high if reverse else low)
+			var end := mini(line.length, -low if reverse else high)
+			if start <= end:
+				intervals.append([start, end])
 	intervals.sort()
 	var result: Array[Array] = []
 	for span in intervals:

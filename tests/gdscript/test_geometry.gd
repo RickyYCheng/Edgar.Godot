@@ -106,6 +106,10 @@ func test_closed_segment_cuts(check: Callable) -> void:
 		same = same and parts[i].equals(expected[i])
 	check.call(same, "Multiple cuts, disjoint reversed line, shared endpoints and duplicate coverage")
 
+	var split := OrthogonalLineIntersection.remove_intersections([_line(1,0,1,0), _line(2,0,0,0)])
+	check.call(split.size() == 3 and split[1].get_direction_vector() == Vector2i.LEFT
+		and split[2].get_direction_vector() == Vector2i.LEFT, "A cut through a reversed segment preserves singleton facing")
+
 # Edgar.GeneralAlgorithmsTests: IntVector2Tests, OrthogonalLineTests, OrthogonalLineIntersectionTests
 func test_lines(check: Callable) -> void:
 	var transformed := [Vector2i(1,2), Vector2i(2,-1), Vector2i(-1,-2), Vector2i(-2,1),
@@ -194,8 +198,11 @@ func test_wide_sweeps(check: Callable) -> void:
 		and parts[1].equals(_line(11,0,30,0)), "Wide sweep retains the legal prefix and suffix")
 	check.call(O.overlap_along_line(square, fixed, path) == [[Vector2i(6,0),true],[Vector2i(11,0),false]],
 		"Wide sweep events use relative indices beyond INT32_MAX")
-	check.call(O.overlap_along_line(square, fixed, _line(LOW,0,11,0)) == [[Vector2i(6,0),true]],
-		"Wide sweep absorbs the lone touching endpoint")
+	check.call(O.overlap_along_line(square, fixed, _line(LOW,0,11,0)) == [[Vector2i(6,0),true],[Vector2i(11,0),false]],
+		"Wide sweep retains the lone touching endpoint")
+	var touch := O.remove_overlapping(square, fixed, [_line(11,0,10,0)])
+	check.call(touch.size() == 1 and touch[0].from == Vector2i(11,0) and touch[0].length == 0
+		and touch[0].get_direction_vector() == Vector2i.LEFT, "Touching singleton retains the incoming direction")
 	fixed = square.translated(Vector2i(0,-8))
 	path = _line(0,HIGH,0,LOW)
 	parts = O.remove_overlapping(square, fixed, [path])

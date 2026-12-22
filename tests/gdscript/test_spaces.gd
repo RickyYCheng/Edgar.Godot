@@ -176,6 +176,15 @@ func test_corridors(check: Callable) -> void:
 	check.call(_matches(space, [[-6,2,-6,6], [-5,2,-5,6], [-6,6,-2,6], [-6,5,-2,5],
 		[2,-6,6,-6], [2,-5,6,-5], [5,-2,5,-6], [6,-2,6,-6]]), "LShapedCorridor")
 
+	var notch := ManualDoorModeGrid2D.new([F.door(1,1,0,1)])
+	var ends := ManualDoorModeGrid2D.new([F.door(0,0,1,0), F.door(0,2,1,2)])
+	space = factory.get_configuration_space_over_corridor(elbow, notch, room, simple, PolygonGrid2D.get_square(2), ends)
+	check.call(space != null and space.lines.is_empty(), "The far endpoint must clear the corridor")
+	var single := ManualDoorModeGrid2D.new([F.door(0,0,0,0)])
+	var pins := SimpleDoorModeGrid2D.new(0, 0)
+	space = factory.get_configuration_space_over_corridor(room, pins, room, pins, PolygonGrid2D.get_square(2), single)
+	check.call(space != null and space.lines.is_empty(), "Two orientations of one corner cannot connect both ends")
+
 # Edgar.Aot DirectedConfigurationSpacesGeneratorTests
 func test_directed(check: Callable) -> void:
 	var room := PolygonGrid2D.get_square(5)
