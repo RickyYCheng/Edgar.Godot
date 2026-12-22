@@ -5,51 +5,55 @@
 <h1 align="center">Edgar.Godot</h1>
 
 <p align="center">
-  Build 2D dungeons and platformers from room graphs and handcrafted templates in Godot 4.8.
+  A procedural level generator for 2D dungeons and platformers in Godot 4.8.
 </p>
 
 <p align="center">
   <a href="#installation">Installation</a> ·
-  <a href="#your-first-level">Your first level</a> ·
   <a href="#graph-editor">Graph editor</a> ·
+  <a href="#async-generation">Async generation</a> ·
   <a href="#examples">Examples</a> ·
   <a href="addons/edgar.godot/reference.md">API reference</a>
 </p>
 
-![Secret Passages pairs numbered room cards with the matching rooms in the playable dungeon.](.github/secret-passages.png)
+Draw a **room graph** to plan the main route, side paths and shortcuts. Change the seed to generate different floor plans while preserving those connections.
 
-In **[Secret Passages](examples/random_graph/random_graph_test.tscn)**, two routes lead from the Forge (2) to the Gallery (4). One goes through the Shrine (3), the other through the Crypt (6). Follow the numbers to trace both routes in the dungeon on the right.
+![A room graph on the left and a generated dungeon on the right. Matching numbers show how the layout preserves each connection.](.github/secret-passages.png)
 
-Open this project in Godot 4.8 and press **F5**, then **5** to play. Click a card to walk to that room. Press **L** to rearrange the dungeon while keeping both routes, or **G** to change the connections.
+Build **room templates** in Godot or Tiled. Edgar selects compatible rooms and aligns their doors, joining them directly or through corridors. Render the level on `TileMapLayer` nodes or use the room outlines, positions and doors in your own renderer.
 
-The **graph** defines which rooms connect. **Room templates** define their shapes, doors and contents. Edgar picks compatible templates, lines up their doors and paints the level onto Godot `TileMapLayer` nodes. You can build templates in Godot or Tiled.
+| [Room streaming](addons/edgar.godot/reference.md#streaming) | [Fog of war and minimaps](addons/edgar.godot/reference.md#fog) |
+| --- | --- |
+| ![The player's room and three neighbors are loaded. Dashed outlines mark unloaded rooms.](.github/room-streaming.png) | ![The current room is lit, the previous room is shaded and the minimap remembers the explored route.](.github/fog-of-war.png) |
+| Preload rooms a few doors ahead of each player. Keep rooms inside the camera view or an `Area2D` loaded. Set an unload delay or supply your own rules. | Reveal a circle around the player or let walls block sight. A clickable minimap can share the world's exploration history at a lower resolution. |
+
+In **multiplayer**, stream rooms for each player and share sight with teammates. [Sync fog](addons/edgar.godot/reference.md#saves-and-multiplayer) on change, at fixed intervals or on demand. Send only the cells that changed and set limits on packet size and bandwidth.
 
 ## Installation
 
-Download Edgar.Godot from the Godot Asset Library ([GDScript](https://godotengine.org/asset-library/asset/5675) or [C#](https://godotengine.org/asset-library/asset/3770)), or search for **Edgar.Godot** in the [Godot Asset Store](https://store.godotengine.org/). Install one edition and enable **Edgar.Godot** in **Project Settings → Plugins**.
+Get Edgar.Godot from the Godot Asset Library ([GDScript](https://godotengine.org/asset-library/asset/5675) or [C#](https://godotengine.org/asset-library/asset/3770)), the [Godot Asset Store](https://store.godotengine.org/) or the [latest release](https://github.com/RickyYCheng/Edgar.Godot/releases/latest). Install one edition.
 
-The GDScript edition runs in the standard Godot editor. The C# edition requires Godot .NET. For the optional C++ kernel, follow the [Edgar.GDExtension build instructions](https://github.com/RickyYCheng/Edgar.GDExtension).
-
-## Your first level
-
-1. **Make a room.** Choose **Project → Tools → Create Edgar Room Template Scene 2D**. Assign a tile set to `col`, paint the floor and mark the boundary and doors under `lnk`. Save the scene.
-2. **Connect two rooms.** In **Edgar**, choose **New** and save an `.edgar-graph` file. Use **Add template** to put the scene in the first layer. Set **Level Properties → Repeat Default** to **AllowRepeat** so both rooms can use it. Click **Add room** twice, drag between the ports and save.
-3. **Render the level.** Add an `EdgarRenderer2D` and a `TileMapLayer` named `col` to your scene. Give `col` the same tile set. Assign the graph to **Level**, add `col` to **Tile Map Layers** and enable **Generate On Ready**.
+The GDScript edition runs in standard Godot. For C#, build the project in Godot .NET first. Enable **Edgar.Godot** in **Project Settings → Plugins**. The optional [C++ kernel](https://github.com/RickyYCheng/Edgar.GDExtension) builds separately.
 
 ## Graph editor
 
-Open [`vault.edgar-graph`](examples/dungeon/vault.edgar-graph) to explore the graph in the banner. The **Chambers** layer offers three room templates. The **Passages** layer supplies the corridors between them.
+Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
 
-![The Edgar workspace with the template layers on the left and all seven rooms of The Vault on the canvas. The pin marks Entry as the pivot.](.github/vault-editor.png)
+![The Edgar workspace with template layers on the left and seven connected rooms on the canvas. The pin marks Entry as the pivot.](.github/vault-editor.png)
 
-- Right-click a connection and choose **Insert corridor**. Each corridor connects exactly two rooms.
-- Click a corridor line to edit its properties. Click **+** to expand the corridor or **−** to fold it back into the line.
-- Use **Flip sides** to change which side of each room the line attaches to. Moving rooms and flipping sides leave the generated layout unchanged.
+- Right-click a connection and choose **Insert corridor**. Click the line to edit its properties or **+** to expand it. Click **−** to fold it back into the line.
+- Use **Flip sides** to move a connection to the other side of each room. Rearranging the graph leaves the generated layout unchanged.
 - Right-click a folded corridor and choose **Replace with direct connection** to keep the rooms linked, or **Delete corridor and disconnect** to break the link.
 
-## Generate across frames
+### Your first level
 
-To spread generation across frames, leave **Generate On Ready** off and call the renderer from the parent scene.
+1. **Make a room.** Choose **Project → Tools → Create Edgar Room Template Scene 2D**. Assign a tile set to `col` and paint the floor. Under `lnk`, mark the boundary and add doors on opposite walls. Save the scene.
+2. **Connect two rooms.** In **Edgar**, choose **New** and save an `.edgar-graph` file. Use **Add template** to put the scene in the first layer. Set **Level Properties → Repeat Default** to **AllowRepeat** so both rooms can use it. Click **Add room** twice, drag between the ports and save.
+3. **Render the level.** Add an `EdgarRenderer2D` and a `TileMapLayer` named `col` to your scene. Give `col` the same tile set. Assign the graph to **Level**, add `col` to **Tile Map Layers** and enable **Generate On Ready**.
+
+## Async generation
+
+Leave **Generate On Ready** off and use `await` to spread the search across frames. This example gives each step up to 64 iterations and a target of 2 milliseconds.
 
 ```gdscript
 extends Node2D
@@ -57,16 +61,16 @@ extends Node2D
 func _ready() -> void:
     var renderer: EdgarRenderer2D = $EdgarRenderer2D
     renderer.seed = 7
-    var success := await renderer.generate_and_render_async()
+    var success := await renderer.generate_and_render_async(64, 2)
     if not success:
         push_warning("Edgar could not build the level.")
 ```
 
-The [API reference](addons/edgar.godot/reference.md) covers frame budgets, custom rendering, room streaming and multiplayer fog.
+Edgar checks the time between operations and paints the tiles once the search succeeds. For manual stepping, cancellation and the `generation_finished` signal, see [Frame budgets](addons/edgar.godot/reference.md#frame-budgets).
 
 ## Examples
 
-Run the [example browser](examples/examples.tscn) with **F5**. Press **Tab** to open the menu or use a number key to jump to a scene.
+Clone this repository to get all seven examples. Open the project in Godot 4.8 and press **F5** to launch the [example browser](examples/examples.tscn). Press **Tab** for the menu or use a number key.
 
 | Key | Example | What to try |
 | --- | --- | --- |
@@ -74,7 +78,7 @@ Run the [example browser](examples/examples.tscn) with **F5**. Press **Tab** to 
 | **2** | [Lantern Light](examples/fog_of_war/fow-test.tscn) | Turn a corner and watch explored rooms dim on the map. |
 | **3** | [Room by Room](examples/loadable/loadable_test.tscn) | Press **T** to tune when rooms load and unload. |
 | **4** | [The Belfry](examples/custom_renderer/edgar_renderer_2d.tscn) | Climb ropes and jump between ledges in rooms built with Tiled. |
-| **5** | [Secret Passages](examples/random_graph/random_graph_test.tscn) | Change the layout with **L** or the connections with **G**. |
+| **5** | [Secret Passages](examples/random_graph/random_graph_test.tscn) | Click a card to walk there. Press **L** for a new layout or **G** for new connections. |
 | **6** | [The Old Mine](examples/scene_2d/scene_room_level_test.tscn) | Cross the doorway between two Godot room scenes. |
 | **7** | [Two Wicks](examples/network/network_test.tscn) | Run two instances. Press **H** to host and **J** in the other to join and share sight. |
 
