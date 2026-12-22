@@ -71,6 +71,11 @@ func _recording() -> bool:
 	var directed := EdgarGodotGenerator.cons(nodes, [], layers, 5, 0, 1, &"gdscript")
 	_check(directed != null and recorder.calls[2].slice(3) == [5, 0, 1], "explicit script adapter")
 	recorder.response = {"rooms": [_room("A")]}
+	_check(not first.supports_stepping() and not first.begin_generation(), "synchronous-only adapter")
+	var notifications := []
+	first.generation_finished.connect(func(report):
+		notifications.append(report.status)
+		report.layout.clear())
 	first.inject_seed(11)
 	second.inject_seed(22)
 	var layout := first.generate_layout()
@@ -123,6 +128,7 @@ func _recording() -> bool:
 	a.outline = POINTS
 	a.template = "not-a-template"
 	_check(first.generate_layout().is_empty(), "unknown template")
+	_check(notifications == ["success", "success", "error", "error"], "synchronous adapter reports each terminal result")
 	_numeric_inputs(recorder, first)
 	return true
 

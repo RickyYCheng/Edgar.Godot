@@ -44,6 +44,7 @@ func _initialize() -> void:
 		_steps(primary, first, next)
 		await _async_checks(primary, first, next)
 		await _finished_signal(primary, first)
+		await _signal_only(nodes, layers, first)
 	_check(layouts == 22, "all expected layouts validated")
 	print("Kernel: %s layouts=%d checks=%d failures=%d" % [id, layouts, checks, failures])
 	quit(0 if failures == 0 else 1)
@@ -214,3 +215,21 @@ func _finished_signal(gen: EdgarGodotGenerator, expected: Dictionary) -> void:
 		_check(result.is_empty() and reports.size() == 5 and reports.back() == "no_solution", "no solution notification")
 	else:
 		_check(false, "geometrically impossible search is still valid input")
+
+
+func _signal_only(nodes: Dictionary, layers: Array, expected: Dictionary) -> void:
+	var gen := EdgarGodotGenerator.cons(nodes, EDGES, layers)
+	var handle: WeakRef = weakref(gen)
+	var reports := []
+	gen.generation_finished.connect(func(report: Dictionary): reports.append(report))
+	# No renderer, external owner or coroutine waiting for the return value.
+	gen.generate_layout_async(-1, 1, 0)
+	gen = null
+	for frame in 100:
+		if not reports.is_empty():
+			break
+		await process_frame
+	await process_frame
+	_check(reports.size() == 1 and reports[0].status == "success" and reports[0].layout == expected,
+			"signal-only generation returns the complete layout")
+	_check(handle.get_ref() == null, "frame subscription releases the standalone generator")
