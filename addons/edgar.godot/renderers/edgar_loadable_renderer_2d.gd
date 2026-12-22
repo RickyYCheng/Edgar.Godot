@@ -50,20 +50,27 @@ signal load_failed(reason: String)
 	set(value):
 		bounds = value.abs()
 		queue_redraw()
+## Extra reach for player points, or for the camera in Viewport mode.
+## Additional volumes and the optional viewport already define their own extent.
 @export_range(0, 4096, 1, "or_greater", "suffix:px") var preload_margin := 64.0
 ## Extra distance required to unload, to avoid flicker at a chunk boundary.
 @export_range(0, 4096, 1, "or_greater", "suffix:px") var unload_margin := 128.0
 
-## Combine the primary mode with the current canvas view or a trigger volume.
-## The Area2D's collision mask selects relevant bodies and other areas.
+## Protect the camera frame independently of player distance.
 @export var include_viewport := false:
 	set(value):
 		include_viewport = value
 		_check_sources_changed()
+## A persistent trigger outside the payload. Compose collision shapes or
+## polygons on the Area2D. Its mask selects bodies and other areas.
 @export var activation_area: Area2D:
 	set(value):
+		if is_inside_tree():
+			_watch_area(false)
 		activation_area = value
-		_check_sources_changed()
+		if is_inside_tree():
+			_watch_area(true)
+			_area_changed()
 ## Seconds without interest before release. Explicit unload_content() stays immediate.
 @export_range(0, 300, 0.1, "or_greater", "suffix:s") var unload_delay := 0.0:
 	set(value):
@@ -100,6 +107,8 @@ var _changing := false
 var _exiting := false
 var _activation_hits := 0
 var _retention_hits := 0
+var _area_dirty := false
+var _area_hit := false
 var _waiting := false
 var _elapsed := 0.0
 var _started := 0
@@ -108,10 +117,15 @@ var _started := 0
 func _enter_tree() -> void:
 	_exiting = false
 	super()
+	if is_instance_valid(activation_area):
+		_watch_area(true)
+		_area_changed()
 	_update_processing()
 
 
 func _ready() -> void:
+	# Godot can enable _process between enter_tree and ready.
+	_update_processing()
 	if not _automatic():
 		super()
 	elif not Engine.is_editor_hint() and generate_on_ready:
@@ -120,6 +134,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_exiting = true
+	_watch_area(false)
+	_area_dirty = false
+	_area_hit = false
 	unload_content()
 	super()
 
@@ -137,8 +154,48 @@ func _draw() -> void:
 		draw_rect(bounds.grow(preload_margin + unload_margin), Color("ffc15c88"), false)
 
 
+func _tracks_motion() -> bool:
+	return stream_mode != StreamMode.MANUAL or include_viewport
+
+
 func _automatic() -> bool:
-	return stream_mode != StreamMode.MANUAL or include_viewport or is_instance_valid(activation_area)
+	return _tracks_motion() or is_instance_valid(activation_area)
+
+
+func _watch_area(enabled: bool) -> void:
+	if Engine.is_editor_hint() or not is_instance_valid(activation_area):
+		return
+	var area := activation_area
+	for event: Signal in [area.body_entered, area.body_exited, area.area_entered, area.area_exited,
+			area.tree_entered, area.tree_exiting]:
+		if enabled:
+			event.connect(_area_changed)
+		elif event.is_connected(_area_changed):
+			event.disconnect(_area_changed)
+
+
+# A physics step can report several exits and entries. Read the final overlap
+# once, after the physics server has finished flushing queries.
+func _area_changed(_other: Node = null) -> void:
+	if _area_dirty or _exiting or Engine.is_editor_hint():
+		return
+	_area_dirty = true
+	_apply_area_change.call_deferred()
+
+
+func _apply_area_change() -> void:
+	if not _area_dirty or not is_inside_tree() or is_queued_for_deletion():
+		return
+	_sample_area()
+	if not _failed:
+		refresh_streaming()
+
+
+func _sample_area() -> void:
+	_area_dirty = false
+	_area_hit = is_instance_valid(activation_area) and activation_area.is_inside_tree() \
+			and not activation_area.is_queued_for_deletion() and activation_area.monitoring \
+			and (activation_area.has_overlapping_bodies() or activation_area.has_overlapping_areas())
 
 
 func _check_sources_changed() -> void:
@@ -150,7 +207,7 @@ func _check_sources_changed() -> void:
 
 
 func _update_processing() -> void:
-	set_process(not Engine.is_editor_hint() and (_automatic() or (_waiting and unload_clock != UnloadClock.MANUAL)))
+	set_process(not Engine.is_editor_hint() and (_tracks_motion() or (_waiting and unload_clock != UnloadClock.MANUAL)))
 
 
 func _process(delta: float) -> void:
@@ -159,7 +216,7 @@ func _process(delta: float) -> void:
 		refresh_streaming()
 	if counting and _waiting and unload_clock != UnloadClock.MANUAL:
 		_tick(delta)
-	if not _automatic():
+	if not _tracks_motion():
 		_update_processing()
 
 
@@ -183,12 +240,15 @@ static func _intersects(local: Rect2, transform: Transform2D, other: Rect2) -> b
 
 func _extra_hits(area: Rect2) -> int:
 	var hits := 0
-	if (stream_mode == StreamMode.VIEWPORT or include_viewport) and is_inside_tree() \
-			and _intersects(area, get_global_transform_with_canvas(), get_viewport_rect()):
-		hits |= Interest.VIEWPORT
-	if is_instance_valid(activation_area) and activation_area.is_inside_tree() \
-			and not activation_area.is_queued_for_deletion() and activation_area.monitoring \
-			and (activation_area.has_overlapping_bodies() or activation_area.has_overlapping_areas()):
+	if (stream_mode == StreamMode.VIEWPORT or include_viewport) and is_inside_tree():
+		var camera_area := area
+		if stream_mode != StreamMode.VIEWPORT:
+			camera_area = bounds.grow(maxf(unload_margin, 0.0)) if is_loaded() else bounds
+		if _intersects(camera_area, get_global_transform_with_canvas(), get_viewport_rect()):
+			hits |= Interest.VIEWPORT
+	if _area_dirty:
+		_sample_area()
+	if _area_hit:
 		hits |= Interest.AREA
 	return hits
 
@@ -235,12 +295,16 @@ func _sample_hits(inner: Rect2, outer: Rect2, positions: PackedVector2Array, reg
 		if not buffered or inner.has_point(local):
 			_activation_hits |= Interest.TARGET
 			break
+	if regions.is_empty():
+		return
+	# Explicit world regions already describe their full coverage.
+	var retention := bounds.grow(maxf(unload_margin, 0.0))
 	for region in regions:
 		var rect := region.abs()
-		if not _intersects(outer, global_transform, rect):
+		if not _intersects(retention, global_transform, rect):
 			continue
 		_retention_hits |= Interest.REGION
-		if not buffered or _intersects(inner, global_transform, rect):
+		if unload_margin <= 0.0 or _intersects(bounds, global_transform, rect):
 			_activation_hits |= Interest.REGION
 			break
 

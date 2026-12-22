@@ -297,6 +297,37 @@ func test_camera_activation_applies_the_buffer_to_stationary_players_and_regions
 	chunk.free()
 
 
+func test_preload_only_expands_the_primary_check() -> void:
+	var chunk := _chunk()
+	chunk.preload_margin = 12
+	chunk.unload_margin = 3
+	var eye := Vector2(78, 10)
+	# The eye and its footprint both miss. Adding their radii would load this room.
+	var footprint := Rect2(70, 5, 16, 10)
+	chunk.refresh_for_positions([eye], [footprint])
+	expect_not(chunk.is_loaded())
+	chunk.refresh_for_positions([Vector2(75, 10)], [footprint])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([], [footprint])
+	expect_not(chunk.is_loaded())
+	chunk.refresh_for_positions([], [Rect2(62, 5, 16, 10)])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([], [Rect2(66, 5, 16, 10)])
+	expect(chunk.is_loaded())
+	chunk.refresh_for_positions([])
+	expect_not(chunk.is_loaded())
+	# A secondary camera protects the visible frame. In viewport mode the
+	# camera itself is the primary observer and does get the preload margin.
+	chunk.position.x = -70
+	chunk.include_viewport = true
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	chunk.stream_mode = Chunk.StreamMode.VIEWPORT
+	chunk.refresh_streaming()
+	expect(chunk.is_loaded())
+	chunk.free()
+
+
 func test_combined_policy_keeps_the_last_sample_through_camera_eviction() -> void:
 	var canvas := CanvasLayer.new()
 	Vest.get_tree().root.add_child(canvas)
@@ -449,6 +480,69 @@ func _collision(parent: CollisionObject2D) -> void:
 	collider.shape = CircleShape2D.new()
 	parent.add_child(collider)
 	Vest.get_tree().root.add_child(parent)
+
+
+func _settle_physics() -> void:
+	for i in 3:
+		await Vest.get_tree().physics_frame
+	await Vest.get_tree().process_frame
+
+
+func test_compound_trigger_uses_native_shapes_without_polling_or_padding() -> void:
+	var chunk := _chunk()
+	chunk.preload_margin = 5000
+	var area := Area2D.new()
+	area.position = Vector2(400, 180)
+	area.rotation = PI / 3
+	area.collision_mask = 16
+	var elbow := CollisionPolygon2D.new()
+	elbow.polygon = PackedVector2Array([Vector2.ZERO, Vector2(100, 0), Vector2(100, 24),
+			Vector2(24, 24), Vector2(24, 100), Vector2(0, 100)])
+	area.add_child(elbow)
+	var island := CollisionShape2D.new()
+	island.shape = CircleShape2D.new()
+	island.position = Vector2(164, 60)
+	area.add_child(island)
+	Vest.get_tree().root.add_child(area)
+	var body := CharacterBody2D.new()
+	body.collision_layer = 16
+	body.position = area.to_global(Vector2(60, 60))
+	_collision(body)
+	chunk.activation_area = area
+	await _settle_physics()
+	# In the notch, inside the bounding rectangle but outside both shapes.
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.is_processing())
+	body.position = area.to_global(Vector2(60, 12))
+	await _settle_physics()
+	expect(chunk.is_loaded())
+	expect_not(chunk.is_processing())
+	var payload_id := chunk.payload.get_instance_id() if chunk.is_loaded() else 0
+	var peer := Area2D.new()
+	peer.collision_layer = 16
+	peer.position = island.global_position
+	_collision(peer)
+	await _settle_physics()
+	body.free()
+	await _settle_physics()
+	expect_equal(chunk.payload.get_instance_id() if chunk.is_loaded() else -1, payload_id)
+	island.disabled = true
+	await _settle_physics()
+	expect_not(chunk.is_loaded())
+	chunk.activation_area = null
+	island.disabled = false
+	await _settle_physics()
+	expect_not(chunk.is_loaded())
+	# Binding an already occupied trigger must work without a new enter event.
+	chunk.activation_area = area
+	await _settle_physics()
+	expect(chunk.is_loaded())
+	area.free()
+	await _settle_physics()
+	expect_not(chunk.is_loaded())
+	expect_not(chunk.is_processing())
+	peer.free()
+	chunk.free()
 
 
 func test_area_masks_and_viewport_keep_payload_alive_between_position_samples() -> void:
