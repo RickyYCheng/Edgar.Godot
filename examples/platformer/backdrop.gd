@@ -22,7 +22,7 @@ var _frame := 0
 var _time := 0.0
 var _last_scroll := INF
 var _sky := GradientTexture2D.new()
-var _flock := Node2D.new()
+@onready var _flock := Node2D.new()
 var _specks := PackedVector2Array()
 
 

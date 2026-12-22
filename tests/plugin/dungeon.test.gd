@@ -33,6 +33,17 @@ func _tap(key: Key) -> void:
 	Vest.get_tree().root.push_input(event, true)
 
 
+func test_detached_previews_leave_no_orphan_nodes() -> void:
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for path in Guide.SCENES:
+		var scene: Node = load(path).instantiate()
+		scene.free()
+		expect_equal(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), before)
+	var survey := preload("res://examples/minimap/survey.gd").new()
+	survey.free()
+	expect_equal(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), before)
+
+
 func test_examples_host_switches_children_without_replacing_the_project_scene() -> void:
 	var tree := Vest.get_tree()
 	var previous := tree.current_scene

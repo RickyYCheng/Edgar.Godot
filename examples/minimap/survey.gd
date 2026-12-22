@@ -13,10 +13,10 @@ const EXIT := preload("../art/exit.svg")
 const CELL := 7.0
 const DARK := Color("1e1921")
 
-var veil := EdgarFogOfWar2D.new()
+@onready var veil := EdgarFogOfWar2D.new()
 var brush: EdgarFogBrush
-var _map := Node2D.new()
-var _pin := Node2D.new()
+@onready var _map := Node2D.new()
+@onready var _pin := Node2D.new()
 var _terrain: TileMapLayer
 var _ladders: Array[Vector3i]
 var _previous := Vector2.INF

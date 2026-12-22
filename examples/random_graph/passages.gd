@@ -7,7 +7,7 @@ const Generator := preload("random_graph_test.gd")
 
 @onready var graph: Generator = $EdgarRenderer2D
 
-var diagram := preload("diagram.gd").new()
+@onready var diagram := preload("diagram.gd").new()
 var _compare := true
 
 
