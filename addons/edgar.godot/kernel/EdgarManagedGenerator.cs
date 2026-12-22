@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 RickyYCheng
+// SPDX-License-Identifier: MIT
+
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
 extends RefCounted
 ## Game and editor bridge to the built-in GDScript kernel. Avoid parse-time dependencies
