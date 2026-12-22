@@ -148,3 +148,23 @@ func test_level(check: Callable) -> void:
 		level.add_connection(0,i)
 	check.call(not level.get_graph() and not level.get_graph_without_corridors(), "CorridorTooManyNeighbors")
 	check.call(level.get_room_description(0) == corridor and level.get_room_description(1) == basic, "GetRoomDescription")
+
+func test_grid_chain_order(check: Callable) -> void:
+	var grids := [
+		[[0,1],[1,2],[0,3],[1,4],[2,5],[3,4],[4,5],[3,6],[4,7],[5,8],[6,7],[7,8]],
+		[[8,7],[7,6],[8,5],[7,4],[6,3],[4,5],[3,4],[2,5],[1,4],[0,3],[1,2],[0,1]],
+	]
+	var expected := [[[5,4,7,8],[3,6],[1,0],[2]], [[0,3,4,1],[5,2],[6,7],[8]]]
+	for i in grids.size():
+		var chains := BreadthFirstChainDecomposition.new().get_chains(_graph(9, grids[i]))
+		check.call(chains.map(func(c: EdgarChain) -> Array: return c.nodes) == expected[i],
+				"Grid chain order shared with C# and C++")
+
+func test_deep_path(check: Callable) -> void:
+	var graph := _graph(4097)
+	for i in 4096:
+		graph.add_edge(i, i + 1)
+	var bridges := GraphAlgorithms.find_bridges(graph)
+	check.call(bridges.size() == 4096 and bridges[0].from == 4095 and bridges[-1].from == 0,
+			"Long paths keep DFS postorder without recursive calls")
+	check.call(GraphUtils.is_graph_connected(graph), "Long path stays connected")

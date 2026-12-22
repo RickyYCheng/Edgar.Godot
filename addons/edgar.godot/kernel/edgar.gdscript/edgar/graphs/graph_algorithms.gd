@@ -2,12 +2,16 @@ class_name GraphAlgorithms
 extends RefCounted
 
 static func order_nodes_by_dfs_distance(graph: UndirectedAdjacencyListGraph, starts: Array, nodes: Variant = null) -> Array:
-	var allowed: Array = graph.vertices if nodes == null else nodes
+	var remaining := {}
+	for id: Variant in (graph.vertices if nodes == null else nodes):
+		remaining[id] = true
 	var result := starts.duplicate()
+	for id: Variant in starts:
+		remaining.erase(id)
 	var i := 0
 	while i < result.size():
 		for neighbor: Variant in graph.get_neighbors(result[i]):
-			if allowed.has(neighbor) and not result.has(neighbor):
+			if remaining.erase(neighbor):
 				result.append(neighbor)
 		i += 1
 	return result
@@ -72,34 +76,59 @@ static func find_bridges(graph: UndirectedAdjacencyListGraph) -> Array[EdgarEdge
 			result.append(block[0])
 	return result
 
+class _Visit:
+	var node: Variant
+	var neighbors: Array
+	var entering: EdgarEdge
+	var next := 0
+
+	func _init(graph: UndirectedAdjacencyListGraph, id: Variant, edge: EdgarEdge = null) -> void:
+		node = id
+		neighbors = graph.get_neighbors(id)
+		entering = edge
+
+
 ## DFS postorder. The last edge of each block is its entering tree edge.
+## Keep the active path on the heap for levels deeper than the script call stack.
 static func get_blocks(graph: UndirectedAdjacencyListGraph) -> Array[Array]:
 	var blocks: Array[Array] = []
-	var order: Dictionary = {}
-	for node: Variant in graph.vertices:
-		if not order.has(node):
-			_visit(graph, node, null, order, {}, [], blocks)
+	var order: Dictionary[Variant, int] = {}
+	var low: Dictionary[Variant, int] = {}
+	var edges: Array[EdgarEdge] = []
+	var path: Array[_Visit] = []
+	for root: Variant in graph.vertices:
+		if order.has(root):
+			continue
+		order[root] = order.size()
+		low[root] = order[root]
+		path.append(_Visit.new(graph, root))
+		while not path.is_empty():
+			var frame := path[-1]
+			var node: Variant = frame.node
+			if frame.next < frame.neighbors.size():
+				var next: Variant = frame.neighbors[frame.next]
+				frame.next += 1
+				if frame.entering and is_same(next, frame.entering.from):
+					continue
+				if not order.has(next):
+					order[next] = order.size()
+					low[next] = order[next]
+					var edge := EdgarEdge.new(node, next)
+					edges.append(edge)
+					path.append(_Visit.new(graph, next, edge))
+				elif order[next] < order[node]:
+					edges.append(EdgarEdge.new(node, next))
+					low[node] = mini(low[node], order[next])
+				continue
+			path.pop_back()
+			if not frame.entering:
+				continue
+			var parent: Variant = frame.entering.from
+			low[parent] = mini(low[parent], low[node])
+			if low[node] >= order[parent]:
+				var block: Array[EdgarEdge] = []
+				while edges.back() != frame.entering:
+					block.append(edges.pop_back())
+				block.append(edges.pop_back())
+				blocks.append(block)
 	return blocks
-
-static func _visit(graph: UndirectedAdjacencyListGraph, node: Variant, parent: Variant,
-		order: Dictionary, low: Dictionary, stack: Array[EdgarEdge], blocks: Array[Array]) -> void:
-	order[node] = order.size()
-	low[node] = order[node]
-	for next: Variant in graph.get_neighbors(node):
-		if is_same(next, parent):
-			continue
-		if order.has(next):
-			if order[next] < order[node]:
-				stack.append(EdgarEdge.new(node, next))
-				low[node] = mini(low[node], order[next])
-			continue
-		var edge := EdgarEdge.new(node, next)
-		stack.append(edge)
-		_visit(graph, next, node, order, low, stack, blocks)
-		low[node] = mini(low[node], low[next])
-		if low[next] >= order[node]:
-			var block: Array[EdgarEdge] = []
-			while stack.back() != edge:
-				block.append(stack.pop_back())
-			block.append(stack.pop_back())
-			blocks.append(block)

@@ -17,13 +17,15 @@ func get_chains(graph: UndirectedAdjacencyListGraph, anchors: Array = []) -> Arr
 	if not GraphUtils.is_graph_connected(graph) or not graph.vertices_count or _settings.max_tree_size <= 0:
 		error = "Expected a nonempty connected graph and positive tree size."
 		return []
-	var utils := GraphUtils.new()
-	_faces = utils.get_planar_faces(graph)
-	if not utils.error.is_empty():
-		error = utils.error
-		return []
-	if not _faces.is_empty():
-		_faces.pop_back()
+	_faces.clear()
+	if graph.edges.size() != graph.vertices_count - 1:
+		var utils := GraphUtils.new()
+		_faces = utils.get_planar_faces(graph)
+		if not utils.error.is_empty():
+			error = utils.error
+			return []
+		if not _faces.is_empty():
+			_faces.pop_back()
 	var chains: Array[EdgarChain] = []
 	var first: Array = []
 	var face := true

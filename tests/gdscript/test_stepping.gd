@@ -78,10 +78,26 @@ func test_cancel_in_callback(check: Callable) -> void:
 		called.append(current.step().has("error") and not current.begin_generation())
 		current.cancel_generation(), CONNECT_ONE_SHOT)
 	gen.begin_generation()
-	var stopped := gen.step()
+	var stopped := gen.step(1, 0)
 	check.call(stopped.status == "cancelled" and stopped.iterations == 1 and not gen.is_generating(), "immediate cancellation")
 	check.call(called == [true] and gen.step().status == "idle", "callback cannot enter or consume another slice")
 	check.call(gen.generate_layout() != null, "reuse after cancellation in callback")
+
+
+func test_cooperative_deadline(check: Callable) -> void:
+	var gen := F.generator(F.simple())
+	# Cross the time budget deliberately. Setup may take multiple slices on a busy machine.
+	gen.on_perturbed.connect(func(_layout: LayoutGrid2D) -> void: OS.delay_msec(4), CONNECT_ONE_SHOT)
+	gen.begin_generation()
+	var report: Dictionary
+	for i in 1000:
+		report = gen.step(10000, 1)
+		if report.done or report.iterations > 0:
+			break
+	check.call(report.status == "running" and report.iterations == 1, "pause after a slow callback")
+	check.call(report.elapsed_ms >= 1 and gen.is_generating(), "callback counts as active time")
+	var final := _drain(gen, [16])
+	check.call(final.status == "success" and final.elapsed_ms >= report.elapsed_ms, "resume after slice deadline")
 
 
 func test_limits_and_tokens(check: Callable) -> void:
@@ -114,7 +130,7 @@ func test_limits_and_tokens(check: Callable) -> void:
 func test_terminal_errors(check: Callable) -> void:
 	var broken := GraphBasedGeneratorGrid2D.new(null)
 	broken.begin_generation()
-	var result := broken.step()
+	var result := broken.step(1, 0)
 	check.call(result.done and result.status == "error" and not result.error.is_empty(), "bad input")
 	var level := LevelDescriptionGrid2D.new()
 	var east := RoomTemplateGrid2D.new(PolygonGrid2D.get_square(4), ManualDoorModeGrid2D.new([F.door(4, 1, 4, 2)]))
@@ -123,7 +139,7 @@ func test_terminal_errors(check: Callable) -> void:
 	level.add_connection(0,1)
 	var impossible := F.generator(level)
 	impossible.begin_generation()
-	var report := impossible.step()
+	var report := impossible.step(1, 0)
 	check.call(report.status == "no_solution" and report.done and not report.layout and report.iterations == 0, "incompatible doors")
 
 

@@ -40,11 +40,11 @@ func _suite(script: GDScript, expected_cases: int, expected_checks: int) -> void
 
 func _init() -> void:
 	_suite(preload("test_geometry.gd"), 9, 120)
-	_suite(preload("test_graphs.gd"), 5, 37)
+	_suite(preload("test_graphs.gd"), 7, 41)
 	_suite(preload("test_spaces.gd"), 6, 43)
 	_suite(preload("test_generation.gd"), 11, 61)
 	_suite(preload("test_contracts.gd"), 14, 52)
-	_suite(preload("test_stepping.gd"), 7, 80)
+	_suite(preload("test_stepping.gd"), 8, 83)
 	var examples: Array[LevelDescriptionGrid2D] = [Fixtures.simple(), Fixtures.basics()]
 	for distance: int in [0,1,2,4]:
 		var spaced := Fixtures.corridors()
