@@ -187,3 +187,34 @@ func test_repeated_corridor_chain(check: Callable) -> void:
 		if final.status == "success" and Oracle.valid(level, final.layout):
 			good += 1
 	check.call(good == 100, "100 valid string-ID corridor layouts, got %d" % good)
+
+
+func test_cancel_during_final_validation_and_assembly(check: Callable) -> void:
+	var level := F.simple()
+	var expected := Oracle.signature(F.generator(level).generate_layout())
+	for stage in ["validation", "room", "door", "observer"]:
+		var gen := F.generator(level)
+		gen.configuration.early_stop_if_iterations_exceeded = -1
+		var owner: WeakRef = weakref(gen)
+		var events := []
+		gen.on_valid.connect(func(layout: LayoutGrid2D): events.append(Oracle.signature(layout)))
+		var stop := func() -> bool:
+			var active: GraphBasedGeneratorGrid2D = owner.get_ref()
+			if stage == "validation":
+				return active._validation != null and active._validation.cursor == 2
+			if not active._build:
+				return false
+			if stage == "room":
+				return active._build.vertex == 1
+			if stage == "door":
+				return active._build.edge == 1
+			return active._valid_snapshot != null and active._build.edge == 1
+		check.call(gen.set_cancellation_token(stop) and gen.begin_generation(), "schedule stop during " + stage)
+		var report := gen.step(10000, 0)
+		check.call(report.status == "cancelled" and report.done and report.layout == null and events.is_empty(),
+				"cancel during " + stage + " before publishing a valid layout")
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 12
+		gen.inject_random_generator(rng)
+		check.call(Oracle.signature(gen.generate_layout()) == expected and events == [expected],
+				"clean restart after interrupting " + stage)

@@ -28,6 +28,10 @@ var _slice_start := 0
 var _deadline := 0
 var _remaining := 0
 var _path: Array[_ChainSearch] = []
+var _validation: EdgarLayoutController._EnergyScan
+var _build: BasicLayoutConverterGrid2D._Build
+var _build_rng_state: int
+var _valid_snapshot: LayoutGrid2D
 var _result: LayoutGrid2D
 
 func _init(level_description: LevelDescriptionGrid2D, settings: GraphBasedGeneratorConfiguration = null) -> void:
@@ -103,8 +107,10 @@ func step(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
 			var problem := _setup()
 			if not problem.is_empty():
 				_stop("no_solution" if _data and _data.no_solution else "error", problem)
-			elif _controller and _chains.is_empty() and not _stopped():
-				_finish(_data.fixed)
+		elif _validation:
+			_validate_next()
+		elif _build:
+			_convert_next()
 		else:
 			_advance()
 	_active_usec += Time.get_ticks_usec() - _slice_start
@@ -123,6 +129,9 @@ func _report(status: String, done: bool, layout: LayoutGrid2D = null, message :=
 
 func _release() -> void:
 	_path.clear()
+	_validation = null
+	_build = null
+	_valid_snapshot = null
 	_chains = []
 	_controller = null
 	_converter = null
@@ -176,20 +185,46 @@ func _push(initial: Dictionary) -> void:
 	_path.append(frame)
 
 func _finish(layout: Dictionary) -> void:
-	if layout.size() != _data.graph.vertices_count or _controller.get_energy(layout) != 0:
+	_validation = _controller._start_scan(layout)
+	_path.clear()
+
+func _validate_next() -> void:
+	if not _controller._scan_row(_validation):
+		return
+	var layout := _validation.layout
+	var fixed := is_same(layout, _data.fixed)
+	var valid := _validation.energy == 0
+	_validation = null
+	if fixed and not valid:
+		_stop("no_solution", "Fixed rooms violate placement constraints.")
+		return
+	if fixed and not _chains.is_empty():
+		return
+	if not valid or layout.size() != _data.graph.vertices_count:
 		_stop("no_solution", "Invalid final layout.")
 		return
-	if on_valid.has_connections():
-		var snapshot := _snapshot(layout, true)
-		if not snapshot:
-			return
-		on_valid.emit(snapshot)
-		if _status != "running":
-			return
-	_result = _converter.convert(layout)
-	if not _result:
+	_data.spaces._release_corridors()
+	_build_rng_state = _rng.state
+	_build = _converter._begin(layout)
+
+func _convert_next() -> void:
+	if not _converter._advance(_build):
+		return
+	if not _build.result:
 		_stop("no_solution", _converter.error)
 		return
+	if not _valid_snapshot and on_valid.has_connections():
+		# Rebuild with the same draws, one room or door per step. The observer
+		# owns its copy and cannot see a result that is later cancelled mid-build.
+		_valid_snapshot = _build.result
+		_rng.state = _build_rng_state
+		_build = _converter._begin(_build.layout)
+		return
+	if _valid_snapshot:
+		on_valid.emit(_valid_snapshot)
+		if _status != "running":
+			return
+	_result = _build.result
 	_status = "success"
 
 ## Observers receive independent objects without advancing the search RNG.
@@ -236,9 +271,7 @@ func _setup() -> String:
 			return "Invalid or missing annealing settings for chain %d." % chain.number
 	_controller = EdgarLayoutController.new(_data, configuration, _rng)
 	_converter = BasicLayoutConverterGrid2D.new(_data, _rng)
-	if _controller.get_energy(_data.fixed) != 0:
-		_data.no_solution = true
-		return "Fixed rooms violate placement constraints."
+	_validation = _controller._start_scan(_data.fixed)
 	return _data.spaces.error
 
 func _make_chains() -> Array[EdgarChain]:

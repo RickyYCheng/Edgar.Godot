@@ -337,3 +337,33 @@ func test_recursive(check: Callable) -> void:
 		and generator.iterations_count == 3, "Recursive cluster replacement: %s %s" % [generator.error, events])
 	level.clusters = [[0,1],[1,2,3,4,5]]
 	check.call(not generator.generate_layout() and generator.error.contains("duplicate"), "Duplicate cluster room")
+
+
+func test_full_layout_scan_against_every_ordered_pair(check: Callable) -> void:
+	var level := F.corridors()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 492
+	for gap in [0, 1, 3]:
+		level.minimum_room_distance = gap
+		var data := LevelGeometryData.new(level)
+		var controller := EdgarLayoutController.new(data, GraphBasedGeneratorConfiguration.new(), rng)
+		var consistent := true
+		for sample in 12:
+			var layout := {}
+			for id: int in data.graph.vertices:
+				var shapes := data.shapes[id]
+				var position := Vector2i(rng.randi_range(-20,20), rng.randi_range(-16,16))
+				if sample == 0:
+					position.x += 1 << 29
+				layout[id] = ConfigurationGrid2D.new(id, shapes[rng.randi_range(0, shapes.size() - 1)], position)
+			var actual: Dictionary[Variant, EnergyData] = {}
+			var total := controller.get_energy(layout, actual)
+			var expected := 0.0
+			for room: ConfigurationGrid2D in layout.values():
+				var a := controller._components(layout, room)
+				var b := actual[room.room]
+				consistent = consistent and a.overlap == b.overlap and a.move_distance == b.move_distance \
+						and a.corridor_distance == b.corridor_distance and a.wrong_distance_count == b.wrong_distance_count
+				expected += a.get_energy(10.0 * data.average_size)
+			consistent = consistent and total == expected
+		check.call(consistent, "Full scan preserves overlaps, direct doors and collapsed corridors at distance %d" % gap)

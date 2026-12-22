@@ -7,7 +7,7 @@ signal partial_valid(layout: Dictionary)
 signal annealed(kind: SimulatedAnnealingEventArgs.Type, chain: EdgarChain, iterations: int, previous: int, generated: int)
 
 enum Result { MORE, FOUND, EXHAUSTED }
-enum Phase { ROOMS, CHECK_TREE, CORRIDORS, REPORT, RETRY_TREE, CYCLE, TRIAL, CHECK_TRIAL, ACCEPT, BACKTRACK }
+enum Phase { ROOMS, CHECK_ROOMS, CORRIDORS, REPORT, RETRY_TREE, CYCLE, TRIAL, CHECK_TRIAL, ACCEPT, BACKTRACK }
 const Event := SimulatedAnnealingEventArgs.Type
 
 var result: Dictionary
@@ -26,6 +26,7 @@ var _trials := 0
 
 var _current: Dictionary
 var _components: Dictionary[Variant, EnergyData] = {}
+var _scan: EdgarLayoutController._EnergyScan
 var _energy := 0.0
 var _candidate: Dictionary
 var _updated: Dictionary[Variant, EnergyData]
@@ -66,15 +67,21 @@ func advance() -> Result:
 					return Result.EXHAUSTED
 				_trials += _placement.trials
 				_placement = null
-			elif _greedy:
-				_iterations += _trials
-				_phase = Phase.CHECK_TREE
-				perturbed.emit(_current)
 			else:
-				_energy = _controller.get_energy(_current, _components)
+				_phase = Phase.CHECK_ROOMS
+				if _greedy:
+					_iterations += _trials
+					perturbed.emit(_current)
+		Phase.CHECK_ROOMS:
+			if not _scan:
+				_scan = _controller._start_scan(_current, _components)
+			if not _controller._scan_row(_scan):
+				return Result.MORE
+			_energy = _scan.energy
+			_scan = null
+			if not _greedy:
 				_phase = Phase.CYCLE
-		Phase.CHECK_TREE:
-			if _controller.get_energy(_current) == 0:
+			elif _energy == 0:
 				_complete(_current)
 			else:
 				_phase = Phase.RETRY_TREE

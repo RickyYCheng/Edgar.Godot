@@ -203,13 +203,56 @@ func _components(layout: Dictionary, a: ConfigurationGrid2D, certified: bool = f
 func node_energy(layout: Dictionary, a: ConfigurationGrid2D, certified: bool = false) -> float:
 	return _components(layout, a, certified).get_energy(10.0 * _data.average_size)
 
-func get_energy(layout: Dictionary, components: Dictionary[Variant, EnergyData] = {}) -> float:
+# Each row contributes a single room's score, in layout order. Yielding between
+# rows keeps large fixed layouts and final validation within the same scheduler.
+class _EnergyScan:
+	var layout: Dictionary
+	var rooms: Array
+	var bounds: Array[Rect2i]
+	var components: Dictionary[Variant, EnergyData]
+	var cursor := 0
 	var energy := 0.0
-	for configuration: ConfigurationGrid2D in layout.values():
-		var data := _components(layout, configuration)
-		components[configuration.room] = data
-		energy += data.get_energy(10.0 * _data.average_size)
-	return energy
+
+func _start_scan(layout: Dictionary, components: Dictionary[Variant, EnergyData] = {}) -> _EnergyScan:
+	var scan := _EnergyScan.new()
+	scan.layout = layout
+	scan.rooms = layout.values()
+	scan.components = components
+	if scan.rooms.size() > 4 and get_script() == EdgarLayoutController:
+		for room: ConfigurationGrid2D in scan.rooms:
+			scan.bounds.append(_world_bounds(room, 0))
+	return scan
+
+func _scan_row(scan: _EnergyScan) -> bool:
+	if scan.cursor == scan.rooms.size():
+		return true
+	var a: ConfigurationGrid2D = scan.rooms[scan.cursor]
+	var data: EnergyData
+	if scan.bounds.is_empty():
+		data = _components(scan.layout, a)
+	else:
+		data = EnergyData.new()
+		var region := _world_bounds(a, _data.level.minimum_room_distance)
+		var neighbors := _data.graph.get_neighbors(a.room)
+		neighbors.append_array(_data.collapsed.get_neighbors(a.room))
+		for i in scan.rooms.size():
+			if i == scan.cursor:
+				continue
+			var b: ConfigurationGrid2D = scan.rooms[i]
+			var bounds := scan.bounds[i]
+			if region.has_area() and bounds.has_area() and not region.intersects(bounds) and not neighbors.has(b.room):
+				continue
+			_accumulate(data, a, b, 1)
+	scan.components[a.room] = data
+	scan.energy += data.get_energy(10.0 * _data.average_size)
+	scan.cursor += 1
+	return scan.cursor == scan.rooms.size()
+
+func get_energy(layout: Dictionary, components: Dictionary[Variant, EnergyData] = {}) -> float:
+	var scan := _start_scan(layout, components)
+	while not _scan_row(scan):
+		pass
+	return scan.energy
 
 ## Configurations are immutable once inserted. A perturbation replaces at most
 ## one entry, so only ordered pairs incident to that entry need recomputing.

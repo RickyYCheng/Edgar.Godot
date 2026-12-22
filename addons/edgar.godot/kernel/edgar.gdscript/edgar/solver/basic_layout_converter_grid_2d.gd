@@ -11,50 +11,80 @@ func _init(data: LevelGeometryData, rng: RandomNumberGenerator) -> void:
 	_data = data
 	_rng = rng
 
-func convert(layout: Dictionary, add_doors: bool = true) -> LayoutGrid2D:
-	error = ""
-	var result := LayoutGrid2D.new()
+class _Build:
+	var layout: Dictionary
+	var vertices: Array
 	var rooms: Dictionary[Variant, LayoutRoomGrid2D] = {}
-	for id: Variant in _data.graph.vertices:
-		if not layout.has(id):
-			continue
-		var config: ConfigurationGrid2D = layout[id]
-		var shape := config.room_shape
-		var operation: int
-		if _data.operations.has(id):
-			operation = _data.operations[id]
-		else:
-			operation = shape.transformations[_rng.randi_range(0, shape.transformations.size() - 1)]
-		var outline := shape.room_template.outline.transform(operation)
-		var position := config.position - outline.bounding_rectangle.a
-		var description := _data.level.get_room_description(id)
-		var room := LayoutRoomGrid2D.new(id, outline, position, description.is_corridor, shape.room_template, description, operation)
-		rooms[id] = room
-		result.rooms.append(room)
-	if add_doors:
-		var used: Dictionary[Variant, _Doors.Choice] = {}
-		for edge in _data.graph.edges:
-			if not layout.has(edge.from) or not layout.has(edge.to):
-				continue
-			var reverse := rooms[edge.to].is_corridor
-			var a: Variant = edge.to if reverse else edge.from
-			var b: Variant = edge.from if reverse else edge.to
-			var choices := _Doors.available(_data.spaces, layout[a], layout[b], reverse)
-			if rooms[a].is_corridor:
-				var ends := _data.graph.get_neighbors(a)
-				var other: Variant = ends[1] if is_same(ends[0], b) else ends[0]
-				if used.has(a):
-					choices = _Doors.with_exit(choices, [used[a]])
-				elif layout.has(other):
-					choices = _Doors.with_exit(choices, _Doors.available(_data.spaces, layout[a], layout[other]))
-			var selected := _Doors.choose(choices, _rng, reverse)
-			if not selected:
-				error = "Cannot reconstruct a legal door pair."
-				return null
-			if rooms[a].is_corridor:
-				used[a] = selected
-			_add_pair(layout[a], selected, rooms[a], rooms[b])
-	return result
+	var used: Dictionary[Variant, _Doors.Choice] = {}
+	var vertex := 0
+	var edge := 0
+	var result := LayoutGrid2D.new()
+
+func _begin(layout: Dictionary, add_doors := true) -> _Build:
+	error = ""
+	var job := _Build.new()
+	job.layout = layout
+	job.vertices = _data.graph.vertices
+	if not add_doors:
+		job.edge = _data.graph.edges.size()
+	return job
+
+func _advance(job: _Build) -> bool:
+	if job.vertex < job.vertices.size():
+		var id: Variant = job.vertices[job.vertex]
+		job.vertex += 1
+		if job.layout.has(id):
+			_add_room(job, id)
+	elif job.edge < _data.graph.edges.size():
+		var edge := _data.graph.edges[job.edge]
+		job.edge += 1
+		if job.layout.has(edge.from) and job.layout.has(edge.to):
+			_connect_rooms(job, edge)
+			if not error.is_empty():
+				job.result = null
+				return true
+	return job.vertex == job.vertices.size() and job.edge == _data.graph.edges.size()
+
+func convert(layout: Dictionary, add_doors: bool = true) -> LayoutGrid2D:
+	var job := _begin(layout, add_doors)
+	while not _advance(job):
+		pass
+	return job.result
+
+func _add_room(job: _Build, id: Variant) -> void:
+	var config: ConfigurationGrid2D = job.layout[id]
+	var shape := config.room_shape
+	var operation: int
+	if _data.operations.has(id):
+		operation = _data.operations[id]
+	else:
+		operation = shape.transformations[_rng.randi_range(0, shape.transformations.size() - 1)]
+	var outline := shape.room_template.outline.transform(operation)
+	var position := config.position - outline.bounding_rectangle.a
+	var description := _data.level.get_room_description(id)
+	var room := LayoutRoomGrid2D.new(id, outline, position, description.is_corridor, shape.room_template, description, operation)
+	job.rooms[id] = room
+	job.result.rooms.append(room)
+
+func _connect_rooms(job: _Build, edge: EdgarEdge) -> void:
+	var reverse := job.rooms[edge.to].is_corridor
+	var a: Variant = edge.to if reverse else edge.from
+	var b: Variant = edge.from if reverse else edge.to
+	var choices := _Doors.available(_data.spaces, job.layout[a], job.layout[b], reverse)
+	if job.rooms[a].is_corridor:
+		var ends := _data.graph.get_neighbors(a)
+		var other: Variant = ends[1] if is_same(ends[0], b) else ends[0]
+		if job.used.has(a):
+			choices = _Doors.with_exit(choices, [job.used[a]])
+		elif job.layout.has(other):
+			choices = _Doors.with_exit(choices, _Doors.available(_data.spaces, job.layout[a], job.layout[other]))
+	var selected := _Doors.choose(choices, _rng, reverse)
+	if not selected:
+		error = "Cannot reconstruct a legal door pair."
+		return
+	if job.rooms[a].is_corridor:
+		job.used[a] = selected
+	_add_pair(job.layout[a], selected, job.rooms[a], job.rooms[b])
 
 static func _add_pair(a: ConfigurationGrid2D, choice: _Doors.Choice,
 		first: LayoutRoomGrid2D, second: LayoutRoomGrid2D) -> void:

@@ -1,10 +1,26 @@
 class_name ConfigurationSpacesGrid2D
 extends RefCounted
 
+# The level owns its template instances. Reuse their clipped corridor legs
+# across different pairs of end rooms, preserving source order and direction.
+class _LevelGenerator extends ConfigurationSpacesGenerator:
+	var _legs: Dictionary[Array, Array] = {}
+
+	func _placements(moving: RoomTemplateInstanceGrid2D, fixed: RoomTemplateInstanceGrid2D,
+			direction: int) -> Array[ConfigurationSpaceSourceGrid2D]:
+		var key := [moving, fixed, direction]
+		if _legs.has(key):
+			return _legs[key]
+		var placements := super(moving, fixed, direction)
+		if error.is_empty():
+			_legs[key] = placements
+		return placements
+
 var error := ""
-var generator := ConfigurationSpacesGenerator.new()
+var generator: ConfigurationSpacesGenerator = _LevelGenerator.new()
 var _rng := RandomNumberGenerator.new()
-var _cache: Dictionary[Array, ConfigurationSpaceGrid2D] = {}
+var _direct: Dictionary[Array, ConfigurationSpaceGrid2D] = {}
+var _over_corridors: Dictionary[Array, ConfigurationSpaceGrid2D] = {}
 var _corridors: Dictionary[Array, Variant] = {}
 var _graph: UndirectedAdjacencyListGraph
 var _collapsed: UndirectedAdjacencyListGraph
@@ -33,8 +49,11 @@ func get_configuration_space(a: ConfigurationGrid2D, b: ConfigurationGrid2D) -> 
 	if graph.is_directed and graph.has_edge(a.room, b.room):
 		direction = ConfigurationSpaceDirection.FROM_MOVING_TO_FIXED
 	# Different corridor IDs with identical template instances have the same sweep.
-	var key := [a.room_shape, b.room_shape, _shapes[corridor] if corridor != null else null, direction]
-	if not _cache.has(key):
+	var cache := _direct if corridor == null else _over_corridors
+	var key := [a.room_shape, b.room_shape, direction]
+	if corridor != null:
+		key.append(_shapes[corridor])
+	if not cache.has(key):
 		var space: ConfigurationSpaceGrid2D
 		if corridor == null:
 			space = generator.get_space(a.room_shape, b.room_shape, direction)
@@ -43,12 +62,18 @@ func get_configuration_space(a: ConfigurationGrid2D, b: ConfigurationGrid2D) -> 
 		if not space:
 			error = generator.error
 			return null
-		_cache[key] = space
-	return _cache[key]
+		cache[key] = space
+	return cache[key]
 
 func have_valid_position(a: ConfigurationGrid2D, b: ConfigurationGrid2D) -> bool:
 	var space := get_configuration_space(a, b)
 	return space != null and space.contains(a.position - b.position)
+
+# Only direct room-to-door spaces are used to reconstruct a finished map.
+func _release_corridors() -> void:
+	if generator is _LevelGenerator:
+		generator._legs.clear()
+	_over_corridors.clear()
 
 func get_maximum_intersection(main: ConfigurationGrid2D, neighbors: Array[ConfigurationGrid2D]) -> ConfigurationSpaceGrid2D:
 	var spaces: Array[Array] = []
