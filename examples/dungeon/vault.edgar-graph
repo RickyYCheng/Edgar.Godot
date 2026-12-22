@@ -1,129 +1,129 @@
 {
 	"nodes": {
 		"Entry": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": true,
 			"position_offset": {
-				"x": 160,
-				"y": 480
+				"x": 720.0,
+				"y": 860.0
 			}
 		},
 		"Gallery": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 940,
-				"y": 820
+				"x": 960.0,
+				"y": 860.0
 			}
 		},
 		"Library": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1460,
-				"y": 820
+				"x": 1180.0,
+				"y": 860.0
 			}
 		},
 		"Crypt": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 540,
-				"y": 380
+				"x": 960.0,
+				"y": 680.0
 			}
 		},
 		"Vault": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1460,
-				"y": 340
+				"x": 1400.0,
+				"y": 680.0
 			}
 		},
 		"Forge": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 420,
-				"y": 940
+				"x": 720.0,
+				"y": 680.0
 			}
 		},
 		"Shrine": {
-			"edgar_layer": 0,
+			"edgar_layer": 0.0,
 			"is_corridor_room": false,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 2000,
-				"y": 940
+				"x": 1400.0,
+				"y": 860.0
 			}
 		},
 		"Hall 1": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 640,
-				"y": 660
+				"x": 640.0,
+				"y": 660.0
 			}
 		},
 		"Hall 2": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1200,
-				"y": 820
+				"x": 1200.0,
+				"y": 820.0
 			}
 		},
 		"Hall 3": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1740,
-				"y": 680
+				"x": 1180.0,
+				"y": 580.0
 			}
 		},
 		"Hall 4": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 160,
-				"y": 940
+				"x": 320.0,
+				"y": 800.0
 			}
 		},
 		"Hall 5": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 680,
-				"y": 940
+				"x": 860.0,
+				"y": 780.0
 			}
 		},
 		"Hall 6": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1140,
-				"y": 340
+				"x": 1140.0,
+				"y": 620.0
 			}
 		},
 		"Hall 7": {
-			"edgar_layer": 1,
+			"edgar_layer": 1.0,
 			"is_corridor_room": true,
 			"is_pivot": false,
 			"position_offset": {
-				"x": 1740,
-				"y": 940
+				"x": 1740.0,
+				"y": 940.0
 			}
 		}
 	},
@@ -143,18 +143,6 @@
 		{
 			"from_node": "Hall 2",
 			"to_node": "Library"
-		},
-		{
-			"from_node": "Library",
-			"to_node": "Hall 3"
-		},
-		{
-			"from_node": "Hall 3",
-			"to_node": "Crypt"
-		},
-		{
-			"from_node": "Crypt",
-			"to_node": "Hall 4"
 		},
 		{
 			"from_node": "Hall 4",
@@ -183,6 +171,18 @@
 		{
 			"from_node": "Hall 7",
 			"to_node": "Shrine"
+		},
+		{
+			"from_node": "Hall 4",
+			"to_node": "Crypt"
+		},
+		{
+			"from_node": "Crypt",
+			"to_node": "Hall 3"
+		},
+		{
+			"from_node": "Hall 3",
+			"to_node": "Library"
 		}
 	],
 	"layers": [
@@ -199,6 +199,6 @@
 		"Chambers",
 		"Passages"
 	],
-	"minimum_room_distance": 1,
-	"room_template_repeat_mode_default": 0
+	"minimum_room_distance": 1.0,
+	"room_template_repeat_mode_default": 0.0
 }
