@@ -3,6 +3,8 @@
 
 extends Control
 
+signal example_requested(page: int)
+
 const Ink := preload("ink.gd")
 const BOOK := preload("../art/notebook.svg")
 const PENNANT := preload("../art/pennant.svg")
@@ -101,7 +103,11 @@ func _input(event: InputEvent) -> void:
 	if selection >= 0:
 		menu = false
 		if selection != page:
-			get_tree().change_scene_to_file(SCENES[selection])
+			if example_requested.has_connections():
+				example_requested.emit(selection)
+			else:
+				# F6 runs the scene on its own without the project host.
+				get_tree().change_scene_to_file(SCENES[selection])
 			return
 	queue_redraw()
 

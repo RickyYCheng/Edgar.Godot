@@ -33,6 +33,36 @@ func _tap(key: Key) -> void:
 	Vest.get_tree().root.push_input(event, true)
 
 
+func test_examples_host_switches_children_without_replacing_the_project_scene() -> void:
+	var tree := Vest.get_tree()
+	var previous := tree.current_scene
+	var host := preload("res://examples/examples.tscn").instantiate()
+	tree.root.add_child(host)
+	tree.current_scene = host
+	expect_equal(load(ProjectSettings.get_setting("application/run/main_scene")), preload("res://examples/examples.tscn"))
+	expect_equal(host.active.hud.page, 0)
+	var original: WeakRef = weakref(host.active)
+	_tap(KEY_2)
+	_tap(KEY_3)
+	await tree.process_frame
+	expect_equal(host.active.hud.page, 2)
+	expect_equal(original.get_ref(), null)
+	for index in [6, 3, 4, 5, 0, 1, 2]:
+		_tap(KEY_1 + index)
+		await tree.process_frame
+		expect_equal(tree.current_scene, host)
+		expect_equal(host.get_child_count(), 1)
+		expect_equal(host.active.hud.page, index)
+	var same: int = host.active.get_instance_id()
+	host.select(-1)
+	host.select(Guide.SCENES.size())
+	host.select(2)
+	await tree.process_frame
+	expect_equal(host.active.get_instance_id(), same)
+	tree.current_scene = previous
+	host.free()
+
+
 func test_switching_real_scenes_by_key_menu_and_click() -> void:
 	var tree := Vest.get_tree()
 	var previous := tree.current_scene

@@ -12,7 +12,7 @@ config_version=5
 
 config/name="edgar.godot"
 config/tags=PackedStringArray("addon")
-run/main_scene="res://examples/minimap/minimap-test.tscn"
+run/main_scene="res://examples/examples.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="uid://b6kb4p63e5m6t"
 

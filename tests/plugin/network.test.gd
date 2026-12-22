@@ -6,7 +6,7 @@ extends VestTest
 const Guide := preload("res://examples/shared/guide.gd")
 
 
-func _peer(label: String, page: int) -> Node:
+func _viewport(label: String) -> SubViewport:
 	var tree := Vest.get_tree()
 	# Independent peers need separate canvases and physics worlds as well as
 	# separate multiplayer APIs. Never composite both games into the test window.
@@ -17,7 +17,12 @@ func _peer(label: String, page: int) -> Node:
 	branch.disable_3d = true
 	branch.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	tree.root.add_child(branch)
-	tree.set_multiplayer(SceneMultiplayer.new(), branch.get_path())
+	return branch
+
+
+func _peer(label: String, page: int) -> Node:
+	var branch := _viewport(label)
+	Vest.get_tree().set_multiplayer(SceneMultiplayer.new(), branch.get_path())
 	var game: Node = load(Guide.SCENES[page]).instantiate()
 	branch.add_child(game)
 	return game
@@ -59,6 +64,27 @@ func _equal_fog(host: Node, guest: Node) -> bool:
 func _walk(game: Node, target: Vector2i) -> void:
 	for cell in game.vault.route(game.cell, target):
 		game._step(cell - game.cell)
+
+
+func test_project_host_can_pair_with_a_standalone_scene_and_leave_by_switching() -> void:
+	var branch := _viewport("Project")
+	var examples := preload("res://examples/examples.tscn").instantiate()
+	examples.start_page = 6
+	branch.add_child(examples)
+	var guest := _peer("Standalone", 6)
+	var joined := await _join(examples.active, guest)
+	expect_equal(joined, true)
+	if joined:
+		expect_equal(examples.active.cell, guest.remote_cell)
+		examples.select(0)
+		await Vest.get_tree().process_frame
+		expect_equal(examples.active.hud.page, 0)
+		expect_equal(await _wait_for(func(): return not guest.party.peer), true)
+	branch.free()
+	var standalone: Node = guest.get_parent()
+	guest.free()
+	Vest.get_tree().set_multiplayer(null, standalone.get_path())
+	standalone.free()
 
 
 func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
