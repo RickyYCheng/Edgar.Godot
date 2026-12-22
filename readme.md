@@ -32,7 +32,7 @@ The GDScript edition runs in the standard editor. The C# edition requires Godot 
 ## Your first level
 
 1. Choose **Project → Tools → Create Edgar Room Template Scene 2D**. Paint the `col` layer, mark the room boundary and doors, then save.
-2. In the **Edgar** workspace, choose **New Graph**. Assign templates to a layer, add rooms and connect them. Each corridor needs two neighbors.
+2. In the [Edgar workspace](.github/vault-editor.png), choose **New Graph**. Assign templates to a layer, add rooms and connect them. Each corridor needs two neighbors.
 3. Add an `EdgarRenderer2D` and a matching `col` tile layer to your scene. Set **Level** and **Tile Map Layers**, then enable **Generate On Ready**.
 
 See the [API reference](addons/edgar.godot/reference.md) for seeded generation, custom rendering, minimaps, streaming and multiplayer fog.
