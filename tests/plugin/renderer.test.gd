@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends VestTest
 
 const GRAPH := preload("res://examples/scene_rooms/mine.edgar-graph")
@@ -42,6 +45,26 @@ func test_ready_and_offset_modes_do_not_accumulate_translation() -> void:
 	host.free()
 
 
+func test_a_renderer_releases_external_layer_offsets_on_replacement_and_exit() -> void:
+	var host := _host()
+	var layer := host.tile_map_layers[0]
+	var initial := layer.position
+	var root := Vest.get_tree().root
+	root.add_child(host)
+	layer.reparent(root, false)
+	host.anchor_offset_mode = EdgarRenderer2D.AnchorOffsetMode.OFFSET_TILEMAP
+	expect(host.generate_and_render())
+	expect_not_equal(layer.position, initial)
+	host.tile_map_layers = []
+	expect_equal(layer.position, initial)
+	host.tile_map_layers = [layer]
+	host.render()
+	expect_equal(layer.position, initial + host.anchor_offset * Vector2(TILES.tile_size))
+	host.free()
+	expect_equal(layer.position, initial)
+	layer.free()
+
+
 func test_failed_template_resolution_does_not_clear_old_tiles() -> void:
 	var host := _host()
 	var errors := []
@@ -58,6 +81,27 @@ func test_failed_template_resolution_does_not_clear_old_tiles() -> void:
 	host.render()
 	expect_equal(errors.size(), 4)
 	expect_equal(layer.get_used_cells(), previous)
+	host.free()
+
+
+func test_invalid_filter_on_a_later_layer_stops_before_clearing_any_tiles() -> void:
+	var host := _host()
+	expect(host.generate_and_render())
+	var first := host.tile_map_layers[0]
+	var previous := first.tile_map_data
+	var second := TileMapLayer.new()
+	host.add_child(second)
+	host.tile_map_layers.append(second)
+	var events := []
+	host.clear_tiles.connect(func(_renderer, _layer): events.append("clear"))
+	host.render_failed.connect(func(_reason): events.append("error"))
+	second.set_meta("room_inclusions", ["Room 0"])
+	host.render()
+	second.remove_meta("room_inclusions")
+	second.set_meta("tiled_layer", 4)
+	host.render()
+	expect_equal(events, ["error", "error"])
+	expect_equal(first.tile_map_data, previous)
 	host.free()
 
 
@@ -81,29 +125,146 @@ func test_inclusions_win_and_duplicate_layers_only_render_once() -> void:
 	host.free()
 
 
-func test_marker_parent_transform_source_pixel_scale_and_offsets() -> void:
+func test_a_nested_render_cannot_overwrite_the_callers_result() -> void:
 	var host := _host()
-	var markers := Node2D.new()
-	markers.position = Vector2(8, -16)
-	var point := Marker2D.new()
-	point.position = Vector2(8, 32)
-	markers.add_child(point)
-	var line := Line2D.new()
-	line.position = Vector2(-8, 16)
-	line.points = [Vector2.ZERO, Vector2(32, 16)]
-	markers.add_child(line)
-	var poly := Polygon2D.new()
-	poly.offset = Vector2(8, 16)
-	poly.polygon = [Vector2.ZERO, Vector2(16, 0), Vector2(16, 16)]
-	markers.add_child(poly)
+	var failures := []
+	var completed := []
+	host.render_failed.connect(func(reason): failures.append(reason))
+	host.render_completed.connect(func():
+		completed.append(true)
+		host.layout = {}
+		host.render()
+	, CONNECT_ONE_SHOT)
+	expect(host.generate_and_render())
+	expect_equal(completed.size(), 1)
+	expect_equal(failures.size(), 1)
+	host.layout_generated.connect(func(fresh): fresh.rooms[0].erase("template"), CONNECT_ONE_SHOT)
+	host.render_failed.connect(func(_reason): completed.append(host.generate_and_render()), CONNECT_ONE_SHOT)
+	expect_not(host.generate_and_render())
+	expect_equal(completed, [true, true])
+	expect_equal(failures.size(), 2)
+	host.free()
+
+
+func test_freeing_the_target_from_clear_stops_painting_and_allows_a_retry() -> void:
+	var host := _host()
+	var events := []
+	host.clear_tiles.connect(func(_renderer, layer): layer.free(), CONNECT_ONE_SHOT)
+	host.render_completed.connect(func(): events.append("done"))
+	host.render_failed.connect(func(_reason): events.append("failed"))
+	host.room_rendered.connect(func(_layer, _room, _placement): events.append("room"))
+	expect_not(host.generate_and_render())
+	expect_equal(events, ["failed"])
+	var replacement := TileMapLayer.new()
+	replacement.name = "col"
+	replacement.tile_set = TILES
+	host.add_child(replacement)
+	host.tile_map_layers = [replacement]
+	expect(host.generate_and_render())
+	expect_equal(events, ["failed", "room", "room", "done"])
+	host.free()
+
+
+func test_room_callbacks_cannot_keep_painting_a_replaced_layout_or_unmounted_layer() -> void:
+	for remove_layer in [true, false]:
+		var host := _host()
+		var events := []
+		host.room_rendered.connect(func(_layer, _room, _placement):
+			events.append("room")
+			if remove_layer:
+				host.tile_map_layers.clear()
+			else:
+				host.layout = {}
+		)
+		host.post_process.connect(func(_r, _l, _name): events.append("post"))
+		host.render_completed.connect(func(): events.append("done"))
+		host.render_failed.connect(func(_reason): events.append("failed"))
+		expect_not(host.generate_and_render())
+		expect_equal(events, ["room", "failed"])
+		host.free()
+
+
+class MarkerRenderer extends EdgarRenderer2D:
+	var borrowed: Node
+	var pixels: Variant = Vector2(16, 16)
+
+	func _load_room(_template: String, _proxy: GDScript = null) -> Node:
+		if borrowed:
+			return borrowed
+		var source := Node2D.new()
+		source.set_meta("lnk", {"boundary": PackedVector2Array([
+			Vector2.ZERO, Vector2(4, 0), Vector2(4, 6), Vector2(0, 6)])})
+		source.set_meta("origin_tile_size", pixels)
+		var markers := Node2D.new()
+		markers.name = "markers"
+		markers.position = Vector2(8, -16)
+		var point := Marker2D.new()
+		point.position = Vector2(8, 32)
+		markers.add_child(point)
+		var line := Line2D.new()
+		line.position = Vector2(-8, 16)
+		line.points = [Vector2.ZERO, Vector2(32, 16)]
+		markers.add_child(line)
+		var poly := Polygon2D.new()
+		poly.offset = Vector2(8, 16)
+		poly.polygon = [Vector2.ZERO, Vector2(16, 0), Vector2(16, 16)]
+		markers.add_child(poly)
+		source.add_child(markers)
+		return source
+
+
+func _marker_renderer() -> MarkerRenderer:
+	var host := MarkerRenderer.new()
+	var layer := TileMapLayer.new()
+	host.add_child(layer)
+	host.tile_map_layers = [layer]
+	host.layout = {"rooms": [{"room": "Markers", "template": "memory", "transformation": 1,
+		"position": Vector2i(2, 3), "outline": PackedVector2Array([
+			Vector2.ZERO, Vector2(6, 0), Vector2(6, 4), Vector2(0, 4)])}]}
+	return host
+
+
+func test_an_invalid_loader_cannot_delete_a_live_node_or_clear_a_destination() -> void:
+	var host := _marker_renderer()
+	var events := []
+	host.clear_tiles.connect(func(_renderer, _layer): events.append("clear"))
+	host.render_failed.connect(func(_reason): events.append("error"))
+	host.borrowed = host.tile_map_layers[0]
+	host.render()
+	expect_not(host.borrowed.is_queued_for_deletion())
+	host.borrowed = null
+	host.pixels = "16x16"
+	host.render()
+	expect_equal(events, ["error", "error"])
+	host.free()
+
+
+func test_marker_parent_transform_source_pixel_scale_and_offsets() -> void:
+	var host := _marker_renderer()
 	var data := []
 	host.marker_post_process.connect(func(_r, _l, _m, value): data.append(value))
-	var placement := EdgarRoomTransform2D.new(Rect2i(0, 0, 4, 6), Rect2i(2, 3, 6, 4), 1)
-	host._emit_markers(markers, host.tile_map_layers[0], placement, Vector2(16, 16))
+	host.render()
+	expect_equal(data.size(), 3)
 	expect_equal(data[0], Vector2(3, 6))
 	expect_equal(data[1], PackedVector2Array([Vector2(2, 7), Vector2(3, 5)]))
 	expect_equal(data[2][0], Vector2(2, 6))
-	markers.free()
+	host.free()
+
+
+func test_marker_callbacks_can_remove_pending_siblings_and_stop_a_render() -> void:
+	var host := _marker_renderer()
+	var events := []
+	host.marker_post_process.connect(func(_renderer, layer, marker, _value):
+		events.append(marker.get_class())
+		if marker is Marker2D:
+			marker.get_parent().get_child(1).free()
+		else:
+			layer.queue_free()
+	)
+	host.room_rendered.connect(func(_layer, _room, _mapping): events.append("room"))
+	host.render_failed.connect(func(_message): events.append("stop"))
+	host.render()
+	expect_equal(events, ["Marker2D", "Polygon2D", "stop"])
 	host.free()
 
 

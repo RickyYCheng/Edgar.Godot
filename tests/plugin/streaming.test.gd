@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends VestTest
 
 const Chunk := preload("res://addons/edgar.godot/renderers/edgar_loadable_renderer_2d.gd")
@@ -42,6 +45,29 @@ func test_same_frame_reload_rename_and_name_collision() -> void:
 		expect_equal(host.tile_map_layers, [permanent])
 		expect_equal(host.get_child_count(), 1)
 	expect_equal(events.size(), 8)
+	host.free()
+
+
+func test_unloading_the_payload_from_a_room_callback_stops_the_current_paint() -> void:
+	var host := Chunk.new()
+	host.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+	host.payload_scene = _scene()
+	Vest.get_tree().root.add_child(host)
+	var events := []
+	host.room_rendered.connect(func(_layer, _room, _placement):
+		events.append("first room")
+		host.unload_content()
+	, CONNECT_ONE_SHOT)
+	host.content_unloaded.connect(func(): events.append("unloaded"))
+	host.render_failed.connect(func(_reason): events.append("interrupted"))
+	host.post_process.connect(func(_renderer, _layer, _name): events.append("post"))
+	host.render_completed.connect(func(): events.append("complete"))
+	expect_not(host.generate_and_render())
+	expect_equal(events, ["first room", "unloaded", "interrupted"])
+	expect_not(host.is_loaded())
+	host.render()
+	expect_equal(events.slice(3), ["post", "complete"])
+	expect(host.is_loaded())
 	host.free()
 
 

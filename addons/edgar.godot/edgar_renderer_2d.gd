@@ -5,6 +5,7 @@
 class_name EdgarRenderer2D
 extends Node2D
 
+const RenderPlan := preload("renderers/render_plan.gd")
 const SceneTemplate := preload("proxy/scene_template.gd")
 
 enum AnchorOffsetMode {
@@ -44,9 +45,9 @@ var _request_invalid := false
 var _pending_seed := false
 var _publishing := false
 var _exiting_tree := false
-var _translated_layers: Dictionary = {}
+var _translated_layers: Dictionary[int, Vector2] = {}
 var _render_succeeded := false
-var _rendering := false
+var _plan: RenderPlan
 
 @export_tool_button("Generate Layout") var _generate_layout_btn : Callable = generate_layout
 @export_tool_button("Rerender Layout") var _renderer_layout_btn : Callable = render
@@ -54,7 +55,10 @@ var _rendering := false
 ## Streaming renderers generate at startup and wait for activation to draw.
 @export var generate_on_ready := false
 @export var anchor_offset_mode: AnchorOffsetMode = AnchorOffsetMode.OFFSET_CELL_COORD
-@export var tile_map_layers: Array[TileMapLayer] = []
+@export var tile_map_layers: Array[TileMapLayer] = []:
+	set(value):
+		tile_map_layers = value
+		_release_translations()
 @export var level: EdgarGraphResource:
 	get: return level
 	set(v):
@@ -131,7 +135,7 @@ func _prepare_level() -> void:
 
 
 func _prepare_generation() -> bool:
-	if _exiting_tree or is_queued_for_deletion() or _rendering or _publishing or is_generating():
+	if _exiting_tree or is_queued_for_deletion() or _plan or _publishing or is_generating():
 		return false
 	_prepare_level()
 	if not level:
@@ -198,7 +202,7 @@ func _publish_layout(generated: Dictionary) -> void:
 			continue
 		var proxy := _template_source()
 		var anchor := _get_anchor(room.template, proxy)
-		var boundary := _boundary(_get_lnk(room.template, proxy))
+		var boundary := RenderPlan.boundary_of(_get_lnk(room.template, proxy))
 		if boundary.is_empty():
 			anchor_offset = -(Vector2(room.position) + anchor)
 		else:
@@ -211,7 +215,7 @@ func _publish_layout(generated: Dictionary) -> void:
 
 ## One-step runtime entry point. Never redraw stale data after generation failure.
 func generate_and_render() -> bool:
-	if _rendering:
+	if _plan:
 		return false
 	var previous := layout
 	var previous_request := _request_id
@@ -250,97 +254,103 @@ func _placement(room: Dictionary, boundary: PackedVector2Array, offset: Vector2)
 
 
 func render() -> void:
-	if _rendering:
+	if _plan:
 		return
-	_rendering = true
-	_render_succeeded = false
+	_plan = RenderPlan.new(layout)
 	var error := _render_layout()
-	_rendering = false
-	if not error.is_empty():
+	# An extension may have edited the array in place.
+	_release_translations()
+	_plan = null
+	if error.is_empty():
+		render_completed.emit()
+	elif render_failed.has_connections():
 		render_failed.emit(error)
-		if not render_failed.has_connections():
-			push_warning(error)
-		return
-	_render_succeeded = true
-	render_completed.emit()
+	else:
+		push_warning(error)
+	# A completion listener may have rendered another layout synchronously.
+	_render_succeeded = error.is_empty()
 
 
 func _render_layout() -> String:
-	if not layout.get("rooms") is Array or layout.rooms.is_empty():
-		return "Edgar: generate a layout before rendering."
-	for room in layout.rooms:
-		if not room is Dictionary or not room.get("room") is String or not room.get("template") is String \
-				or not room.get("transformation") is int or room.transformation not in range(8) \
-				or typeof(room.get("edgar_layer", 0)) not in [TYPE_INT, TYPE_FLOAT] \
-				or not EdgarRoomTransform2D.is_grid_point(room.get("position")) \
-				or EdgarRoomTransform2D.outline(room.get("outline")).is_empty():
-			return "Edgar: incomplete room in layout."
-	var proxy := _template_source()
-	var jobs := {}
-	# Resolve every included template before clearing any existing tiles. Each
-	# callback gets its own instance, so mutations cannot leak between layers.
-	for layer in tile_map_layers:
-		if not is_instance_valid(layer) or layer.is_queued_for_deletion() or jobs.has(layer):
-			continue
-		jobs[layer] = []
-		for room in layout.rooms:
-			if not accepts_room(layer, room):
-				continue
-			var template := _load_room(room.template, proxy)
-			if not template:
-				return "Edgar: could not load room %s" % room.template
-			# Instances stay alive through all synchronous post-processing hooks.
-			template.queue_free()
-			var boundary := _boundary(template.get_meta("lnk", {}))
-			if boundary.is_empty():
-				return "Edgar: missing room boundary in %s" % room.template
-			jobs[layer].append({
-				"template": template,
-				"room": room,
-				"placement": _placement(room, boundary, Vector2(cell_offset())),
-			})
-	for layer in jobs:
-		if is_instance_valid(layer) and not layer.is_queued_for_deletion():
-			_render_layer(layer, jobs[layer])
+	var error := _plan.prepare(tile_map_layers, accepts_room, _load_room.bind(_template_source()),
+			_placement.bind(Vector2(cell_offset())))
+	if not error.is_empty():
+		return error
+	# A filter on the last layer may have removed an earlier one.
+	for target in _plan.targets:
+		if not _can_paint(target):
+			return RenderPlan.INTERRUPTED
+	for target in _plan.targets:
+		if not _can_paint(target) or not _render_layer(target):
+			return RenderPlan.INTERRUPTED
 	return ""
 
 
-func _render_layer(layer: TileMapLayer, jobs: Array) -> void:
+func _can_paint(target: RenderPlan.Target) -> bool:
+	return not _exiting_tree and not is_queued_for_deletion() and is_same(layout, _plan.source) \
+			and target.available(tile_map_layers)
+
+
+func _render_layer(target: RenderPlan.Target) -> bool:
+	var layer := target.layer
 	clear(layer)
+	if not _can_paint(target):
+		return false
 	var source_name: String = layer.get_meta("tiled_layer", layer.name)
 	var tile_size := Vector2(layer.tile_set.tile_size) if layer.tile_set else Vector2.ONE
 	var id := layer.get_instance_id()
 	if anchor_offset_mode == AnchorOffsetMode.OFFSET_TILEMAP:
 		if not _translated_layers.has(id):
 			_translated_layers[id] = layer.position
-			if not layer.tree_exiting.is_connected(_restore_position):
-				layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
+			layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
 		layer.position = _translated_layers[id] + anchor_offset * tile_size
 	else:
 		_restore_position(layer)
 	var include_tiles: Dictionary = layer.get_meta("tile_inclusions", {})
 	var exclude_tiles: Dictionary = layer.get_meta("tile_exceptions", {})
-	for job in jobs:
-		var template: Node = job.template
-		var room: Dictionary = job.room
-		var placement: EdgarRoomTransform2D = job.placement
-		var pixels := Vector2(template.get_meta("origin_tile_size", template.get_meta("tile_size", Vector2.ONE)))
+	for job in target.rooms:
+		var template := job.template
+		if not is_instance_valid(template):
+			return false
 		for child in template.get_children():
+			if not is_instance_valid(child) or child.get_parent() != template or child.is_queued_for_deletion():
+				continue
 			if child is TileMapLayer and child.name == source_name:
-				_copy_tiles(child, layer, placement, room.transformation, include_tiles, exclude_tiles)
+				_copy_tiles(child, layer, job.placement, job.data.transformation, include_tiles, exclude_tiles)
 			elif child.name == &"markers":
-				_emit_markers(child, layer, placement, pixels)
+				if not _emit_markers(child, target, job.placement, job.pixels):
+					return false
 			else:
 				custom_post_process.emit(self, layer, child)
-		room_rendered.emit(layer, room, placement)
+			if not _can_paint(target):
+				return false
+		room_rendered.emit(layer, job.data, job.placement)
+		if not _can_paint(target):
+			return false
 	post_process.emit(self, layer, source_name)
+	return _can_paint(target)
 
 
 func _restore_position(layer: TileMapLayer) -> void:
 	var id := layer.get_instance_id()
 	if _translated_layers.has(id):
-		layer.position = _translated_layers[id]
+		var position_before := _translated_layers[id]
 		_translated_layers.erase(id)
+		var restore := _restore_position.bind(layer)
+		if layer.tree_exiting.is_connected(restore):
+			layer.tree_exiting.disconnect(restore)
+		layer.position = position_before
+
+
+func _release_translations(all := false) -> void:
+	if _translated_layers.is_empty():
+		return
+	for id in _translated_layers.keys():
+		var layer := instance_from_id(id) as TileMapLayer
+		if not is_instance_valid(layer):
+			_translated_layers.erase(id)
+		elif all or layer not in tile_map_layers:
+			_restore_position(layer)
 
 
 ## Override for dynamic culling. Metadata inclusion lists take precedence.
@@ -366,12 +376,14 @@ func _copy_tiles(source: TileMapLayer, layer: TileMapLayer, placement: EdgarRoom
 		layer.set_cell(placement.cell(cell), tile.x, Vector2i(tile.y, tile.z), tile.w)
 
 
-func _emit_markers(group: Node, layer: TileMapLayer, placement: EdgarRoomTransform2D, pixels: Vector2) -> void:
+func _emit_markers(group: Node, target: RenderPlan.Target, placement: EdgarRoomTransform2D, pixels: Vector2) -> bool:
 	var group_transform := Transform2D.IDENTITY
 	if group is Node2D:
 		group_transform = group.transform
 	var to_cells := placement.transform * Transform2D.IDENTITY.scaled(Vector2.ONE / pixels.max(Vector2.ONE))
 	for marker in group.get_children():
+		if not is_instance_valid(marker) or marker.is_queued_for_deletion() or marker.get_parent() != group:
+			continue
 		var data: Variant = null
 		if marker is Node2D:
 			var mapping: Transform2D = to_cells * group_transform * marker.transform
@@ -381,7 +393,12 @@ func _emit_markers(group: Node, layer: TileMapLayer, placement: EdgarRoomTransfo
 				data = mapping * marker.points
 			elif marker is Polygon2D:
 				data = mapping * (Transform2D(0.0, marker.offset) * marker.polygon)
-		marker_post_process.emit(self, layer, marker, data)
+		marker_post_process.emit(self, target.layer, marker, data)
+		if not _can_paint(target):
+			return false
+		if not is_instance_valid(group) or group.is_queued_for_deletion():
+			break
+	return true
 
 
 ## Do not call [code]super()[/code] here. [br]
@@ -406,9 +423,17 @@ func clear(tile_map_layer: TileMapLayer) -> void:
 func _exit_tree() -> void:
 	_exiting_tree = true
 	cancel_generation()
+	_release_translations(true)
 	# Clean up signal connections
 	if level and level.changed.is_connected(_on_level_changed):
 		level.changed.disconnect(_on_level_changed)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Generating with detached layers does not require a SceneTree.
+		_release_translations(true)
+
 
 func _get_swap_data(tile_data: TileData, transformation: int) -> Vector4i:
 	var data := _get_tile_data_property(tile_data, "tileswap%d" % int(transformation))
@@ -434,10 +459,6 @@ func _get_tile_data_property(tile_data: TileData, key: String) -> Variant:
 static func _template_source() -> GDScript:
 	var proxy := EdgarGodot.get_proxy()
 	return proxy if proxy else SceneTemplate
-
-
-static func _boundary(link: Variant) -> PackedVector2Array:
-	return EdgarRoomTransform2D.outline(link.get("boundary")) if link is Dictionary else PackedVector2Array()
 
 
 func _load_room(template: String, proxy: GDScript = null) -> Node:

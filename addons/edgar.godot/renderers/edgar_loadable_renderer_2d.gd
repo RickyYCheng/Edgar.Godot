@@ -520,6 +520,7 @@ func _unmount_content() -> void:
 		if not is_instance_valid(layer) or layer in _owned_layers:
 			tile_map_layers.remove_at(i)
 	_owned_layers.clear()
+	_release_translations()
 	if is_instance_valid(instance) and instance.get_parent() == self:
 		_detach_payload(instance)
 	_transition = _Transition.IDLE
@@ -537,6 +538,10 @@ func render() -> void:
 		super()
 	else:
 		_render_succeeded = false
+
+
+func _can_paint(target_layer: RenderPlan.Target) -> bool:
+	return is_loaded() and super(target_layer)
 
 
 func _get_configuration_warnings() -> PackedStringArray:
