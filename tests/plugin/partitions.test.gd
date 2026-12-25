@@ -111,6 +111,65 @@ func test_reduced_views_share_only_matching_masks_and_keep_world_coordinates() -
 	world.free()
 
 
+func test_a_projection_listener_sees_the_whole_team_across_distant_regions() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 4))
+	var map := EdgarFogPartition.new(source, Vector2i(2, 2))
+	var views := []
+	var observe := func(_area): views.append([map.field.state_at(Vector2i.ZERO), map.field.state_at(Vector2i(350, 0))])
+	map.field.changed.connect(observe)
+	expect(source.set_cells({Vector2i.ZERO: State.VISIBLE, Vector2i(700, 0): State.VISIBLE}))
+	expect_equal(views.size(), 2)
+	for view in views:
+		expect_equal(view, [State.VISIBLE, State.VISIBLE])
+	map.field.changed.disconnect(observe)
+
+
+func test_nested_team_pass_keeps_distant_regions_separate_and_reveals_together() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 8))
+	var map := EdgarFogPartition.new(source, Vector2i(2, 2))
+	source.paint_circle(Vector2i.ZERO)
+	var areas: Array[Rect2i] = []
+	var observe := func(area):
+		areas.append(area)
+		expect_equal(map.field.state_at(Vector2i.ZERO), State.EXPLORED)
+		expect_equal(map.field.state_at(Vector2i(4, 1)), State.VISIBLE)
+		expect_equal(map.field.state_at(Vector2i(350, 0)), State.VISIBLE)
+	source.changed.connect(observe)
+	source.batch_update(func(field: EdgarFogGrid):
+		field.begin_visibility_pass()
+		field.paint_circle(Vector2i(8, 2))
+		field.batch_update(func(inner): inner.paint_circle(Vector2i(700, 1)))
+		expect_empty(areas)
+	)
+	expect_equal(areas, [Rect2i(0, 0, 9, 3), Rect2i(700, 1, 1, 1)])
+	areas.clear()
+	source.batch_update(func(field): field.paint_circle(Vector2i(8, 2)))
+	expect_empty(areas)
+	source.changed.disconnect(observe)
+
+
+func test_a_resize_during_a_batch_replaces_old_regions_and_publishes_one_final_map() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 8))
+	var map := EdgarFogPartition.new(source, Vector2i(2, 2))
+	var world_areas: Array[Rect2i] = []
+	var map_areas: Array[Rect2i] = []
+	var observe := func(area):
+		map_areas.append(area)
+		expect_equal(map.field.state_at(Vector2i(3, 1)), State.VISIBLE)
+	map.field.changed.connect(observe)
+	source.changed.connect(world_areas.append)
+	source.batch_update(func(field: EdgarFogGrid):
+		field.paint_circle(Vector2i(700, 1))
+		field.batch_update(func(inner): inner.resize(Vector2i(7, 3)))
+		field.paint_circle(Vector2i(6, 2))
+		expect_empty(map_areas)
+		expect_empty(world_areas)
+	)
+	expect_equal(world_areas, [Rect2i(0, 0, 7, 3)])
+	expect_equal(map_areas, [Rect2i(0, 0, 4, 2)])
+	map.field.changed.disconnect(observe)
+
+
 func test_custom_reducer_can_require_every_sample_to_be_seen() -> void:
 	var source := EdgarFogGrid.new(Vector2i(8, 4))
 	var cautious := func(grid: EdgarFogGrid, cells: Rect2i) -> EdgarFogGrid.State:

@@ -58,7 +58,7 @@ func _init(grid: EdgarFogGrid, block: Vector2i, reducer := Callable()) -> void:
 				if value & (1 << bit):
 					_fold[value] |= 1 << (bit / _span.x)
 	_field = EdgarFogGrid.new(_dimensions())
-	source.changed.connect(_on_changed)
+	source._regions_committed.connect(_on_changed)
 	_rebuild()
 
 
@@ -88,10 +88,22 @@ func _rebuild() -> void:
 		_update(area)
 
 
-func _on_changed(area: Rect2i) -> void:
-	if _source_reset != source.reset_revision:
+func _on_changed(areas: Array[Rect2i], generation: int) -> void:
+	if generation != source.reset_revision:
+		return
+	if _source_reset == generation and areas.size() == 1 and not _sample.is_valid():
+		_update(areas[0])
+		return
+	_field.batch_update(_project_regions.bind(areas, generation))
+
+
+func _project_regions(_destination: EdgarFogGrid, areas: Array[Rect2i], generation: int) -> void:
+	if _source_reset != generation:
 		_rebuild()
-	else:
+		return
+	for area in areas:
+		if generation != source.reset_revision:
+			return
 		_update(area)
 
 

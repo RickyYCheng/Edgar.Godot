@@ -111,8 +111,8 @@ func _ready() -> void:
 ## Give a new generation a distinct id on both sides, even for equal sizes.
 ## Passing null releases the field. No view or MultiplayerAPI is required.
 func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
-	if _field and _field.changed.is_connected(_mark):
-		_field.changed.disconnect(_mark)
+	if _field and _field._regions_committed.is_connected(_mark):
+		_field._regions_committed.disconnect(_mark)
 	_field = value
 	_stream = stream_id & 0xffffffff
 	_publishing = publish and value != null
@@ -123,7 +123,7 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 	_outgoing = null
 	_elapsed = 0.0
 	if _publishing:
-		_field.changed.connect(_mark)
+		_field._regions_committed.connect(_mark)
 	_request_full()
 
 
@@ -135,7 +135,9 @@ func _request_full() -> void:
 	_update_clock()
 
 
-func _mark(area: Rect2i) -> void:
+func _mark(areas: Array[Rect2i], generation: int) -> void:
+	if not _publishing or generation != _field.reset_revision:
+		return
 	_source_version += 1
 	if _full:
 		return
@@ -143,7 +145,8 @@ func _mark(area: Rect2i) -> void:
 		_dirty.clear()
 		_full = true
 	else:
-		EdgarFogGrid.merge_region(_dirty, area)
+		for area in areas:
+			EdgarFogGrid.merge_region(_dirty, area)
 	_update_clock()
 
 
@@ -165,8 +168,9 @@ func _process(delta: float) -> void:
 ## Use from end-of-turn logic, a fixed network tick or a save checkpoint.
 ## Returns the total framed bytes accepted for a new revision. A busy sender
 ## coalesces further requests and returns zero. published marks completion.
+## Call after batch_update returns. No packets are built from a partial pass.
 func flush(force_full := false) -> int:
-	if not _publishing:
+	if not _publishing or _field.updating:
 		return 0
 	if _sending or _outgoing or _encoding:
 		if force_full:
@@ -270,7 +274,7 @@ func _clock_usec() -> int:
 ## controls delivery. To pace a snapshot for the whole group use flush(true).
 func snapshot_packets() -> Array[PackedByteArray]:
 	var packets: Array[PackedByteArray] = []
-	if not _publishing or _encoding:
+	if not _publishing or _encoding or _field.updating:
 		return packets
 	var data := _encode()
 	if data.is_empty():

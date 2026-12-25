@@ -93,8 +93,10 @@ func route(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 
 
 func update_sight(field: EdgarFogGrid, observers: Array[Vector2i], origin: Vector2i, radius: int) -> void:
-	field.begin_visibility_pass()
 	var wall := func(cell: Vector2i) -> bool:
 		return not floor_map.cells.has(cell + origin) or obstacles.has(cell + origin)
-	for cell in observers:
-		field.reveal_sight(cell - origin, radius, wall)
+	field.batch_update(func(grid: EdgarFogGrid):
+		grid.begin_visibility_pass()
+		for cell in observers:
+			grid.reveal_sight(cell - origin, radius, wall)
+	)

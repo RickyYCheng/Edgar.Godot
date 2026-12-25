@@ -106,7 +106,17 @@ With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/cl
 
 Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
 
-For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
+For multiple observers leave **Observer** empty. Use one synchronous pass per turn so the minimap and delta sender see the whole team together.
+
+```gdscript
+field.batch_update(func(grid: EdgarFogGrid):
+    grid.begin_visibility_pass()
+    for cell in observers:
+        grid.reveal_sight(cell, radius, blocks)
+)
+```
+
+Use `grid.paint_circle(cell, radius)` for unobstructed sight. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
 In Lantern Light and Two Wicks, [TeamSight](../../examples/shared/dungeon/team_sight.gd) owns the field. **World/Fog** and **Minimap/Veil** are independent views. Keep **FogSync** for shared history, or remove it on both peers to compute sight locally from replicated player positions. Local history starts when the guest joins.
 
@@ -144,7 +154,7 @@ reader.bind_field(local_field, generation, false)
 
 **On Change** batches edits per frame. **Interval** limits frequency in game seconds. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. **Max Bytes Per Second** paces packets in real time. Zero sends immediately. The budget allows one initial packet and up to 100 ms of catch-up.
 
-`flush()` returns the framed size of a new revision. While `transmitting` is true, another request returns zero and coalesces edits until the current transfer finishes. Even in manual mode, let the node process to drain a paced transfer. The `published` signal reports the revision, packet count and bytes before transport overhead.
+Call `flush()` or `snapshot_packets()` after `batch_update` returns. During the update they return zero or an empty array. `flush()` returns the framed size of a new revision. While `transmitting` is true, another request returns zero and coalesces edits until the current transfer finishes. Even in manual mode, let the node process to drain a paced transfer. The `published` signal reports the revision, packet count and bytes before transport overhead.
 
 For a late join or `snapshot_needed`, use `flush(true)` to send a paced baseline to the team. For one reader, `snapshot_packets()` returns immediate packets that your transport schedules separately.
 

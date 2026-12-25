@@ -812,3 +812,47 @@ func test_a_repair_can_arrive_synchronously_from_snapshot_needed() -> void:
 	expect(_same(source, reader.field))
 	reader.free()
 	sender.free()
+
+
+func test_a_manual_flush_on_the_first_change_includes_the_whole_pass() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 8))
+	var sender := EdgarFogSync.new()
+	var reader := EdgarFogSync.new()
+	var sizes: Array[int] = []
+	sender.timing = EdgarFogSync.Timing.MANUAL
+	# Register before the publisher. Listener order must not delay the second region.
+	source.changed.connect(func(_area): sizes.append(sender.flush()))
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	sender.packet_ready.connect(reader.receive_packet)
+	expect(sender.flush() > 0)
+	source.batch_update(func(field: EdgarFogGrid):
+		field.paint_circle(Vector2i.ONE)
+		field.paint_circle(Vector2i(700, 2))
+	)
+	expect_equal(sizes.size(), 2)
+	expect(sizes[0] > 0)
+	expect_equal(sizes[1], 0)
+	expect_equal(reader.revision, 2)
+	expect(_same(source, reader.field))
+	expect_not(sender.pending)
+	reader.free()
+	sender.free()
+
+
+func test_a_partial_team_pass_cannot_escape_in_a_forced_or_late_join_snapshot() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 8))
+	var sender := EdgarFogSync.new()
+	sender.timing = EdgarFogSync.Timing.MANUAL
+	sender.bind_field(source)
+	source.batch_update(func(field: EdgarFogGrid):
+		field.paint_circle(Vector2i.ONE)
+		expect_empty(sender.snapshot_packets())
+		expect_equal(sender.flush(true), 0)
+		expect_equal(sender.revision, 0)
+		field.paint_circle(Vector2i(700, 2))
+	)
+	expect(sender.pending)
+	expect(sender.flush() > 0)
+	expect_equal(sender.revision, 1)
+	sender.free()

@@ -11,6 +11,9 @@ extends RefCounted
 enum State { HIDDEN, EXPLORED, VISIBLE }
 
 signal changed(cells: Rect2i)
+# Dependent fields and delta publishers need the entire set before any
+# per-region listener can read a projection or flush a snapshot.
+signal _regions_committed(areas: Array[Rect2i], generation: int)
 
 const REGION_SIDE := 128
 const MASK_WORDS := [0, 0xff, 0xffff]
@@ -18,6 +21,10 @@ const FogSight := preload("fog_sight.gd")
 
 var size: Vector2i:
 	get: return _size
+
+## True while batch_update is still collecting edits for the current pass.
+var updating: bool:
+	get: return _batch_generation >= 0
 
 ## Changes when resize, restore or a new background invalidates the region
 ## index. A normal edit can touch the entire field without changing this value.
@@ -40,10 +47,31 @@ var _visible := PackedByteArray()
 var _base := State.HIDDEN
 var _coverage: Dictionary[Vector2i, Rect2i] = {}
 var _sight: Dictionary[Vector2i, Rect2i] = {}
+var _batch_generation := -1
+var _batch_areas: Dictionary[Vector2i, Rect2i] = {}
 
 
 func _init(dimensions := Vector2i.ONE) -> void:
 	resize(dimensions.clampi(1, 16384))
+
+
+## Run update(field) synchronously. Edits take effect immediately, but
+## observers see only the final pass. Nested batches join the outer one.
+func batch_update(update: Callable) -> void:
+	if not update.is_valid():
+		return
+	if updating:
+		update.call(self)
+		return
+	_batch_generation = _reset_revision
+	update.call(self)
+	var reset := _batch_generation != _reset_revision
+	_batch_generation = -1
+	var areas := _batch_areas.values()
+	_batch_areas.clear()
+	if reset:
+		areas.assign([Rect2i(Vector2i.ZERO, _size)])
+	_emit_regions(areas)
 
 
 ## Changing dimensions clears both masks. Reapplying the same size preserves them.
@@ -279,7 +307,17 @@ func _restore_regions(changes: Array[Dictionary]) -> void:
 
 
 func _emit_regions(areas: Array[Rect2i]) -> void:
+	if areas.is_empty():
+		return
+	if updating:
+		if _batch_generation == _reset_revision:
+			for area in areas:
+				merge_region(_batch_areas, area)
+		return
 	var generation := _reset_revision
+	if _regions_committed.has_connections():
+		areas.make_read_only()
+		_regions_committed.emit(areas, generation)
 	for area in areas:
 		if generation != _reset_revision:
 			break
@@ -514,14 +552,14 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 
 func _notify_reset() -> void:
 	_reset_revision += 1
-	changed.emit(Rect2i(Vector2i.ZERO, _size))
+	_emit_regions([Rect2i(Vector2i.ZERO, _size)])
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:
 	merge_region(_coverage, bounds)
 	if reveal and _base != State.VISIBLE:
 		merge_region(_sight, bounds)
-	changed.emit(bounds)
+	_emit_regions([bounds])
 
 
 ## Keep distant observers separate and bound memory by the number of regions.
