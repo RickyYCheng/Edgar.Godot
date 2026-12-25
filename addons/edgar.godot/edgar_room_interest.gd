@@ -18,20 +18,25 @@ var _notifying := false
 ## Replace the rooms watched by a player, camera or other observer.
 ## An empty array removes the observer.
 func set_observer_rooms(observer_id: int, rooms: PackedStringArray) -> void:
-	var other := _actors if visibility_changed.has_connections() else null
-	var changes := _observers.replace(observer_id, rooms, other)
-	for actor_id in changes:
-		_record(observer_id, actor_id, changes[actor_id])
+	_replace_observer(observer_id, rooms)
 	_notify()
 
 
 ## Replace the rooms an actor occupies. Supply both sides of a doorway
 ## while crossing it, or an empty array to remove the actor.
 func set_actor_rooms(actor_id: StringName, rooms: PackedStringArray) -> void:
-	var other := _observers if visibility_changed.has_connections() else null
-	var changes := _actors.replace(actor_id, rooms, other)
-	for observer_id in changes:
-		_record(observer_id, actor_id, changes[observer_id])
+	_replace_actor(actor_id, rooms)
+	_notify()
+
+
+## Apply one simulation tick before publishing changes in visibility.
+## Each supplied ID replaces its whole set. Omitted IDs keep their rooms.
+func update_rooms(observers: Dictionary[int, PackedStringArray],
+		actors: Dictionary[StringName, PackedStringArray]) -> void:
+	for observer_id in observers:
+		_replace_observer(observer_id, observers[observer_id])
+	for actor_id in actors:
+		_replace_actor(actor_id, actors[actor_id])
 	_notify()
 
 
@@ -44,14 +49,14 @@ func is_visible(observer_id: int, actor_id: StringName) -> bool:
 	return _actors.by_id.has(actor_id) and _observers.overlaps(observer_id, _actors.by_id[actor_id])
 
 
-## Snapshot for one observer. Each actor occurs once, even across a door.
+## Unordered snapshot for one observer. Each actor occurs once, even across a door.
 func actors_for(observer_id: int) -> Array[StringName]:
 	var actors: Array[StringName] = []
 	actors.assign(_observers.matches(observer_id, _actors))
 	return actors
 
 
-## Snapshot of the observers interested in one actor.
+## Unordered snapshot of the observers interested in one actor.
 func observers_for(actor_id: StringName) -> Array[int]:
 	var observers: Array[int] = []
 	observers.assign(_actors.matches(actor_id, _observers))
@@ -59,8 +64,26 @@ func observers_for(actor_id: StringName) -> Array[int]:
 
 
 func clear_observers() -> void:
+	if not _notifying and not visibility_changed.has_connections():
+		_observers = RoomSets.new()
+		return
 	for observer_id in _observers.by_id.keys():
-		set_observer_rooms(observer_id, [])
+		_replace_observer(observer_id, [])
+	_notify()
+
+
+func _replace_observer(observer_id: int, rooms: PackedStringArray) -> void:
+	var other := _actors if _notifying or visibility_changed.has_connections() else null
+	var changes := _observers.replace(observer_id, rooms, other)
+	for actor_id in changes:
+		_record(observer_id, actor_id, changes[actor_id])
+
+
+func _replace_actor(actor_id: StringName, rooms: PackedStringArray) -> void:
+	var other := _observers if _notifying or visibility_changed.has_connections() else null
+	var changes := _actors.replace(actor_id, rooms, other)
+	for observer_id in changes:
+		_record(observer_id, actor_id, changes[observer_id])
 
 
 # A listener may remove an actor or observer before the other recipients

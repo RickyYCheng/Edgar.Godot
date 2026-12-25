@@ -88,7 +88,8 @@ func update_guard(in_doorway: bool) -> void:
     interest.set_actor_rooms(&"Guard", rooms)
 ```
 
-- **Snapshot** `actors_for(player)` or `observers_for(actor)` at the tick you want to publish. Each ID appears once, including at doorways.
+- **Batch** both sides of a tick with `interest.update_rooms({player: ["Vault"]}, {&"Guard": ["Vault"]})`. A player and guard crossing together stay visible throughout. Omitted IDs keep their rooms.
+- **Snapshot** `actors_for(player)` or `observers_for(actor)` at the tick you want to publish. Results are unordered. Each ID appears once, including at doorways.
 - **Filter** one pair with `is_visible(player, actor)`. For example, a Netfox visibility filter can take `interest.is_visible.bind(&"Guard")`. Choose its update mode in Netfox.
 - **Subscribe** to `visibility_changed(player, actor, visible)` for changes in overlap. Refresh cached filters in your networking layer.
 - **Remove** an actor or observer by passing an empty room list. `clear_observers()` keeps the actors. Losing visibility leaves simulation, ownership and rollback history under your control.
