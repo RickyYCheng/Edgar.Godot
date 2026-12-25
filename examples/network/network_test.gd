@@ -24,6 +24,7 @@ func _ready() -> void:
 	party.disconnected.connect(_left)
 	party.move_requested.connect(_request)
 	party.map_received.connect(_receive_map)
+	party.map_accepted.connect(_send_baseline)
 	party.state_received.connect(_receive_state)
 	party.fog_received.connect(sync.receive_packet)
 	party.snapshot_requested.connect(_snapshot)
@@ -51,12 +52,18 @@ func _welcome() -> void:
 	companion.place(Vault.pixel(remote_cell) + FEET)
 	_remote_step = Vector2i.ZERO
 	_remote_cooldown = 0
+	sync.bind_field(null)
+	_transfer = ""
 	_sight()
 	_refresh_rooms()
 	party.send_map(edgar_renderer.seed, generation, vault.layout_stamp(), cell, remote_cell,
 		vault.collected, vault.escaped, sync.timing)
-	# The example has one guest. Initialize its baseline exactly once, even
-	# in manual mode, and leave the clock idle until something changes.
+	_guide()
+
+
+func _send_baseline() -> void:
+	# Wait until the guest has generated and verified this map. Even manual
+	# mode needs one initial snapshot, independent of the movement updates.
 	if _has_fog:
 		sync.bind_field(fog.field, generation)
 		sync.flush()

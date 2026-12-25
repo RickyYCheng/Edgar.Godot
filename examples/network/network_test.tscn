@@ -2,6 +2,8 @@
 
 [ext_resource type="PackedScene" path="res://examples/network/multiplayer_dungeon.tscn" id="1"]
 [ext_resource type="Script" path="res://examples/loadable/stream_policy.gd" id="2"]
+[ext_resource type="Script" path="res://examples/network/two_wicks.gd" id="3"]
+[ext_resource type="Script" path="res://addons/edgar.godot/edgar_room_visibility.gd" id="4"]
 
 [sub_resource type="Resource" id="SharedSight"]
 resource_local_to_scene = true
@@ -12,5 +14,17 @@ include_viewport = true
 unload_delay = 1.25
 
 [node name="Dungeon" instance=ExtResource("1")]
+script = ExtResource("3")
 page = 6
 streaming = SubResource("SharedSight")
+
+[node name="Bats" type="Node2D" parent="World" index="4"]
+
+[node name="Flash" type="Node2D" parent="World" index="5"]
+
+[node name="RoomVisibility" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Spawner" type="MultiplayerSpawner" parent="."]
+_spawnable_scenes = PackedStringArray("res://examples/network/bat.tscn")
+spawn_path = NodePath("../World/Bats")

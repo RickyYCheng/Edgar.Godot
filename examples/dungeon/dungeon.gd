@@ -161,9 +161,13 @@ func _camera(delta: float, snap := false) -> void:
 	chart.position.y = lerpf(chart.position.y, 90.0 if close else 271.0, weight)
 
 
+func _statistics() -> String:
+	return "SIGHT  8" if _has_fog else ""
+
+
 func _guide() -> void:
 	hud.hints.assign(["WASD MOVE", "CLICK WALK", "M " + ("OVERVIEW" if close else "ZOOM IN"), "G NEW SEED"])
-	hud.detail = "SIGHT  8" if _has_fog else ""
+	hud.detail = _statistics()
 	if _has_fog:
 		hud.hints.insert(2, "F BRUSH")
 	hud.queue_redraw()

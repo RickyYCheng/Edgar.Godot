@@ -53,7 +53,7 @@ func _join(host: Node, guest: Node) -> bool:
 		return false
 	guest.party.port = host.party.peer.host.get_local_port()
 	guest._start(false)
-	return await _wait_for(func(): return guest.party.paired and host.party.paired)
+	return await _wait_for(func(): return guest.party.map_ready and host.party.map_ready)
 
 
 func _equal_fog(host: Node, guest: Node) -> bool:
@@ -301,6 +301,8 @@ func test_distinct_walkable_maps_reject_the_same_seed_before_applying_state() ->
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
 	var states := []
+	var spawned := []
+	guest.spawner.spawned.connect(func(actor): spawned.append(actor.name))
 	guest.party.state_received.connect(func(_a, _b, _keys, _won, _timing, _ack): states.append(true))
 	host.vault.obstacles[host.cell + Vector2i.LEFT] = true
 	expect_not_equal(host.vault.layout_stamp(), guest.vault.layout_stamp())
@@ -311,6 +313,7 @@ func test_distinct_walkable_maps_reject_the_same_seed_before_applying_state() ->
 	expect(await _wait_for(func(): return guest.party.peer == null))
 	expect("MAP MISMATCH" in guest.hud.status)
 	expect_empty(states)
+	expect_empty(spawned)
 	expect_not(guest.companion.visible)
 	expect_equal(guest.sync.field, null)
 	expect(await _wait_for(func(): return not host.party.paired))
@@ -362,4 +365,140 @@ func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> voi
 		expect_not(host.sync.pending)
 		expect_not(host._resync_requested)
 		expect(_equal_fog(host, guest))
+	_release_peers(host, guest)
+
+
+func _only_current_room(game: Node) -> void:
+	game.include_companion = false
+	game.streaming.unload_delay = 0.0
+	game.streaming.preload_margin = 0.0
+	game.streaming.unload_margin = 0.0
+	game.streaming.include_viewport = false
+	game._refresh_rooms()
+
+
+func test_bats_follow_guest_rooms_while_the_server_renders_a_different_room() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	_only_current_room(host)
+	_only_current_room(guest)
+	for actor in host.bats.get_children():
+		actor.set_physics_process(false)
+	var bat: Node = host.bats.get_node("EntryBat")
+	bat.health = 1
+	_walk(host, host.vault.centers.Shrine)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect_not(host.rooms.chunks.Entry.is_loaded())
+		expect(guest.rooms.chunks.Entry.is_loaded())
+		expect_not(guest.rooms.chunks.Shrine.is_loaded())
+		var present := await _wait_for(func(): return guest.bats.has_node("EntryBat"))
+		expect(present)
+		if present:
+			expect_equal(guest.bats.get_child_count(), 1)
+			var copy: Node = guest.bats.get_node("EntryBat")
+			expect_equal(copy.health, 1)
+			expect_equal(copy.cell, bat.cell)
+			expect_not(bat.visible)
+			expect_equal(copy.get_multiplayer_authority(), 1)
+			bat.cell = host.vault.entry + Vector2i(2, 0)
+			expect(await _wait_for(func(): return copy.cell == bat.cell))
+			# Change the loaded set independently of the host's presentation.
+			guest.include_companion = true
+			guest._refresh_rooms()
+			expect(await _wait_for(func(): return guest.bats.has_node("ShrineBat")))
+			guest.include_companion = false
+			guest._refresh_rooms()
+			expect(await _wait_for(func(): return not guest.bats.has_node("ShrineBat")))
+			# The same authority keeps simulating across a despawn and re-entry.
+			bat.cell = host.vault.centers.Gallery
+			expect(await _wait_for(func(): return not guest.bats.has_node("EntryBat")))
+			expect_equal(host.bats.get_node("EntryBat"), bat)
+			bat.cell = host.vault.entry
+			expect(await _wait_for(func(): return guest.bats.has_node("EntryBat")))
+			expect_equal(guest.bats.get_node("EntryBat").health, 1)
+			expect_equal(guest.bats.get_node("EntryBat").cell, host.vault.entry)
+	_release_peers(host, guest)
+
+
+func test_guest_strikes_are_authoritative_and_death_persists_until_the_next_map() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	var bat: Node = host.bats.get_node("EntryBat")
+	bat.set_physics_process(false)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined and await _wait_for(func(): return guest.bats.has_node("EntryBat")):
+		var epoch: int = host.generation
+		guest._request_hit.rpc_id(1, epoch - 1)
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return not guest.party.waiting))
+		expect_equal(bat.health, 2)
+		guest._request_hit.rpc_id(1, epoch)
+		guest._request_hit.rpc_id(1, epoch)
+		expect(await _wait_for(func(): return guest.bats.get_node("EntryBat").health == 1))
+		expect_equal(bat.health, 1)
+		expect_equal(host.bats.get_node("ShrineBat").health, 2)
+		host._strike(false)
+		expect(await _wait_for(func(): return not guest.bats.has_node("EntryBat")))
+		expect_not(host.bats.has_node("EntryBat"))
+		guest.party.close()
+		expect(await _wait_for(func(): return not host.party.paired))
+		expect_equal(guest.bats.get_child_count(), 3)
+		expect(await _join(host, guest))
+		expect(await _wait_for(func(): return host.visibility.has_room(host.party.remote_id, "Entry")))
+		expect_not(guest.bats.has_node("EntryBat"))
+		host._generate(16)
+		expect(await _wait_for(func(): return guest.generation != epoch and guest.bats.has_node("EntryBat")))
+		var fresh: Node = guest.bats.get_node("EntryBat")
+		expect_equal(fresh.generation, host.generation)
+		expect_equal(fresh.health, 2)
+		expect_equal(guest.bats.get_child_count(), 1)
+	else:
+		fail("The guest did not receive the initial bat.")
+	_release_peers(host, guest)
+
+
+func test_a_patrol_crosses_two_doors_without_respawning_for_a_continuous_observer() -> void:
+	var host := _peer("Server", 6)
+	var guest := _peer("Client", 6)
+	_only_current_room(guest)
+	guest.streaming.room_hops = 1
+	var bat: Node = host.bats.get_node("EntryBat")
+	bat.set_physics_process(false)
+	var events := []
+	guest.spawner.spawned.connect(func(actor): events.append(actor.name))
+	guest.spawner.despawned.connect(func(actor): events.append(actor.name))
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined and await _wait_for(func(): return guest.bats.has_node("EntryBat")):
+		var replica: Node = guest.bats.get_node("EntryBat")
+		var visited := {}
+		for i in bat.route.size() - 1:
+			bat._physics_process(bat.STEP)
+			visited[host.vault.floor_map.room_at(bat.cell)] = true
+			if not await _wait_for(func(): return is_instance_valid(replica) and replica.cell == bat.cell):
+				fail("The replica was replaced or stopped receiving patrol positions.")
+				break
+		expect_equal(visited.size(), 3)
+		expect_equal(events, [&"EntryBat"])
+		expect_equal(guest.bats.get_node("EntryBat"), replica)
+		# The client has Gallery loaded but the host may restrict its reach.
+		host.replication_hops = 0
+		expect(await _wait_for(func(): return not guest.bats.has_node("EntryBat")))
+		expect(guest.rooms.chunks.Gallery.is_loaded())
+		guest._request_rooms.rpc_id(1, host.generation, PackedStringArray(["Gallery", "Invalid"]))
+		guest._request_rooms.rpc_id(1, host.generation - 1, PackedStringArray(["Entry"]))
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return not guest.party.waiting))
+		expect_not(host.visibility.has_room(host.party.remote_id, "Gallery"))
+		expect_not(host.visibility.has_room(host.party.remote_id, "Invalid"))
+		expect_not(host.visibility.has_room(host.party.remote_id, "Entry"))
+		host.replication_hops = 1
+		expect(await _wait_for(func(): return guest.bats.has_node("EntryBat")))
+		expect_equal(guest.bats.get_node("EntryBat").cell, bat.cell)
+		expect_equal(events.size(), 3)
+	else:
+		fail("Missing patrol.")
 	_release_peers(host, guest)
