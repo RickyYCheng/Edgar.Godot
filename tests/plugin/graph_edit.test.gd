@@ -9,6 +9,22 @@ const Importer := preload("res://addons/edgar.godot/graph_importer.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
 const VAULT := "res://examples/shared/dungeon/vault.edgar-graph"
 
+var _viewport: SubViewport
+
+
+func before_case(_case_def: VestDefs.Case) -> void:
+	# Route real GraphEdit input through a dedicated viewport so desktop
+	# pointer motion cannot interrupt a synthetic press or drag between frames.
+	_viewport = SubViewport.new()
+	_viewport.size = Vector2i(1280, 720)
+	_viewport.gui_embed_subwindows = true
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	Vest.get_tree().root.add_child(_viewport)
+
+
+func after_case(_case_def: VestDefs.Case) -> void:
+	_viewport.free()
+
 
 func _edge(a: String, b: String) -> Dictionary:
 	return {"from_node": a, "to_node": b}
@@ -28,7 +44,7 @@ func _level() -> EdgarGraphResource:
 
 func _open(resource: Resource) -> GraphView:
 	var view: GraphView = GRAPH.instantiate()
-	Vest.get_tree().root.add_child(view)
+	_viewport.add_child(view)
 	view.graph_resource = resource
 	return view
 
@@ -45,14 +61,14 @@ func _mouse(point: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> void:
 	event.button_index = button
 	event.pressed = pressed
 	event.button_mask = 1 << (button - 1) if pressed else 0
-	Vest.get_tree().root.push_input(event, true)
+	_viewport.push_input(event, true)
 
 
 func _pointer(start: Vector2, end: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = start
 	motion.global_position = start
-	Vest.get_tree().root.push_input(motion, true)
+	_viewport.push_input(motion, true)
 	_mouse(start, true, button)
 	await _wait(1)
 	if start != end:
@@ -61,7 +77,7 @@ func _pointer(start: Vector2, end: Vector2, button := MOUSE_BUTTON_LEFT) -> void
 		motion.position = end
 		motion.global_position = end
 		motion.relative = end - start
-		Vest.get_tree().root.push_input(motion, true)
+		_viewport.push_input(motion, true)
 		await _wait(1)
 	_mouse(end, false, button)
 	await _wait()
@@ -131,7 +147,6 @@ func test_real_handles_follow_native_curves_and_leave_history_untouched() -> voi
 	view.show_all_corridors(false)
 	expect_empty(view._selected())
 	expect_not(view.document.history.has_undo())
-	view.free()
 
 
 func test_crossing_curves_keep_each_handle_on_its_own_path() -> void:
@@ -153,7 +168,6 @@ func test_crossing_curves_keep_each_handle_on_its_own_path() -> void:
 		if not wires.is_empty():
 			expect_equal(view.projection.between(wires[0].from_node, wires[0].to_node), key)
 	expect_not(view.handles.elements.H.get_rect().intersects(view.handles.elements.J.get_rect()))
-	view.free()
 
 
 func test_fit_keeps_rooms_clear_of_the_minimap() -> void:
@@ -172,7 +186,6 @@ func test_fit_keeps_rooms_clear_of_the_minimap() -> void:
 	var previous := graph.zoom
 	view.frame_graph()
 	expect(graph.zoom >= previous)
-	view.free()
 
 
 func test_hidden_nodes_keep_layer_pivot_and_repeat_metadata_after_undo() -> void:
@@ -205,7 +218,6 @@ func test_hidden_nodes_keep_layer_pivot_and_repeat_metadata_after_undo() -> void
 	expect_equal(view.document.data.edges, [_edge("H", "B")])
 	view.undo()
 	expect(view.projection.folded.has("H"))
-	view.free()
 
 
 func test_inspector_rename_drag_and_native_arrange_are_single_undo_steps() -> void:
@@ -238,7 +250,6 @@ func test_inspector_rename_drag_and_native_arrange_are_single_undo_steps() -> vo
 	view.undo()
 	expect_equal(view.graph_nodes.A.position_offset, moved)
 	expect_equal(view.document.data.nodes.H.position_offset, {"x": 380, "y": 120})
-	view.free()
 
 
 func _wire_point(view: GraphView) -> Vector2:
@@ -290,7 +301,6 @@ func test_short_corridor_keeps_room_ports_wire_and_plus_distinct() -> void:
 			expect_equal(view._selected(), ["H"])
 			expect(view.projection.folded.has("H"))
 	expect_not(view.document.data.nodes.H.has("editor_flipped"))
-	view.free()
 
 
 func test_wire_edits_a_folded_corridor_and_plus_does_not_start_a_box() -> void:
@@ -324,10 +334,9 @@ func test_wire_edits_a_folded_corridor_and_plus_does_not_start_a_box() -> void:
 		var motion := InputEventMouseMotion.new()
 		motion.position = view.graph_nodes.A.get_global_rect().position - Vector2(15, 15)
 		motion.global_position = motion.position
-		Vest.get_tree().root.push_input(motion, true)
+		_viewport.push_input(motion, true)
 		await _wait()
 		expect_equal(view._selected(), ["Arch"])
-	view.free()
 
 
 func test_right_click_and_box_can_delete_a_folded_corridor_and_undo() -> void:
@@ -362,7 +371,6 @@ func test_right_click_and_box_can_delete_a_folded_corridor_and_undo() -> void:
 	view.undo()
 	expect_equal(view.document.data.nodes.size(), 3)
 	expect(view.projection.folded.has("H"))
-	view.free()
 
 
 func test_flipping_sides_is_manual_reversible_and_does_not_reverse_edges() -> void:
@@ -396,7 +404,6 @@ func test_flipping_sides_is_manual_reversible_and_does_not_reverse_edges() -> vo
 	view.document.flip_edge("B", "A")
 	expect_equal(view.document.data.edges, [_edge("A", "B")])
 	expect(view.graph_edit.is_node_connected(&"A", 0, &"B", 0))
-	view.free()
 
 
 func test_drag_connection_insert_and_replace_corridor_from_context_menu() -> void:
@@ -434,7 +441,6 @@ func test_drag_connection_insert_and_replace_corridor_from_context_menu() -> voi
 		expect_equal(view.document.data.edges, [_edge("A", "B")])
 		view.undo()
 		expect_empty(view.document.data.edges)
-	view.free()
 
 
 func test_room_identifiers_survive_node_path_sanitizing_and_name_collisions() -> void:
@@ -451,7 +457,6 @@ func test_room_identifiers_survive_node_path_sanitizing_and_name_collisions() ->
 	view.save_current_graph()
 	var edges: Array = view.graph_resource.get_meta("edges")
 	expect_equal(edges, [_edge("Room/A", "Corridors"), _edge("Corridors", "Room:A")])
-	view.free()
 
 
 func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> void:
@@ -500,5 +505,4 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 	expect(view.document.history.has_undo())
 	view.undo()
 	expect_equal(view.graph_nodes.Entry.position_offset, entry)
-	view.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
