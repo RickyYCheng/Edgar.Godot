@@ -46,6 +46,7 @@ func test_contact_alone_does_not_open_a_wall() -> void:
 	expect_not(grid.can_step(Vector2i(2, 1), Vector2i(3, 1)))
 	expect_equal(grid.rooms_within_hops(["a"], 5), {"a": 0})
 	a.doors.append({"from_room": "a", "to_room": "b", "door_line": {"from": Vector2(3, 1), "to": Vector2(3, 2)}})
+	expect_equal(grid.rooms_within_hops(["a"], 1), {"a": 0})
 	expect_equal(EdgarLayoutGrid.from_layout(layout), null)
 	b.doors.append({"from_room": "b", "to_room": "a", "door_line": {"from": Vector2(0, 2), "to": Vector2(0, 1)}})
 	grid = EdgarLayoutGrid.from_layout(layout)
@@ -60,6 +61,72 @@ func test_contact_alone_does_not_open_a_wall() -> void:
 	expect_equal(grid.path(Vector2i.ZERO, Vector2i.ZERO), [Vector2i.ZERO])
 	b.position.x = 2
 	expect_equal(EdgarLayoutGrid.from_layout(layout), null)
+	a.doors.clear()
+	expect_equal(grid.rooms.b.position, Vector2(3, 0))
+	expect_equal(grid.rooms_within_hops(["a"], 1), {"a": 0, "b": 1})
+	expect(grid.can_step(Vector2i(2, 1), Vector2i(3, 1)))
+
+
+func test_small_rooms_keep_every_cell_at_large_world_offsets() -> void:
+	var room := {"room": "A", "position": Vector2i(2, 3),
+		"outline": [Vector2i.ZERO, Vector2i(3, 0), Vector2i(3, 3), Vector2i(0, 3)]}
+	var offset := Vector2i(1 << 26, -(1 << 26))
+	var expected: Array[Vector2i] = []
+	for y in 3:
+		for x in 3:
+			expected.append(offset + Vector2i(2 + x, 3 + y))
+	expect_equal(EdgarLayoutGrid.room_cells(room, offset), expected)
+	var grid := EdgarLayoutGrid.from_layout({"rooms": [room]}, offset)
+	expect(grid != null)
+	if grid:
+		expect_equal(grid.bounds, Rect2i(expected[0], Vector2i(3, 3)))
+		expect_equal(grid.path(expected[0], expected[-1]).size(), 5)
+	room.position += offset
+	expect_equal(EdgarLayoutGrid.room_cells(room), expected)
+
+
+func test_grid_offsets_cannot_wrap_rooms_across_integer_limits() -> void:
+	var room := {"room": "A", "position": Vector2i(3, 3),
+		"outline": [Vector2i.ZERO, Vector2i(3, 0), Vector2i(3, 3), Vector2i(0, 3)]}
+	expect_empty(EdgarLayoutGrid.room_cells(room, Vector2i.MAX))
+	room.position = Vector2i(-12, -12)
+	expect_empty(EdgarLayoutGrid.room_cells(room, Vector2i.MIN))
+	expect_not(EdgarRoomTransform2D.is_grid_point(Vector2(1.0e18, 1.0)))
+
+
+func test_floor_rows_match_polygon_centers_across_all_room_transforms() -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 31109
+	var shapes: Array[PackedVector2Array] = [
+		# A courtyard with an out-and-back seam, and a custom diagonal edge.
+		PackedVector2Array([Vector2(0, 0), Vector2(8, 0), Vector2(8, 8), Vector2(0, 8),
+			Vector2(0, 2), Vector2(2, 2), Vector2(2, 6), Vector2(6, 6), Vector2(6, 2),
+			Vector2(2, 2), Vector2(0, 2)]),
+		PackedVector2Array([Vector2(0, 0), Vector2(9, 0), Vector2(5, 4), Vector2(0, 5)]),
+	]
+	for i in 18:
+		var outline := PackedVector2Array([Vector2.ZERO])
+		var width := random.randi_range(1, 11)
+		for x in width:
+			var height := random.randi_range(1, 9)
+			outline.append(Vector2(x, height))
+			outline.append(Vector2(x + 1, height))
+		outline.append(Vector2(width, 0))
+		if i % 2:
+			outline.append(Vector2.ZERO)
+		shapes.append(outline)
+	var offset := Vector2i(-65000001, 87000017)
+	for shape in shapes:
+		for basis: Transform2D in EdgarRoomTransform2D.BASES:
+			var points := basis * shape
+			var room := {"position": Vector2i(3, -2), "outline": points}
+			var box := EdgarRoomTransform2D.bounds(points)
+			var expected: Array[Vector2i] = []
+			for y in range(box.position.y, box.end.y):
+				for x in range(box.position.x, box.end.x):
+					if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), points):
+						expected.append(offset + room.position + Vector2i(x, y))
+			expect_equal(EdgarLayoutGrid.room_cells(room, offset), expected)
 
 
 func test_room_hops_follow_doors_across_corridors_from_multiple_players() -> void:

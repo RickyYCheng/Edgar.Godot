@@ -7,64 +7,63 @@ extends RefCounted
 ## Index a generated layout by its actual floor cells. Touching rooms are
 ## connected only along the door segments supplied by the generator.
 
+const RoomRaster := preload("room_raster.gd")
 const STEPS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 var bounds := Rect2i()
 var rooms: Dictionary[String, Dictionary] = {}
 var cells: Dictionary[Vector2i, String] = {}
 var _crossings: Dictionary[Vector2i, Array] = {}
-var _offset := Vector2i.ZERO
 
 
+## Snapshot the supplied rooms and doors. Rebuild the grid after editing a layout.
 static func from_layout(layout: Dictionary, offset := Vector2i.ZERO) -> EdgarLayoutGrid:
 	if not layout.get("rooms") is Array:
 		return null
 	var grid := EdgarLayoutGrid.new()
-	grid._offset = offset
+	var low := Vector2i.MAX
+	var high := Vector2i.MIN
 	for room in layout.rooms:
 		if not room is Dictionary or not room.get("room") is String or not room.get("doors", []) is Array:
 			return null
 		var id: String = room.room
 		if id.is_empty() or grid.rooms.has(id):
 			return null
-		grid.rooms[id] = room
+		grid.rooms[id] = room.duplicate(true)
 		var area := room_cells(room, offset)
 		if area.is_empty():
 			return null
+		# The rasterizer emits complete rows from top to bottom.
+		low.y = mini(low.y, area[0].y)
+		high.y = maxi(high.y, area[-1].y)
 		for cell in area:
 			if grid.cells.has(cell):
 				return null
-			var tile := Rect2i(cell, Vector2i.ONE)
-			grid.bounds = grid.bounds.merge(tile) if grid.bounds.has_area() else tile
+			low.x = mini(low.x, cell.x)
+			high.x = maxi(high.x, cell.x)
 			grid.cells[cell] = id
-	if grid.cells.is_empty():
+	if grid.cells.is_empty() or high.x - low.x >= Vector2i.MAX.x or high.y - low.y >= Vector2i.MAX.y:
 		return null
+	grid.bounds = Rect2i(low, high - low + Vector2i.ONE)
 	for room in grid.rooms.values():
 		for door in room.get("doors", []):
-			if not door is Dictionary or not grid._add_door(room, door):
+			if not door is Dictionary or not grid._add_door(room, door, offset):
 				return null
 	for start in grid._crossings:
 		for end in grid._crossings[start]:
-			if not grid.can_step(end, start):
+			if not grid._crossings.has(end) or start not in grid._crossings[end]:
 				return null
 	return grid
 
 
+## Floor cells in row order, from the top left of the occupied area.
 static func room_cells(room: Dictionary, offset := Vector2i.ZERO) -> Array[Vector2i]:
 	if not EdgarRoomTransform2D.is_grid_point(room.get("position")):
 		return []
-	var position := Vector2(room.position) + Vector2(offset)
-	var points := Transform2D(0, position) * EdgarRoomTransform2D.outline(room.get("outline"))
-	var box := EdgarRoomTransform2D.bounds(points)
-	var floor_cells: Array[Vector2i] = []
-	for y in range(box.position.y, box.end.y):
-		for x in range(box.position.x, box.end.x):
-			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), points):
-				floor_cells.append(Vector2i(x, y))
-	return floor_cells
+	return RoomRaster.cells(room.get("outline"), Vector2i(room.position), offset)
 
 
-func _add_door(room: Dictionary, door: Dictionary) -> bool:
+func _add_door(room: Dictionary, door: Dictionary, offset: Vector2i) -> bool:
 	if door.get("from_room") != room.room or not door.get("to_room") is String \
 			or door.to_room == room.room or not rooms.has(door.to_room):
 		return false
@@ -72,25 +71,34 @@ func _add_door(room: Dictionary, door: Dictionary) -> bool:
 			or not EdgarRoomTransform2D.is_grid_point(door.door_line.get("from")) \
 			or not EdgarRoomTransform2D.is_grid_point(door.door_line.get("to")):
 		return false
-	var origin := Vector2i(room.position) + _offset
-	var a := origin + Vector2i(door.door_line.from)
-	var b := origin + Vector2i(door.door_line.to)
+	var position := Vector2i(room.position)
+	var x := position.x + offset.x
+	var y := position.y + offset.y
+	var a := Vector2i(door.door_line.from)
+	var b := Vector2i(door.door_line.to)
 	if a == b or (a.x != b.x and a.y != b.y):
 		return false
-	var step := (b - a).abs().sign()
+	var low := a.min(b)
+	var high := a.max(b)
+	if x + low.x < bounds.position.x or y + low.y < bounds.position.y \
+			or x + high.x > bounds.end.x or y + high.y > bounds.end.y:
+		return false
+	var step := (high - low).sign()
 	var normal := Vector2i(step.y, step.x)
-	var point := a.min(b)
-	while point != a.max(b):
-		var inside := point
-		var outside := point - normal
-		if room_at(inside) != room.room:
-			inside = point - normal
-			outside = point
-		if room_at(inside) != room.room or room_at(outside) != door.to_room:
+	var point := Vector2i(x + low.x, y + low.y)
+	var end := Vector2i(x + high.x, y + high.y)
+	var source: String = room.room
+	var target: String = door.to_room
+	while point != end:
+		var opposite := point - normal
+		var near := room_at(point)
+		var far := room_at(opposite)
+		if near == source and far == target:
+			_crossings.get_or_add(point, []).append(opposite)
+		elif near == target and far == source:
+			_crossings.get_or_add(opposite, []).append(point)
+		else:
 			return false
-		if not _crossings.has(inside):
-			_crossings[inside] = []
-		_crossings[inside].append(outside)
 		point += step
 	return true
 

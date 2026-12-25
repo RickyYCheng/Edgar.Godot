@@ -28,7 +28,11 @@ func _init(source: Rect2i, destination: Rect2i, operation: int, offset := Vector
 
 
 static func is_grid_point(value: Variant) -> bool:
-	return value is Vector2i or (value is Vector2 and value.is_finite() and value == value.round())
+	if value is Vector2i:
+		return true
+	return value is Vector2 and value.is_finite() and value == value.round() \
+			and value.x >= Vector2i.MIN.x and value.x <= Vector2i.MAX.x \
+			and value.y >= Vector2i.MIN.y and value.y <= Vector2i.MAX.y
 
 
 ## Accept both arrays from generated layouts and packed template boundaries.
