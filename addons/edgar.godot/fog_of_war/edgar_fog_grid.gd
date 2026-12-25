@@ -197,10 +197,10 @@ func set_cells(edits: Dictionary[Vector2i, State]) -> bool:
 		elif state == State.VISIBLE and _base != State.VISIBLE:
 			merge_region(_sight, tile)
 		merge_region(dirty, tile)
-	for area in dirty.values():
+	var areas := dirty.values()
+	for area in areas:
 		merge_region(_coverage, area)
-	for area in dirty.values():
-		changed.emit(area)
+	_emit_regions(areas)
 	return true
 
 
@@ -252,10 +252,38 @@ func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedBy
 		_reindex()
 		_notify_reset()
 		return true
-	_copy_rows(explored, area.size.x, Vector2i.ZERO, _explored, _size.x, area.position, area.size)
-	_copy_rows(visible, area.size.x, Vector2i.ZERO, _visible, _size.x, area.position, area.size)
-	_notify(area, not visible.is_empty())
+	if _write_region(area, explored, visible):
+		_notify(area, not visible.is_empty())
 	return true
+
+
+func _write_region(area: Rect2i, explored: PackedByteArray, visible: PackedByteArray) -> bool:
+	var memory := _copy_rows(explored, area.size.x, Vector2i.ZERO, _explored, _size.x, area.position, area.size)
+	var sight := _copy_rows(visible, area.size.x, Vector2i.ZERO, _visible, _size.x, area.position, area.size)
+	return memory or sight
+
+
+# The codec validates every disjoint region before this commit. Complete both
+# planes and indexes before a listener can query, save or reset the field.
+func _restore_regions(changes: Array[Dictionary]) -> void:
+	var dirty: Dictionary[Vector2i, Rect2i] = {}
+	for change in changes:
+		var area: Rect2i = change.area
+		if not _write_region(area, change.explored, change.visible):
+			continue
+		merge_region(_coverage, area)
+		if _base != State.VISIBLE and not change.visible.is_empty():
+			merge_region(_sight, area)
+		merge_region(dirty, area)
+	_emit_regions(dirty.values())
+
+
+func _emit_regions(areas: Array[Rect2i]) -> void:
+	var generation := _reset_revision
+	for area in areas:
+		if generation != _reset_revision:
+			break
+		changed.emit(area)
 
 
 # Internal projections supply byte-aligned rows with known valid plane pairs.
@@ -352,8 +380,7 @@ func begin_visibility_pass() -> void:
 	var previous := _sight.values()
 	_sight.clear()
 	_clear_visibility(previous)
-	for cells in previous:
-		changed.emit(cells)
+	_emit_regions(previous)
 
 
 func _clear_visibility(previous: Array[Rect2i]) -> void:

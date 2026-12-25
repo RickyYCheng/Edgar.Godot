@@ -53,6 +53,8 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 		payload.append_array(data)
 		if include_visibility:
 			payload.append_array(field.read_region(area, true))
+	if not _disjoint(areas, field.size.y):
+		return PackedByteArray()
 	return _frame(field.size, areas.size(), payload, VISIBILITY if include_visibility else 0)
 
 
@@ -175,12 +177,17 @@ func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
 		return false
 	var offset := 0
 	var changes: Array[Dictionary] = []
+	var areas: Array[Rect2i] = []
+	var cells := 0
 	for i in count:
 		if offset + REGION_HEADER > length:
 			return false
 		var area := Rect2i(payload.decode_u16(offset), payload.decode_u16(offset + 2),
 			payload.decode_u16(offset + 4), payload.decode_u16(offset + 6))
 		offset += REGION_HEADER
+		cells += area.size.x * area.size.y
+		if cells > field.size.x * field.size.y:
+			return false
 		var size := EdgarFogGrid.mask_bytes(area.size)
 		if offset + size * planes > length:
 			return false
@@ -190,11 +197,31 @@ func apply(field: EdgarFogGrid, data: PackedByteArray) -> bool:
 		if planes == 2:
 			visible = payload.slice(offset, offset + size)
 			offset += size
+		if count == 1:
+			return offset == length and field.restore_region(area, explored, visible)
 		if not field.valid_region(area, explored, visible):
 			return false
+		areas.append(area)
 		changes.append({"area": area, "explored": explored, "visible": visible})
-	if offset != length:
+	if offset != length or not _disjoint(areas, field.size.y):
 		return false
-	for change in changes:
-		field.restore_region(change.area, change.explored, change.visible)
+	field._restore_regions(changes)
+	return true
+
+
+# Scan validated rectangles left to right. One end per row suffices, including
+# when two regions touch along an edge. Avoid quadratic pairwise comparisons.
+static func _disjoint(areas: Array[Rect2i], height: int) -> bool:
+	if areas.size() < 2:
+		return true
+	if areas.size() == 2:
+		return not areas[0].intersects(areas[1])
+	areas.sort_custom(func(a: Rect2i, b: Rect2i): return a.position.x < b.position.x)
+	var ends := PackedInt32Array()
+	ends.resize(height)
+	for area in areas:
+		for y in range(area.position.y, area.end.y):
+			if ends[y] > area.position.x:
+				return false
+			ends[y] = area.end.x
 	return true
