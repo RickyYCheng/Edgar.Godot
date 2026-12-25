@@ -22,6 +22,23 @@ func test_tiled_metadata_matches_instantiated_rooms() -> void:
 		room.free()
 
 
+func test_scene_inheritance_keeps_the_base_geometry_and_local_pivot() -> void:
+	var path := "res://tests/plugin/fixtures/inherited_shaft.tscn"
+	var parent := Scenes.get_lnk(MINE)
+	var link := Proxy.get_lnk(path)
+	expect_equal(link, parent)
+	expect_equal(Proxy.get_anchor(path), Vector2(4, 5))
+	expect_not_equal(Scenes.get_anchor(MINE), Vector2(4, 5))
+	if not link.is_empty():
+		link.doors.clear()
+		expect_equal(Proxy.get_lnk(path).doors.size(), 2)
+		expect_equal(Scenes.get_lnk(MINE).doors.size(), 2)
+	var instance := Proxy.load_room(path)
+	expect_equal(instance.get_meta("lnk"), parent)
+	expect_equal(instance.get_meta("anchor"), Vector2(4, 5))
+	instance.free()
+
+
 func test_scene_uid_and_path_have_the_same_link_and_anchor() -> void:
 	var uid := ResourceUID.id_to_text(ResourceLoader.get_resource_uid(MINE))
 	expect_not(Scenes.get_lnk(MINE).is_empty())
