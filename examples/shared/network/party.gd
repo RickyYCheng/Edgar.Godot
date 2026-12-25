@@ -30,12 +30,14 @@ var paired: bool:
 	get: return remote_id != 0
 var guest: bool:
 	get: return peer != null and not hosting
-var generation: int:
-	get: return state.generation
+## Only the accepted round drives commands. A replication adapter may still
+## write a delayed sample to the Round node.
+var generation := 0
 var map_ready := false
 
+var _api: MultiplayerAPI
 var _previous: MultiplayerPeer
-var _received_generation := 0
+var _last_tick := -1
 var _confirmed_moves := 0
 
 
@@ -64,15 +66,22 @@ func attach(connection: MultiplayerPeer) -> Error:
 	peer = connection
 	hosting = peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED \
 			and peer.get_unique_id() == MultiplayerPeer.TARGET_PEER_SERVER
+	_api = multiplayer
+	_previous = _api.multiplayer_peer
+	_api.peer_disconnected.connect(_on_peer_left)
+	_api.connected_to_server.connect(_greet)
+	_api.connection_failed.connect(_failed)
+	_api.server_disconnected.connect(_failed)
 	if not hosting:
 		# Remove offline spawns before the multiplayer authority changes.
+		state.generation = 0
 		joining.emit()
-	_previous = multiplayer.multiplayer_peer
-	multiplayer.peer_disconnected.connect(_on_peer_left)
-	multiplayer.connected_to_server.connect(_greet)
-	multiplayer.connection_failed.connect(_failed)
-	multiplayer.server_disconnected.connect(_failed)
-	multiplayer.multiplayer_peer = peer
+		if peer != connection:
+			return ERR_SKIP
+		if multiplayer != _api or _api.multiplayer_peer != _previous:
+			close()
+			return ERR_ALREADY_IN_USE
+	_api.multiplayer_peer = peer
 	if guest and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		_greet()
 	return OK
@@ -81,20 +90,23 @@ func attach(connection: MultiplayerPeer) -> Error:
 func close(message := "OFFLINE") -> void:
 	if not peer:
 		return
-	multiplayer.peer_disconnected.disconnect(_on_peer_left)
-	multiplayer.connected_to_server.disconnect(_greet)
-	multiplayer.connection_failed.disconnect(_failed)
-	multiplayer.server_disconnected.disconnect(_failed)
-	if multiplayer.multiplayer_peer == peer:
-		multiplayer.multiplayer_peer = _previous
+	_api.peer_disconnected.disconnect(_on_peer_left)
+	_api.connected_to_server.disconnect(_greet)
+	_api.connection_failed.disconnect(_failed)
+	_api.server_disconnected.disconnect(_failed)
+	if _api.multiplayer_peer == peer:
+		_api.multiplayer_peer = _previous
 	peer.close()
+	_api = null
 	_previous = null
 	peer = null
 	hosting = false
 	remote_id = 0
 	waiting = false
 	map_ready = false
-	_received_generation = 0
+	generation = 0
+	_last_tick = -1
+	_confirmed_moves = 0
 	if not message.is_empty() and not is_queued_for_deletion():
 		disconnected.emit(message)
 
@@ -137,7 +149,10 @@ func _wrong_example() -> void:
 
 func send_map(map_seed: int, epoch: int, stamp: int, host: Vector2i, other: Vector2i,
 		keys: int, won: bool) -> void:
+	if not hosting or not paired:
+		return
 	map_ready = false
+	generation = epoch
 	state.generation = epoch
 	state.map_seed = map_seed
 	state.layout_stamp = stamp
@@ -157,27 +172,43 @@ func send_state(host: Vector2i, other: Vector2i, keys: int, won: bool, ack: bool
 		state.moves_processed += 1
 
 
-func apply_round() -> void:
-	if not guest or generation <= 0:
+## Call after writing a complete sample. Unordered adapters can pass a
+## monotonic tick per map. Reliable ordered delivery needs no extra property.
+func apply_round(tick := -1) -> void:
+	var epoch := state.generation
+	if not guest or epoch <= 0 or epoch < generation:
 		return
-	var new_map := generation != _received_generation
-	if new_map:
-		remote_id = 1
+	var new_map := epoch > generation
+	if not new_map:
+		if not map_ready or state.moves_processed < _confirmed_moves:
+			return
+		if tick >= 0 and tick <= _last_tick:
+			return
+	# Map generation runs user code. Keep the cells and rewards from this sample.
+	var host := state.host_cell
+	var other := state.guest_cell
+	var keys := state.keys
+	var won := state.won
+	var ack := not new_map and state.moves_processed > _confirmed_moves
+	if new_map or tick >= 0:
+		_last_tick = tick
+	_confirmed_moves = state.moves_processed
+	if new_map or ack:
 		waiting = false
-		_received_generation = generation
-		_confirmed_moves = state.moves_processed
-		map_received.emit(state.map_seed, generation, state.layout_stamp)
+	if new_map:
+		remote_id = MultiplayerPeer.TARGET_PEER_SERVER
+		generation = epoch
+		map_ready = false
+		map_received.emit(state.map_seed, epoch, state.layout_stamp)
 		# The local generator can reject a mismatching layout.
-		if not guest:
+		if not guest or generation != epoch:
 			return
 		map_ready = true
+		# Queue the handshake before a listener can send its first command.
+		_accept_map.rpc_id(remote_id, epoch)
+	state_received.emit(host, other, keys, won, ack)
+	if new_map and guest and generation == epoch:
 		map_accepted.emit()
-		_accept_map.rpc_id(1, generation)
-	var ack := _confirmed_moves != state.moves_processed
-	_confirmed_moves = state.moves_processed
-	if ack:
-		waiting = false
-	state_received.emit(state.host_cell, state.guest_cell, state.keys, state.won, ack)
 
 
 @rpc("any_peer", "call_remote", "reliable")

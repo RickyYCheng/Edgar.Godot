@@ -115,6 +115,44 @@ func test_leaving_after_the_application_switches_sessions_keeps_the_new_peer() -
 	game.get_parent().free()
 
 
+func test_a_replacement_multiplayer_api_survives_the_scene_that_opened_the_old_one() -> void:
+	var tree := Vest.get_tree()
+	var game := _peer("SwappedAPI", 1)
+	var branch := game.get_parent()
+	var original := game.multiplayer
+	var previous := original.multiplayer_peer
+	game.party.port = 0
+	expect_equal(game.party.start(true), OK)
+	var replacement := SceneMultiplayer.new()
+	var scope := game.get_path()
+	# Native synchronizers must unregister from the API they started on
+	# before the application can replace its replication adapter.
+	game.get_node("Party/Round/Sync").free()
+	tree.set_multiplayer(replacement, scope)
+	game.free()
+	expect_equal(tree.get_multiplayer(scope), replacement)
+	expect_equal(original.multiplayer_peer, previous)
+	tree.set_multiplayer(null, scope)
+	branch.free()
+
+
+func test_cancelling_a_join_before_authority_changes_keeps_the_application_offline() -> void:
+	var game := _peer("CancelJoin", 6)
+	var previous := game.multiplayer.multiplayer_peer
+	var server := ENetMultiplayerPeer.new()
+	var client := ENetMultiplayerPeer.new()
+	expect_equal(server.create_server(0, 1), OK)
+	expect_equal(client.create_client("127.0.0.1", server.host.get_local_port()), OK)
+	game.party.joining.connect(game.party.close.bind("CANCELLED"), CONNECT_ONE_SHOT)
+	expect_equal(game.party.attach(client), ERR_SKIP)
+	expect_equal(game.party.peer, null)
+	expect_equal(game.multiplayer.multiplayer_peer, previous)
+	expect_equal(client.get_connection_status(), MultiplayerPeer.CONNECTION_DISCONNECTED)
+	expect_equal(game.bats.get_child_count(), 3)
+	server.close()
+	game.get_parent().free()
+
+
 func test_project_host_can_pair_with_a_standalone_scene_and_leave_by_switching() -> void:
 	var branch := _viewport("Project")
 	var examples := preload("res://examples/examples.tscn").instantiate()
@@ -305,6 +343,65 @@ func test_mismatched_example_does_not_share_a_map() -> void:
 	expect(await _wait_for(func(): return guest.party.peer == null))
 	expect_not(host.party.paired)
 	expect_not(guest.companion.visible)
+	_release_peers(host, guest)
+
+
+func test_first_input_from_a_map_accepted_listener_cannot_overtake_the_handshake() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	var commands := []
+	host.party.move_requested.connect(func(dir): commands.append(dir))
+	guest.party.map_accepted.connect(guest.party.request_move.bind(Vector2i.RIGHT), CONNECT_ONE_SHOT)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return not guest.party.waiting))
+		expect_equal(commands, [Vector2i.RIGHT])
+		expect_equal(guest.cell, host.remote_cell)
+	_release_peers(host, guest)
+
+
+func test_delayed_round_cannot_restore_the_previous_map_after_a_reroll() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		var old: int = host.generation
+		host._generate(host.edgar_renderer.seed)
+		expect(await _wait_for(func(): return host.party.map_ready and guest.generation > old))
+		var history: EdgarFogGrid = guest.fog.field
+		guest.party.state.generation = old
+		guest.party.apply_round()
+		expect_equal(guest.generation, host.generation)
+		expect_equal(guest.party.generation, host.generation)
+		expect_equal(guest.fog.field, history)
+	_release_peers(host, guest)
+
+
+func test_a_tick_based_adapter_cannot_rewind_or_acknowledge_an_unrelated_input() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		var updates := []
+		var party: Node = guest.party
+		party.state_received.connect(func(_a, _b, _keys, _won, ack): updates.append(ack))
+		party.waiting = true
+		party.apply_round(100)
+		party.state.moves_processed = 1
+		party.state.guest_cell += Vector2i.RIGHT
+		party.apply_round(99)
+		party.apply_round(100)
+		expect(party.waiting)
+		expect_equal(guest.cell, host.remote_cell)
+		party.apply_round(101)
+		expect_not(party.waiting)
+		expect_equal(guest.cell, host.remote_cell + Vector2i.RIGHT)
+		party.state.moves_processed = 0
+		party.apply_round(102)
+		expect_equal(updates, [false, true])
 	_release_peers(host, guest)
 
 

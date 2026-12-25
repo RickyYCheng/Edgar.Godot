@@ -98,6 +98,8 @@ func update_guard(in_doorway: bool) -> void:
 
 [Two Wicks](../../examples/multiplayer/two_wicks.tscn) intersects each guest request with the rooms the host allows. **U** switches between local and team loading. The host keeps simulating the bats. The [Godot spawner](../../examples/multiplayer/godot/room_spawner.tscn) creates replicas with current cell and health. Replace its scene and the [round synchronizer](../../examples/shared/network/godot/round_sync.tscn) to use another replication system.
 
+In a custom adapter, write a complete [round](../../examples/shared/network/round_state.gd) and call `party.apply_round(tick)` on the guest. The tick must increase within a map. Omit it for reliable, ordered delivery.
+
 With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html), replicate a value such as `.:stats:hp` when each peer already owns a local `stats` object. Godot cannot replicate the `RefCounted` or `Resource` instance itself.
 
 ## Fog

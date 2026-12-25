@@ -18,8 +18,14 @@ func _enter_tree() -> void:
 	if multiplayer != tree.get_multiplayer() or not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		return
 	var scope := world.get_path()
-	tree.set_multiplayer(MultiplayerAPI.create_default_interface(), scope)
-	world.tree_exited.connect(tree.set_multiplayer.bind(null, scope), CONNECT_ONE_SHOT)
+	var api := MultiplayerAPI.create_default_interface()
+	tree.set_multiplayer(api, scope)
+	world.tree_exited.connect(_release_scope.bind(tree, scope, api), CONNECT_ONE_SHOT)
+
+
+static func _release_scope(tree: SceneTree, scope: NodePath, api: MultiplayerAPI) -> void:
+	if tree.get_multiplayer(scope) == api:
+		tree.set_multiplayer(null, scope)
 
 
 func _ready() -> void:
