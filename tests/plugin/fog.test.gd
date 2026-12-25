@@ -416,3 +416,44 @@ func test_observer_tracks_partial_cells_and_exits_bounds() -> void:
 	fog._process(0)
 	expect_equal(fog.field.state_at(Vector2i.ZERO), State.VISIBLE)
 	fog.free()
+
+
+func test_first_change_can_upload_the_entire_shared_mask_immediately() -> void:
+	var source := EdgarFogGrid.new(Vector2i(800, 12))
+	var view := EdgarFogOfWar2D.new()
+	var counts := []
+	source.changed.connect(func(_area):
+		view.update_shader_grid_data()
+		counts.append(view._mask.patches.size())
+	)
+	view.field = source
+	var refreshes := []
+	view._mask.changed.connect(func(layout): refreshes.append(layout))
+	source.set_cells({Vector2i(3, 2): State.VISIBLE, Vector2i(700, 1): State.VISIBLE})
+	expect_equal(counts, [2, 2])
+	expect_equal(refreshes, [true])
+	expect_empty(view._mask.dirty)
+	view.free()
+
+
+func test_automatic_sight_never_publishes_a_pass_without_its_observer() -> void:
+	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+		var view := EdgarFogOfWar2D.new()
+		view.centered = false
+		view.tile_size = 10
+		view.observer_mode = mode
+		view.vision_radius = 0
+		view.brush_radius = 1
+		view.observer = Node2D.new()
+		view.add_child(view.observer)
+		Vest.get_tree().root.add_child(view)
+		view.observer.position = Vector2(5, 5)
+		view._process(0)
+		var states := []
+		view.field.changed.connect(func(_area):
+			states.append([view.field.state_at(Vector2i.ZERO), view.field.state_at(Vector2i(9, 0))])
+		)
+		view.observer.position = Vector2(95, 5)
+		view._process(0)
+		expect_equal(states, [[State.EXPLORED, State.VISIBLE]])
+		view.free()

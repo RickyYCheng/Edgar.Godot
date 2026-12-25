@@ -36,7 +36,7 @@ static func acquire(grid: EdgarFogGrid):
 
 func _init(grid: EdgarFogGrid) -> void:
 	_grid = grid
-	grid.changed.connect(_on_changed)
+	grid._regions_committed.connect(_on_changed)
 	_reset()
 
 
@@ -49,12 +49,18 @@ func _reset() -> void:
 		_mark(region)
 
 
-func _on_changed(cells: Rect2i) -> void:
-	if _grid_reset != _grid.reset_revision:
+func _on_changed(areas: Array[Rect2i], generation: int) -> void:
+	if generation != _grid.reset_revision:
+		return
+	if _grid_reset != generation:
 		_reset()
 		changed.emit(true)
-	else:
-		changed.emit(_mark(cells))
+		return
+	var layout_changed := false
+	for area in areas:
+		if _mark(area):
+			layout_changed = true
+	changed.emit(layout_changed)
 
 
 func _mark(cells: Rect2i) -> bool:

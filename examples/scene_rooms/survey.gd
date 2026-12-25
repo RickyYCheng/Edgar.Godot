@@ -52,10 +52,12 @@ func track(point: Vector2) -> void:
 	if _previous == point:
 		return
 	var radius := _tile * 13.25
-	brush.field.begin_visibility_pass()
-	if _previous.is_finite() and _previous.distance_to(point) < _tile * 3.0:
-		brush.paint_stroke(_previous, point, radius, EdgarFogGrid.State.EXPLORED)
-	brush.paint_circle(point, radius)
+	brush.field.batch_update(func(field: EdgarFogGrid):
+		field.begin_visibility_pass()
+		if _previous.is_finite() and _previous.distance_to(point) < _tile * 3.0:
+			brush.paint_stroke(_previous, point, radius, EdgarFogGrid.State.EXPLORED)
+		brush.paint_circle(point, radius)
+	)
 	_previous = point
 	_pin.position = (point - brush.bounds.position) * (CELL / _tile)
 	var extent := brush.bounds.size * (CELL / _tile)

@@ -202,8 +202,12 @@ func _reveal_radius(point: Vector2, moving: bool) -> void:
 		return
 	var sweep := moving and _last_point.is_finite() and sweep_limit > 0.0 \
 			and _last_point.distance_to(point) <= sweep_limit
+	field.batch_update(_paint_radius.bind(point, sweep))
+
+
+func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
 	if dim_explored:
-		field.begin_visibility_pass()
+		grid.begin_visibility_pass()
 	if sweep:
 		var state := EdgarFogGrid.State.EXPLORED if dim_explored else EdgarFogGrid.State.VISIBLE
 		brush.paint_stroke(_last_point, point, brush_radius, state)
@@ -223,10 +227,14 @@ func refresh_observer() -> void:
 	_elapsed = 0.0
 	_samples.clear()
 	_with_walls = _has_walls()
+	field.batch_update(_paint_sight)
+
+
+func _paint_sight(grid: EdgarFogGrid) -> void:
 	if dim_explored:
-		field.begin_visibility_pass()
+		grid.begin_visibility_pass()
 	if _with_walls:
-		field.reveal_sight(_last_cell, vision_radius, _sample_wall)
+		grid.reveal_sight(_last_cell, vision_radius, _sample_wall)
 	else:
 		unfog(_last_cell, vision_radius)
 
