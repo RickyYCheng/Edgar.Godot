@@ -8,6 +8,7 @@ extends EdgarRenderer2D
 ## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.
 
 const Palette := preload("../colors.gd")
+const StreamQuery := preload("stream_query.gd")
 const _LAYER_ERROR := "Expected unique TileMapLayer nodes owned by the payload."
 
 enum _Transition { IDLE, MOUNTING, CANCELLED, RELEASING }
@@ -249,24 +250,13 @@ func interest_area() -> Rect2:
 	return bounds.grow(margin)
 
 
-func _inside(observer: Node2D, area: Rect2) -> bool:
-	return observer.is_inside_tree() \
-		and not observer.is_queued_for_deletion() and area.has_point(to_local(observer.global_position))
-
-
-# Test both sets of separating axes for a rotated or skewed rectangle.
-static func _intersects(local: Rect2, transform: Transform2D, other: Rect2) -> bool:
-	return other.is_finite() and other.has_area() and (transform * local).intersects(other) \
-		and transform.determinant() != 0.0 and (transform.affine_inverse() * other).intersects(local)
-
-
 func _extra_hits(area: Rect2) -> int:
 	var hits := 0
 	if (stream_mode == StreamMode.VIEWPORT or include_viewport) and is_inside_tree():
 		var camera_area := area
 		if stream_mode != StreamMode.VIEWPORT:
 			camera_area = bounds.grow(maxf(unload_margin, 0.0)) if is_loaded() else bounds
-		if _intersects(camera_area, get_global_transform_with_canvas(), get_viewport_rect()):
+		if StreamQuery.intersects(camera_area, get_global_transform_with_canvas(), get_viewport_rect()):
 			hits |= Interest.VIEWPORT
 	if _area_dirty:
 		_sample_area()
@@ -287,13 +277,9 @@ func wants_content() -> bool:
 	var area := interest_area()
 	var hits := _extra_hits(area)
 	if stream_mode == StreamMode.TARGET:
-		if is_instance_valid(target) and _inside(target, area):
+		var primary := target if is_instance_valid(target) else null
+		if StreamQuery.contains_target(global_transform, area, primary, targets):
 			hits |= Interest.TARGET
-		else:
-			for observer in targets:
-				if is_instance_valid(observer) and _inside(observer, area):
-					hits |= Interest.TARGET
-					break
 	elif stream_mode == StreamMode.MANUAL:
 		hits |= _retention_hits if is_loaded() else _activation_hits
 	return accepts_interest(hits)
@@ -306,29 +292,26 @@ func _set_manual_hits(hits: int) -> void:
 
 func _sample_hits(inner: Rect2, outer: Rect2, positions: PackedVector2Array, regions: Array[Rect2]) -> void:
 	_set_manual_hits(0)
-	var buffered := inner != outer
-	for point in positions:
-		if not point.is_finite():
-			continue
-		var local := to_local(point)
-		if not outer.has_point(local):
-			continue
-		_retention_hits |= Interest.TARGET
-		if not buffered or inner.has_point(local):
-			_activation_hits |= Interest.TARGET
-			break
-	if regions.is_empty():
+	if positions.is_empty() and regions.is_empty():
 		return
-	# Explicit world regions already describe their full coverage.
-	var retention := bounds.grow(maxf(unload_margin, 0.0))
-	for region in regions:
-		var rect := region.abs()
-		if not _intersects(retention, global_transform, rect):
-			continue
-		_retention_hits |= Interest.REGION
-		if unload_margin <= 0.0 or _intersects(bounds, global_transform, rect):
+	var basis := global_transform
+	if not StreamQuery.is_invertible(basis):
+		return
+	var inverse := basis.affine_inverse()
+	for point in positions:
+		var local := inverse * point
+		if outer.has_point(local) and local.is_finite():
+			_retention_hits |= Interest.TARGET
+			if inner.has_point(local):
+				_activation_hits |= Interest.TARGET
+				break
+	if not regions.is_empty():
+		# Explicit world regions already describe their full coverage.
+		var hit := StreamQuery.classify_regions(basis, inverse, regions, bounds, maxf(0.0, unload_margin))
+		if hit != StreamQuery.Contact.NONE:
+			_retention_hits |= Interest.REGION
+		if hit == StreamQuery.Contact.INSIDE:
 			_activation_hits |= Interest.REGION
-			break
 
 
 ## Global points and rectangles are a complete sample for this simulation step.
@@ -398,7 +381,7 @@ func _cancel_unload() -> void:
 
 
 func is_loaded() -> bool:
-	return payload != null and payload.get_parent() == self and not payload.is_queued_for_deletion()
+	return is_instance_valid(_payload) and _payload.get_parent() == self and not _payload.is_queued_for_deletion()
 
 
 ## Explicit paths select a subset. Without metadata, discover nested layers.

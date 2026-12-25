@@ -727,3 +727,62 @@ func test_an_occupied_trigger_picks_up_repaired_and_replaced_payloads_without_po
 	player.free()
 	area.free()
 	chunk.free()
+
+
+func test_collapsed_transforms_are_not_a_spatial_hit_and_recover_on_restore() -> void:
+	var chunk := _chunk()
+	var observer := Node2D.new()
+	observer.position = Vector2(8, 16)
+	Vest.get_tree().root.add_child(observer)
+	chunk.transform = Transform2D(Vector2.ZERO, Vector2.DOWN, Vector2.ZERO)
+	chunk.refresh_for_positions([observer.global_position], [Rect2(0, 0, 30, 30)])
+	expect_not(chunk.is_loaded())
+	chunk.stream_mode = Chunk.StreamMode.TARGET
+	chunk.target = observer
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	chunk.transform = Transform2D.IDENTITY
+	chunk.refresh_streaming()
+	expect(chunk.is_loaded())
+	observer.queue_free()
+	chunk.refresh_streaming()
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func _rectangle(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y),
+		rect.end, Vector2(rect.position.x, rect.end.y)])
+
+
+func test_manual_hits_match_world_geometry_through_reflections_and_skew() -> void:
+	var chunk := _chunk()
+	chunk.preload_margin = 13
+	chunk.unload_margin = 9
+	var samples := []
+	chunk.interest_policy = func(room, hits):
+		samples.append(hits)
+		return room.is_loaded()
+	var random := RandomNumberGenerator.new()
+	random.seed = 12968
+	for round_index in 2:
+		if round_index:
+			expect(chunk.load_content())
+		for i in 100:
+			var scale := Vector2(random.randf_range(0.4, 2.0), random.randf_range(0.7, 2.0))
+			if i % 2 == 0:
+				scale.y = -scale.y
+			var pos := Vector2(random.randf_range(-140, 140), random.randf_range(-80, 80))
+			chunk.transform = Transform2D(random.randf_range(-PI, PI), scale, random.randf_range(-0.6, 0.6), pos)
+			var point := Vector2(random.randf_range(-100, 100), random.randf_range(-80, 80))
+			var viewport := Rect2(-57, -25, 106, 44)
+			var region := chunk.bounds.grow(chunk.unload_margin if chunk.is_loaded() else 0)
+			var polygon := chunk.global_transform * _rectangle(region)
+			var expected := 0
+			if Geometry2D.is_point_in_polygon(point, chunk.global_transform * _rectangle(chunk.interest_area())):
+				expected |= Chunk.Interest.TARGET
+			if not Geometry2D.intersect_polygons(polygon, _rectangle(viewport)).is_empty():
+				expected |= Chunk.Interest.REGION
+			chunk.refresh_for_positions([Vector2.INF, point], [Rect2(), viewport])
+			expect_equal(samples.back(), expected, "sample %d, mounted %d" % [i, round_index])
+	chunk.free()
