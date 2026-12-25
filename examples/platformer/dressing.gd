@@ -23,22 +23,23 @@ var _terrain: TileMapLayer
 var _lights: Array[Vector2i] = []
 var _props: Array[Vector2i] = []
 var _joints: Array[Vector2i] = []
-var _start := Vector2.ZERO
+var _start := Vector2.INF
 var _glow := GradientTexture2D.new()
 
 
-func build(renderer: EdgarRenderer2D, layer: TileMapLayer, mine: bool, spawn: Vector2) -> void:
+func build(renderer: EdgarRenderer2D, layer: TileMapLayer, mine: bool, spawn: Vector2, area := Rect2i()) -> void:
 	_terrain = layer
 	_mine = mine
-	_lights = renderer.lights.duplicate()
-	_props = renderer.props.duplicate()
-	_start = spawn
+	var included := func(cell: Vector2i) -> bool: return not area.has_area() or area.has_point(cell)
+	_lights = renderer.lights.filter(included)
+	_props = renderer.props.filter(included)
+	_start = spawn if included.call(Vector2i((spawn / TILE).floor())) else Vector2.INF
 	_joints.clear()
 	for room in renderer.layout.rooms:
 		for door in room.doors:
 			var end := Vector2i(Vector2(door.door_line.from).max(door.door_line.to))
 			var point: Vector2i = Vector2i(room.position) + end + renderer.cell_offset()
-			if point not in _joints:
+			if included.call(point) and point not in _joints:
 				_joints.append(point)
 	if not _glow.gradient:
 		var tint := Gradient.new()
@@ -91,8 +92,9 @@ func _draw() -> void:
 		Ink.stamp(self, object, here - Vector2(0, extent * 0.43), extent, -0.07)
 	for cell in _lights:
 		_brazier(_foot(cell), minf(1.0, _clearance(cell) / 156.0))
-	_bollard(_start - Vector2(66, 0), 137, 232)
-	_bollard(_start - Vector2(119, 0), 96, 206)
+	if _start.is_finite():
+		_bollard(_start - Vector2(66, 0), 137, 232)
+		_bollard(_start - Vector2(119, 0), 96, 206)
 
 
 func _foot(cell: Vector2i) -> Vector2:

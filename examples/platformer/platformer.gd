@@ -71,8 +71,7 @@ func _generate(value: int) -> void:
 	gate.height = 156
 	$Relics.add_child(gate)
 	_mark_survey()
-	dressing.build(edgar_renderer, terrain, page == 5, spawn)
-	$Masonry.read(terrain, page == 5)
+	_present_terrain()
 	_floor_y = spawn.y
 	hud.map_seed = value
 	hud.count = 0
@@ -83,6 +82,11 @@ func _generate(value: int) -> void:
 	_look = 1.0
 	_pressed = false
 	_frame(1.0)
+
+
+func _present_terrain() -> void:
+	dressing.build(edgar_renderer, terrain, page == 5, spawn)
+	$Masonry.read(terrain, page == 5)
 
 
 func _mark_survey() -> void:

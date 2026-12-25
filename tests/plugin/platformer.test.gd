@@ -100,6 +100,81 @@ func test_tiled_platforms_keys_doors_and_return_with_physics() -> void:
 	await _traverse(3, [1, 0, 2, 10])
 
 
+func test_beetle_crosses_a_real_door_with_only_its_floor_resident() -> void:
+	var game := _stage(3)
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for seed in [1, 0, 2, 10]:
+		game._generate(seed)
+		await Vest.get_tree().physics_frame
+		await Vest.get_tree().physics_frame
+		expect_not(game.terrain.enabled)
+		expect_not(game.terrain.collision_enabled)
+		expect_equal(game.beetles.size(), 2)
+		var left: Node = game.rooms[0]
+		var middle: Node = game.rooms[1]
+		var right: Node = game.rooms[2]
+		var bug: CharacterBody2D = game.beetles[1]
+		var seam: Vector2 = bug.doorway
+		expect(left.scenery.is_loaded() and left.solids.is_loaded())
+		expect_not(left.scenery.payload.get_node("Terrain").collision_enabled)
+		expect_not(right.scenery.is_loaded())
+		var initial: Node = right.solids.payload
+		expect(is_instance_valid(initial))
+		var crossed := false
+		var released := false
+		var returned := false
+		for tick in 420:
+			game.drive(delta, Vector2.ZERO, false, false)
+			if not bug.is_on_floor() or absf(bug.position.y - seam.y) > 1:
+				fail("The beetle lost the floor at seed %d, tick %d" % [seed, tick])
+				break
+			if absf(bug.position.x - seam.x) < 26:
+				if not middle.solids.is_loaded() or not right.solids.is_loaded():
+					fail("Both sides must remain solid under the body.")
+					break
+			if bug.position.x < seam.x:
+				crossed = true
+			if crossed and not right.solids.is_loaded():
+				released = true
+			if released and bug.position.x > seam.x + 25:
+				returned = true
+				break
+		expect(crossed and released and returned)
+		expect_not_equal(right.solids.payload, initial)
+		expect_not(right.scenery.is_loaded())
+		expect_equal(game.beetles[1], bug)
+	game.free()
+
+
+func test_camera_can_observe_without_activating_art_or_holding_collision() -> void:
+	var game := _stage(3)
+	await Vest.get_tree().physics_frame
+	var last: Node = game.rooms.back()
+	expect(game.overview)
+	expect_not(last.scenery.is_loaded())
+	_press(game, KEY_F)
+	_press(game, KEY_F)
+	game._frame(1.0)
+	expect_not(game.overview)
+	expect_equal(game.camera.position.x, game.beetles[1].position.x)
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for tick in 125:
+		game.drive(delta, Vector2.ZERO, false, false)
+	expect_not(last.scenery.is_loaded())
+	expect_not(last.solids.is_loaded())
+	_press(game, KEY_M)
+	game._frame(1.0)
+	expect(game.overview)
+	expect_not(last.scenery.is_loaded())
+	# A player needs art, even when the camera is looking at the whole map.
+	game.player.place(game.gate.position, game.edgar_renderer.ladders)
+	game.drive(delta, Vector2.ZERO, false, false)
+	expect(last.scenery.is_loaded() and last.solids.is_loaded())
+	expect(game.gate.is_visible_in_tree())
+	expect(game.player.is_on_floor())
+	game.free()
+
+
 func test_scene_rooms_and_mirrored_ladders_both_directions() -> void:
 	await _traverse(5, [11, 0, 3, 4])
 
