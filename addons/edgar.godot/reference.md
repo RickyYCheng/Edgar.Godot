@@ -1,5 +1,7 @@
 # Edgar.Godot API
 
+Public plugin types use the `Edgar` prefix. The `2D` suffix marks canvas nodes and transforms. Layouts, fog data and room membership work independently of the scene tree. Scripts without a global class name are internal helpers.
+
 ## Templates
 
 Godot room scenes store a grid-aligned, orthogonal boundary, door segments and an optional anchor under `lnk`. Save the scene or run **Bake Room** to update its metadata. For Tiled, put the polygon and polylines in an object layer named `lnk`. Mark them with the `lnk` property set to `boundary` or `door`. Use `anchor` for the pivot point.

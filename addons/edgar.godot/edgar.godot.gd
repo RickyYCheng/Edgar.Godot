@@ -4,27 +4,27 @@
 @tool
 extends EditorPlugin
 
+const Palette := preload("colors.gd")
+const GraphImporter := preload("graph_importer.gd")
+const MainView := preload("views/main_view.gd")
+const MAIN_VIEW_SCENE := preload("views/main_view.tscn")
+const KERNEL_PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
+const EDGAR_YATI_PROXY_PATH := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
 
-var importer = null
-var main_view: Control
+var _importer: GraphImporter
+var _main_view: MainView
 var _main_dock
 var _room_template_2d_file_dialog: EditorFileDialog
 
 
-const Palette := preload("colors.gd")
-const EdgarGraphImporter := preload("res://addons/edgar.godot/edgar_graph_importer.gd")
-const KERNEL_PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
-const EDGAR_YATI_PROXY_PATH := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
-
-
 func _enter_tree() -> void:
 	Palette.register()
-	importer = EdgarGraphImporter.new()
-	add_import_plugin(importer)
+	_importer = GraphImporter.new()
+	add_import_plugin(_importer)
 
-	main_view = preload("res://addons/edgar.godot/views/main_view.tscn").instantiate()
+	_main_view = MAIN_VIEW_SCENE.instantiate()
 	if _has_main_screen():
-		EditorInterface.get_editor_main_screen().add_child(main_view)
+		EditorInterface.get_editor_main_screen().add_child(_main_view)
 		_make_visible(false)
 	else:
 		# Own the main-screen dock instead of relying on the legacy screen wrapper.
@@ -34,7 +34,7 @@ func _enter_tree() -> void:
 		_main_dock.closable = false
 		_main_dock.default_slot = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN")
 		_main_dock.available_layouts = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_LAYOUT_MAIN_SCREEN")
-		_main_dock.add_child(main_view)
+		_main_dock.add_child(_main_view)
 		call(&"add_dock", _main_dock)
 
 	if not ProjectSettings.has_setting(KERNEL_PROXY_SETTING):
@@ -52,11 +52,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(main_view):
-		main_view.save_all()
+	if is_instance_valid(_main_view):
+		_main_view.save_all()
 
-	remove_import_plugin(importer)
-	importer = null
+	remove_import_plugin(_importer)
+	_importer = null
 
 	remove_tool_menu_item("Create Edgar Room Template Scene 2D")
 
@@ -67,8 +67,8 @@ func _exit_tree() -> void:
 		call(&"remove_dock", _main_dock)
 		_main_dock.queue_free()
 		_main_dock = null
-	elif is_instance_valid(main_view):
-		main_view.queue_free()
+	elif is_instance_valid(_main_view):
+		_main_view.queue_free()
 
 
 func _has_main_screen() -> bool:
@@ -80,8 +80,8 @@ func _make_visible(next_visible: bool) -> void:
 	if is_instance_valid(_main_dock):
 		if next_visible:
 			_main_dock.make_visible()
-	elif is_instance_valid(main_view):
-		main_view.visible = next_visible
+	elif is_instance_valid(_main_view):
+		_main_view.visible = next_visible
 
 
 func _get_plugin_name() -> String:
@@ -101,14 +101,14 @@ func _handles(object: Object) -> bool:
 
 
 func _apply_changes() -> void:
-	if is_instance_valid(main_view):
-		main_view.save_all()
+	if is_instance_valid(_main_view):
+		_main_view.save_all()
 
 
 func _edit(object: Object) -> void:
 	if object is Resource and object.has_meta("is_edgar_graph"):
-		if is_instance_valid(main_view):
-			main_view.open_resource(object)
+		if is_instance_valid(_main_view):
+			_main_view.open_resource(object)
 
 
 func _on_create_room_template_2d() -> void:

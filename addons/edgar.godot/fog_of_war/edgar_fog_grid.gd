@@ -14,7 +14,7 @@ signal changed(cells: Rect2i)
 
 const REGION_SIDE := 128
 const MASK_WORDS := [0, 0xff, 0xffff]
-const Sight := preload("edgar_fog_sight.gd")
+const FogSight := preload("fog_sight.gd")
 
 var size: Vector2i:
 	get: return _size
@@ -405,7 +405,7 @@ func reveal_sight(center: Vector2i, radius: int, opaque: Callable) -> void:
 	if radius < 0 or not contains(center) or not opaque.is_valid():
 		return
 	var reach := mini(radius, size.x + size.y)
-	var bounds := Sight.new(size, center, reach, opaque, _reveal_cell).cast()
+	var bounds := FogSight.new(size, center, reach, opaque, _reveal_cell).cast()
 	if bounds.has_area():
 		_notify(bounds, true)
 

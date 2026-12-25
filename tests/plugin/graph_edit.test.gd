@@ -3,10 +3,10 @@
 
 extends VestTest
 
-const GraphView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_edit.gd")
+const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view.gd")
 const CorridorProjection := preload("res://addons/edgar.godot/views/graph_edit/corridor_projection.gd")
-const Importer := preload("res://addons/edgar.godot/edgar_graph_importer.gd")
-const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn")
+const Importer := preload("res://addons/edgar.godot/graph_importer.gd")
+const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
 const VAULT := "res://examples/shared/dungeon/vault.edgar-graph"
 
 

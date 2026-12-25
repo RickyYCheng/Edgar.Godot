@@ -1,10 +1,10 @@
 [gd_scene format=3 uid="uid://bgvssxmr2slqt"]
 
-[ext_resource type="Script" uid="uid://bl5qu75kpq3aw" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_edit.gd" id="1_elojy"]
+[ext_resource type="Script" path="res://addons/edgar.godot/views/graph_edit/graph_view.gd" id="1_elojy"]
 [ext_resource type="Script" uid="uid://cmjcqwrma3egj" path="res://addons/edgar.godot/views/graph_edit/room_inspector.gd" id="2_inspector"]
 [ext_resource type="Script" uid="uid://bna1byocydjqf" path="res://addons/edgar.godot/views/graph_edit/corridor_handles.gd" id="3_handles"]
 
-[node name="EdgarGraphEdit" type="VBoxContainer" unique_id=265155571]
+[node name="GraphView" type="VBoxContainer" unique_id=265155571]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

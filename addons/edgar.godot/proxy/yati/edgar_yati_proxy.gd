@@ -4,9 +4,9 @@
 extends RefCounted
 
 const Importer := preload("runtime/Importer.gd")
-const Metadata := preload("edgar_meta_parser.gd")
+const TemplateMetadata := preload("template_metadata.gd")
 const SceneTemplate := preload("../scene_template.gd")
-const POST_PROCESSOR_PATH := "res://addons/edgar.godot/edgar_post_processor.gd"
+const POST_PROCESSOR_PATH := "res://addons/edgar.godot/proxy/yati/post_processor.gd"
 
 enum TEMPLATE_TYPE { INVALID, TILED, SCENE }
 
@@ -31,11 +31,11 @@ static func load_room(template: String, post_processor := POST_PROCESSOR_PATH) -
 
 static func get_anchor(template: String) -> Vector2:
 	if _is_tiled(template):
-		return Metadata.parse(template).get("anchor", Vector2.ZERO)
+		return TemplateMetadata.parse(template).get("anchor", Vector2.ZERO)
 	return SceneTemplate.get_anchor(template)
 
 
 static func get_lnk(template: String) -> Dictionary:
 	if _is_tiled(template):
-		return Metadata.parse(template).get("lnk", {})
+		return TemplateMetadata.parse(template).get("lnk", {})
 	return SceneTemplate.get_lnk(template)

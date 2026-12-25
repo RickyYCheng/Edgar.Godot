@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2025-2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
+@abstract
 extends RefCounted
 ## Read room geometry without instantiating a scene or loading tile textures.
 
 const DictionaryBuilder := preload("runtime/DictionaryBuilder.gd")
 const DataLoader := preload("runtime/DataLoader.gd")
-const PostProcessor := preload("../../edgar_post_processor.gd")
+const PostProcessor := preload("post_processor.gd")
 
 
 static func parse(template_path: String) -> Dictionary:

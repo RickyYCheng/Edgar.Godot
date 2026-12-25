@@ -10,7 +10,7 @@ extends Sprite2D
 enum ObserverMode { CELL_SIGHT, RADIUS }
 
 const DEFAULT_COLORS := preload("../colors.tres")
-const Mask := preload("edgar_fog_mask.gd")
+const FogMask := preload("fog_mask.gd")
 const DEFAULT_SHADER := preload("edgar_fog.gdshader")
 
 var _extent := Vector2i(1152, 648)
@@ -145,7 +145,7 @@ var _last_point := Vector2.INF
 var _brush: EdgarFogBrush
 var _field: EdgarFogGrid
 var _partition: EdgarFogPartition
-var _mask: Mask
+var _mask: FogMask
 var _with_walls := false
 var _samples: Dictionary[Vector2i, bool] = {}
 var _elapsed := 0.0
@@ -269,7 +269,7 @@ func _bind(value: EdgarFogGrid) -> void:
 	_field = value
 	_brush = null
 	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
-	_mask = Mask.acquire(display_field)
+	_mask = FogMask.acquire(display_field)
 	_mask.changed.connect(_on_changed)
 
 
@@ -319,7 +319,7 @@ func _draw() -> void:
 			draw_rect(_region_rect(area, gap), solid)
 	for patch in _mask.patches.values():
 		var dest := _region_rect(area, patch.rect)
-		var source := Rect2(Mask.UV_START, dest.size / Mask.CELL_SPAN / _sample_size())
+		var source := Rect2(FogMask.UV_START, dest.size / FogMask.CELL_SPAN / _sample_size())
 		draw_texture_rect_region(patch.texture, dest, source, fog_color, false, false)
 
 

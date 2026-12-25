@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-
+@abstract
 extends RefCounted
 ## EFS1 framing only. Field encoding and delivery schedules belong to the caller.
 

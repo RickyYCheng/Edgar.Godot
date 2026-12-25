@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-
 extends VestTest
 
 const State := EdgarFogGrid.State

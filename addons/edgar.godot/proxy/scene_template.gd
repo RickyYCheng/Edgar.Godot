@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
+@abstract
 extends RefCounted
 ## The built-in PackedScene reader also serves as the scene-only fallback.
 ## Inspect root metadata without running any scripts in the template.

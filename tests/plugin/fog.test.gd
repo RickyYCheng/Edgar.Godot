@@ -3,7 +3,7 @@
 
 extends VestTest
 
-const Mask := preload("res://addons/edgar.godot/fog_of_war/edgar_fog_mask.gd")
+const Mask := preload("res://addons/edgar.godot/fog_of_war/fog_mask.gd")
 const State := EdgarFogGrid.State
 
 

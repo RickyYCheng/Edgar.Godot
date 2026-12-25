@@ -6,7 +6,7 @@ extends HBoxContainer
 
 signal focus_toggled(enabled: bool)
 
-const GraphView := preload("edgar_graph_edit.gd")
+const GraphView := preload("graph_view.gd")
 
 var _view: GraphView
 var _undo := Button.new()

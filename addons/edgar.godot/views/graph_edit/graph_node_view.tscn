@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://bcrt34q8x2dta"]
 
-[ext_resource type="Script" uid="uid://bf0xdiq7xi6sd" path="res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd" id="1_ompx8"]
+[ext_resource type="Script" path="res://addons/edgar.godot/views/graph_edit/graph_node_view.gd" id="1_ompx8"]
 
 [node name="Room" type="GraphNode" unique_id=309511346]
 slot/0/left_enabled = true

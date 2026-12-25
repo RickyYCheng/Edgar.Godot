@@ -7,7 +7,7 @@ extends VBoxContainer
 signal layers_changed(layers: Array, names: Array, deleted: int)
 
 const LayerSection := preload("layer_section.gd")
-const SectionScene = preload("res://addons/edgar.godot/views/layer_section.tscn")
+const SECTION_SCENE := preload("layer_section.tscn")
 
 @onready var layers_vbox: VBoxContainer = $"LayersScroll/LayersVBox"
 @onready var layer_file_dialog: FileDialog = $"LayerFileDialog"
@@ -36,7 +36,7 @@ func refresh(layers: Array = [], names: Array = []) -> void:
 		child.queue_free()
 
 	for i in names.size():
-		var section: LayerSection = SectionScene.instantiate()
+		var section: LayerSection = SECTION_SCENE.instantiate()
 		layers_vbox.add_child(section)
 		section.setup(i, names[i], layers[i] if i < layers.size() else [])
 		section.add_pressed.connect(_on_add_pressed)

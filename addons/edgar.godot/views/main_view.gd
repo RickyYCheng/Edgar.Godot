@@ -4,16 +4,12 @@
 @tool
 extends Control
 
-
-const GraphView := preload("graph_edit/edgar_graph_edit.gd")
+const GraphView := preload("graph_edit/graph_view.gd")
 const GraphToolbar := preload("graph_edit/graph_toolbar.gd")
 const LayersPanel := preload("layers_panel.gd")
-const OPEN_OPEN = 100
-const OPEN_QUICK = 101
+const GRAPH_ICON := preload("../icons/edgar_graph.svg")
 
-
-const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
-
+enum OpenAction { FILE = 100, QUICK }
 
 # Banner (splash screen)
 @onready var banner: Control = %Banner
@@ -30,7 +26,7 @@ const EdgarIcon = preload("res://addons/edgar.godot/icons/edgar_graph.svg")
 @onready var content: HSplitContainer = %Content
 @onready var filter_edit: LineEdit = %FilterEdit
 @onready var item_list: ItemList = %ItemList
-@onready var edgar_graph_edit: GraphView = %EdgarGraphEdit
+@onready var graph_view: GraphView = %GraphView
 @onready var graph_toolbar: GraphToolbar = %GraphToolbar
 @onready var layers_panel: LayersPanel = $"Margin/MainVBox/Content/SidePanel/LayersSplit/LayersPanel"
 @onready var minimum_room_distance_spinbox: SpinBox = %MinimumRoomDistanceSpinBox
@@ -61,13 +57,13 @@ func _ready() -> void:
 	var config := ConfigFile.new()
 	config.load("res://addons/edgar.godot/plugin.cfg")
 	version_label.text = "v" + config.get_value("plugin", "version")
-	graph_toolbar.setup(edgar_graph_edit)
+	graph_toolbar.setup(graph_view)
 	graph_toolbar.focus_toggled.connect(_toggle_graph_focus)
 	_apply_theme()
 	_update_visibility()
 	open_button.get_popup().id_pressed.connect(_on_open_menu_id_pressed)
 	layers_panel.layers_changed.connect(_on_layers_changed)
-	edgar_graph_edit.settings_changed.connect(_refresh_settings)
+	graph_view.settings_changed.connect(_refresh_settings)
 	minimum_room_distance_spinbox.value_changed.connect(_on_room_distance_changed)
 	repeat_default_option.item_selected.connect(_on_repeat_default_changed)
 	repeat_override_option.item_selected.connect(_on_repeat_override_changed)
@@ -124,8 +120,8 @@ func _apply_theme() -> void:
 
 
 func open_resource(resource: Resource) -> void:
-	edgar_graph_edit.graph_resource = resource
-	if edgar_graph_edit.graph_resource != resource:
+	graph_view.graph_resource = resource
+	if graph_view.graph_resource != resource:
 		return
 	if not resource.resource_path in open_files:
 		open_files.append(resource.resource_path)
@@ -135,7 +131,7 @@ func open_resource(resource: Resource) -> void:
 
 
 func _refresh_settings() -> void:
-	var data := edgar_graph_edit.document.data
+	var data := graph_view.document.data
 	layers_panel.refresh(data.layers, data.layer_names)
 	minimum_room_distance_spinbox.set_value_no_signal(data.minimum_room_distance)
 	repeat_default_option.select(int(data.room_template_repeat_mode_default) + 1)
@@ -143,7 +139,7 @@ func _refresh_settings() -> void:
 
 
 func _update_visibility() -> void:
-	var has_resource: bool = edgar_graph_edit.graph_resource != null
+	var has_resource: bool = graph_view.graph_resource != null
 	banner.visible = not has_resource
 	content.visible = has_resource
 	save_all_button.disabled = not has_resource
@@ -153,7 +149,7 @@ func _update_visibility() -> void:
 func _toggle_graph_focus(enabled: bool) -> void:
 	$Margin/MainVBox/Content/SidePanel.visible = not enabled
 	await get_tree().process_frame
-	edgar_graph_edit.frame_graph()
+	graph_view.frame_graph()
 
 
 func _refresh_files_list() -> void:
@@ -162,17 +158,17 @@ func _refresh_files_list() -> void:
 	for path: String in open_files:
 		if not query.is_empty() and query not in path.to_lower():
 			continue
-		var index := item_list.add_item(path.get_file(), EdgarIcon)
+		var index := item_list.add_item(path.get_file(), GRAPH_ICON)
 		item_list.set_item_metadata(index, path)
 		item_list.set_item_tooltip(index, path)
-		if edgar_graph_edit.graph_resource and path == edgar_graph_edit.graph_resource.resource_path:
+		if graph_view.graph_resource and path == graph_view.graph_resource.resource_path:
 			item_list.select(index)
 
 
 func _on_layers_changed(layers: Array, names: Array, deleted: int) -> void:
-	if edgar_graph_edit.document:
-		edgar_graph_edit.document.set_layers(layers, names, deleted)
-		edgar_graph_edit.save_current_graph()
+	if graph_view.document:
+		graph_view.document.set_layers(layers, names, deleted)
+		graph_view.save_current_graph()
 
 
 func _on_room_distance_changed(value: float) -> void:
@@ -188,9 +184,9 @@ func _on_repeat_override_changed(index: int) -> void:
 
 
 func _change_setting(key: String, value: int) -> void:
-	if edgar_graph_edit.document:
-		edgar_graph_edit.document.set_option(key, value)
-		edgar_graph_edit.save_current_graph()
+	if graph_view.document:
+		graph_view.document.set_option(key, value)
+		graph_view.save_current_graph()
 
 
 func _on_property_collapse_toggle() -> void:
@@ -202,8 +198,8 @@ func _on_property_collapse_toggle() -> void:
 
 func save_all() -> void:
 	# Inactive graphs have already been saved when switching files.
-	if edgar_graph_edit.graph_resource:
-		edgar_graph_edit.save_current_graph()
+	if graph_view.graph_resource:
+		graph_view.save_current_graph()
 	# After saving all, refresh
 	_refresh_files_list()
 
@@ -218,23 +214,23 @@ func close_file(path: String) -> void:
 	# Godot may clear resource_path when a file is deleted externally,
 	# so we also treat a resource with an empty path as "current" during deletion.
 	var is_current := false
-	if edgar_graph_edit.graph_resource != null:
-		var current_path := edgar_graph_edit.graph_resource.resource_path
+	if graph_view.graph_resource != null:
+		var current_path := graph_view.graph_resource.resource_path
 		if current_path == path:
 			is_current = true
 		elif current_path.is_empty() and file_deleted:
 			is_current = true
 
-	if is_current and not file_deleted and not edgar_graph_edit.save_current_graph():
+	if is_current and not file_deleted and not graph_view.save_current_graph():
 		return
 	open_files.erase(path)
-	edgar_graph_edit.forget_graph(path)
+	graph_view.forget_graph(path)
 	if file_deleted:
-		edgar_graph_edit.set_skip_save(true)
+		graph_view.set_skip_save(true)
 
 	# Switch if this was the current file, or if the file was deleted externally
 	# and graph_resource is already null (Godot may clear it before filesystem_changed)
-	if is_current or (file_deleted and edgar_graph_edit.graph_resource == null):
+	if is_current or (file_deleted and graph_view.graph_resource == null):
 		if open_files.size() > 0:
 			var next_index := mini(index, open_files.size() - 1)
 			var next_path: String = open_files[next_index]
@@ -242,11 +238,11 @@ func close_file(path: String) -> void:
 			if resource and resource.has_meta("is_edgar_graph"):
 				open_resource(resource)
 		else:
-			edgar_graph_edit.graph_resource = null
+			graph_view.graph_resource = null
 			layers_panel.refresh()
 
 	if file_deleted:
-		edgar_graph_edit.set_skip_save(false)
+		graph_view.set_skip_save(false)
 
 	_refresh_files_list()
 	_update_visibility()
@@ -262,7 +258,7 @@ func _on_filesystem_changed() -> void:
 		close_file(path)
 
 	# Fallback: if current resource was invalidated and we still have open files, open the first one
-	if edgar_graph_edit.graph_resource == null and open_files.size() > 0:
+	if graph_view.graph_resource == null and open_files.size() > 0:
 		var next_path: String = open_files[0]
 		var resource := load(next_path)
 		if resource and resource.has_meta("is_edgar_graph"):
@@ -309,9 +305,9 @@ func _on_open_button_about_to_popup() -> void:
 
 func _on_open_menu_id_pressed(id: int) -> void:
 	match id:
-		OPEN_OPEN:
+		OpenAction.FILE:
 			open_dialog.popup_centered()
-		OPEN_QUICK:
+		OpenAction.QUICK:
 			_build_quick_open()
 			quick_open_dialog.popup_centered()
 
@@ -320,8 +316,8 @@ func _on_open_menu_id_pressed(id: int) -> void:
 func _build_open_menu() -> void:
 	var menu := open_button.get_popup()
 	menu.clear()
-	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Open...", OPEN_OPEN)
-	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Quick Open...", OPEN_QUICK)
+	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Open...", OpenAction.FILE)
+	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Quick Open...", OpenAction.QUICK)
 
 
 
@@ -351,7 +347,7 @@ func _on_quick_open_filter_changed(new_text: String) -> void:
 	for path in _quick_paths:
 		var caption := path.trim_prefix("res://").trim_suffix(".edgar-graph")
 		if query.is_empty() or query in caption.to_lower():
-			var index := quick_open_list.add_item(caption, EdgarIcon)
+			var index := quick_open_list.add_item(caption, GRAPH_ICON)
 			quick_open_list.set_item_metadata(index, path)
 	if quick_open_list.item_count > 0:
 		quick_open_list.select(0)
@@ -461,9 +457,9 @@ func _on_filter_edit_text_changed(_new_text: String) -> void:
 
 
 func _on_files_popup_menu_id_pressed(id: int) -> void:
-	if edgar_graph_edit.graph_resource == null:
+	if graph_view.graph_resource == null:
 		return
-	var current_path: String = edgar_graph_edit.graph_resource.resource_path
+	var current_path: String = graph_view.graph_resource.resource_path
 
 	match id:
 		0:  # Close

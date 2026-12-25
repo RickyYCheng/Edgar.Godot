@@ -10,9 +10,9 @@ signal settings_changed
 const GraphDocument := preload("graph_document.gd")
 const CorridorProjection := preload("corridor_projection.gd")
 const CorridorHandles := preload("corridor_handles.gd")
-const GraphNodeView := preload("edgar_graph_node.gd")
+const GraphNodeView := preload("graph_node_view.gd")
 const RoomInspector := preload("room_inspector.gd")
-const ROOM := preload("EdgarGraphNode.tscn")
+const ROOM_SCENE := preload("graph_node_view.tscn")
 
 @onready var graph_edit: GraphEdit = $GraphEdit
 @onready var handles: CorridorHandles = $GraphEdit/Corridors
@@ -151,7 +151,7 @@ func _sync_canvas() -> void:
 		var node: GraphNodeView = graph_nodes.get(key)
 		if not node:
 			changed = true
-			node = ROOM.instantiate()
+			node = ROOM_SCENE.instantiate()
 			# Imported room IDs are data. They need not be valid Godot node paths.
 			node.name = key.validate_node_name()
 			graph_edit.add_child(node, true)

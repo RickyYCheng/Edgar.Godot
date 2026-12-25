@@ -11,7 +11,7 @@ signal rename_pressed(layer_index: int, new_name: String)
 signal delete_pressed(layer_index: int)
 
 const LayerFileRow := preload("layer_file_row.gd")
-const FileRowScene = preload("res://addons/edgar.godot/views/layer_file_row.tscn")
+const FILE_ROW_SCENE := preload("layer_file_row.tscn")
 
 @onready var name_label: Label = $"SectionVBox/Header/HeaderHBox/NameLabel"
 @onready var rename_edit: LineEdit = $"SectionVBox/Header/HeaderHBox/RenameEdit"
@@ -73,7 +73,7 @@ func setup(p_layer_index: int, layer_name: String, files: Array) -> void:
 	# Create file rows
 	for j in range(files.size()):
 		var path: String = files[j]
-		var row: LayerFileRow = FileRowScene.instantiate()
+		var row: LayerFileRow = FILE_ROW_SCENE.instantiate()
 		files_vbox.add_child(row)
 		row.setup(layer_index, j, path, FileAccess.file_exists(path))
 		row.browse_pressed.connect(_on_row_browse)

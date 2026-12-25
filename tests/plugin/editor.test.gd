@@ -1,8 +1,11 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 extends VestTest
 
-const GraphView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_edit.gd")
-const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/edgar_graph_node.gd")
-const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn")
+const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view.gd")
+const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/graph_node_view.gd")
+const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
 const ROOM := preload("res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn")
 const Palette := preload("res://addons/edgar.godot/colors.gd")
 
@@ -159,7 +162,7 @@ func test_template_bakes_in_room_coordinates_and_generates() -> void:
 
 
 func test_graph_import_validation_and_document_round_trip() -> void:
-	var importer := preload("res://addons/edgar.godot/edgar_graph_importer.gd")
+	var importer := preload("res://addons/edgar.godot/graph_importer.gd")
 	var document := {
 		"nodes": _level().get_meta("nodes"),
 		"edges": [{"from_node": "A", "to_node": "B"}],
@@ -195,21 +198,27 @@ func test_graph_import_validation_and_document_round_trip() -> void:
 
 
 func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
-	var public_names := []
+	var public_types: Array[Script] = [
+		EdgarGraphResource, EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
+		EdgarRoomTransform2D, EdgarRoomInterest, EdgarLayoutGrid,
+		EdgarDesigner2D, EdgarAnchor2D, EdgarBoundary2D, EdgarDoor2D,
+		EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogCodec, EdgarFogSync, EdgarFogOfWar2D,
+	]
+	var registered := {}
 	for entry in ProjectSettings.get_global_class_list():
 		var path: String = entry.path
 		expect_not(path.begins_with("res://examples/"), path)
-		if not path.begins_with("res://addons/edgar.godot/") or "/kernel/" in path:
-			continue
-		var global: String = entry["class"]
+		if path.begins_with("res://addons/edgar.godot/") and "/kernel/" not in path:
+			registered[String(entry["class"])] = path
+	for type in public_types:
+		var global := String(type.get_global_name())
 		expect(global.begins_with("Edgar"), global)
-		expect_not("/views/" in path, path)
-		public_names.append(global)
-	for type in [EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogCodec, EdgarFogSync,
-			EdgarLayoutGrid, EdgarLoadableRenderer2D, EdgarFogOfWar2D]:
-		expect(type.get_global_name() in public_names)
-	for path in ["edgar_fog_mask.gd", "edgar_fog_sight.gd"]:
-		var helper: Script = load("res://addons/edgar.godot/fog_of_war/" + path)
-		expect_equal(helper.get_global_name(), &"")
+		expect_equal(registered.get(global), type.resource_path)
+		var stem := global.trim_suffix("2D").to_snake_case()
+		if global.ends_with("2D"):
+			stem += "_2d"
+		expect_equal(type.resource_path.get_file(), stem + ".gd")
+		registered.erase(global)
+	expect_empty(registered)
 	expect_equal(load("uid://nmm371y0kjra"), EdgarFogOfWar2D)
 	expect_equal(load("uid://cjess7w71ko5d"), EdgarLoadableRenderer2D)

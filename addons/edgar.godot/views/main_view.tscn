@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://c8f1yuu8m0ty"]
 
 [ext_resource type="Script" uid="uid://d25v8oqrem2pm" path="res://addons/edgar.godot/views/main_view.gd" id="1_main"]
-[ext_resource type="PackedScene" uid="uid://bgvssxmr2slqt" path="res://addons/edgar.godot/views/graph_edit/EdgarGraphEdit.tscn" id="2_edit"]
+[ext_resource type="PackedScene" path="res://addons/edgar.godot/views/graph_edit/graph_view.tscn" id="2_edit"]
 [ext_resource type="Script" uid="uid://bfuk5g54kj6ib" path="res://addons/edgar.godot/views/layers_panel.gd" id="3_layers"]
 [ext_resource type="Script" uid="uid://ba6fnbr5nt5t1" path="res://addons/edgar.godot/views/graph_edit/graph_toolbar.gd" id="4_toolbar"]
 
@@ -285,7 +285,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 4.0
 
-[node name="EdgarGraphEdit" parent="Margin/MainVBox/Content/EditorArea" unique_id=2083538060 instance=ExtResource("2_edit")]
+[node name="GraphView" parent="Margin/MainVBox/Content/EditorArea" unique_id=2083538060 instance=ExtResource("2_edit")]
 unique_name_in_owner = true
 layout_mode = 1
 
