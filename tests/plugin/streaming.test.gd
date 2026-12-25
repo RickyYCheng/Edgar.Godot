@@ -45,6 +45,72 @@ func test_same_frame_reload_rename_and_name_collision() -> void:
 	host.free()
 
 
+func test_unloading_saves_live_payload_once_before_detach_and_can_restore_it() -> void:
+	var chunk := Chunk.new()
+	chunk.payload_scene = _scene()
+	Vest.get_tree().root.add_child(chunk)
+	var saved := []
+	var releases := []
+	chunk.content_unloading.connect(func(root):
+		expect_equal(root, chunk.payload)
+		expect_equal(root.get_parent(), chunk)
+		expect_equal(chunk.tile_map_layers, [root.get_node("Rooms/Floor")])
+		saved.append(root.position)
+		chunk.unload_content()
+		expect_not(chunk.load_content())
+	)
+	chunk.content_unloaded.connect(func():
+		expect_equal(chunk.payload, null)
+		expect_empty(chunk.tile_map_layers)
+		releases.append(true)
+	)
+	chunk.content_loaded.connect(func(root):
+		if not saved.is_empty():
+			root.position = saved.back()
+	)
+	expect(chunk.load_content())
+	chunk.payload.position = Vector2(7, 9)
+	chunk.unload_delay = 1.0
+	chunk.unload_clock = Chunk.UnloadClock.MANUAL
+	chunk.refresh_for_positions([])
+	chunk.advance_unload(0.8)
+	expect_empty(saved)
+	chunk.advance_unload(0.2)
+	expect_equal(saved, [Vector2(7, 9)])
+	expect(chunk.load_content())
+	expect_equal(chunk.payload.position, Vector2(7, 9))
+	chunk.payload_scene = _scene()
+	expect_equal(saved.size(), 2)
+	expect(chunk.load_content())
+	chunk.payload.free()
+	expect_equal(saved.size(), 2)
+	expect_equal(releases.size(), 3)
+	chunk.free()
+
+
+func test_unloading_listener_can_take_ownership_of_the_live_instance() -> void:
+	var chunk := Chunk.new()
+	chunk.payload_scene = _scene()
+	Vest.get_tree().root.add_child(chunk)
+	expect(chunk.load_content())
+	var instance := chunk.payload
+	chunk.content_unloading.connect(chunk.remove_child, CONNECT_ONE_SHOT)
+	chunk.unload_content()
+	expect_not(instance.is_queued_for_deletion())
+	expect_equal(instance.get_parent(), null)
+	expect_empty(chunk.tile_map_layers)
+	instance.free()
+	var permanent := TileMapLayer.new()
+	chunk.add_child(permanent)
+	chunk.tile_map_layers.append(permanent)
+	expect(chunk.load_content())
+	chunk.content_unloading.connect(func(root): root.free(), CONNECT_ONE_SHOT)
+	chunk.unload_content()
+	expect_equal(chunk.payload, null)
+	expect_equal(chunk.tile_map_layers, [permanent])
+	chunk.free()
+
+
 func test_bad_paths_are_atomic_and_recoverable() -> void:
 	var host := EdgarLoadableRenderer2D.new()
 	var failures := []

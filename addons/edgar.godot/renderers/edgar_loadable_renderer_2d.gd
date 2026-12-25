@@ -14,6 +14,9 @@ enum Interest { TARGET = 1, REGION = 2, VIEWPORT = 4, AREA = 8, MANUAL = 16 }
 enum UnloadClock { GAME, REAL_TIME, MANUAL }
 
 signal content_loaded(payload: Node)
+## Save local state while the renderer still owns the payload and its layers.
+## External removal bypasses this hook. Use content_unloaded for cleanup.
+signal content_unloading(payload: Node)
 signal content_unloaded
 signal load_failed(reason: String)
 
@@ -486,13 +489,20 @@ func _unmount_content() -> void:
 		return
 	_changing = true
 	var instance := payload
-	_payload = null
-	for layer in _owned_layers:
-		tile_map_layers.erase(layer)
-	_owned_layers.clear()
 	if instance and instance.get_parent() == self:
+		content_unloading.emit(instance)
+	_payload = null
+	# A listener can take or free the scene. Erasing a freed object by value
+	# fails Godot's typed-array validation, so remove stale entries by index.
+	for i in range(tile_map_layers.size() - 1, -1, -1):
+		var layer := tile_map_layers[i]
+		if not is_instance_valid(layer) or layer in _owned_layers:
+			tile_map_layers.remove_at(i)
+	_owned_layers.clear()
+	if is_instance_valid(instance) and instance.get_parent() == self:
 		remove_child(instance)
-		instance.queue_free()
+		if is_instance_valid(instance):
+			instance.queue_free()
 	_changing = false
 	content_unloaded.emit()
 
