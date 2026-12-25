@@ -20,9 +20,11 @@ func _viewport(label: String) -> SubViewport:
 	return branch
 
 
-func _peer(label: String, page: int) -> Node:
+func _peer(label: String, page: int, omit: Array[NodePath] = []) -> Node:
 	var branch := _viewport(label)
 	var game: Node = load(Guide.SCENES[page]).instantiate()
+	for path in omit:
+		game.get_node(path).free()
 	branch.add_child(game)
 	return game
 
@@ -224,6 +226,45 @@ func test_late_join_masks_positions_keys_and_authority_on_reroll() -> void:
 	_release_peers(host, guest)
 
 
+func test_a_host_without_views_can_publish_to_a_map_only_guest() -> void:
+	var host := _peer("Server", 1, [^"World/Fog", ^"Minimap/Veil"])
+	var guest := _peer("Client", 1, [^"World/Fog"])
+	expect_not(host.chart.fogged)
+	expect(guest.chart.fogged)
+	expect_not("F BRUSH" in guest.hud.hints)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return _equal_fog(host, guest)))
+		expect_equal(guest.chart.veil.field, guest.fog.field)
+		expect_equal(host.sync.field, host.fog.field)
+		host._generate(7)
+		expect(await _wait_for(func(): return host.party.map_ready and _equal_fog(host, guest)))
+		expect_equal(guest.chart.veil.field, guest.fog.field)
+		expect_equal(guest.fog.state_at(guest.cell), EdgarFogGrid.State.VISIBLE)
+	_release_peers(host, guest)
+
+
+func test_replication_of_player_cells_can_drive_local_sight_without_a_fog_transport() -> void:
+	var host := _peer("Server", 1, [^"FogSync"])
+	var guest := _peer("Client", 1, [^"FogSync", ^"Minimap/Veil"])
+	_walk(host, host.vault.centers.Gallery)
+	host.fog.field.paint_circle(Vector2i.ZERO)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect_equal(guest.fog.world_view.field, guest.fog.field)
+		expect_equal(guest.fog.state_at(host.cell), EdgarFogGrid.State.VISIBLE)
+		expect_equal(guest.fog.state_at(guest.cell), EdgarFogGrid.State.VISIBLE)
+		expect_equal(guest.fog.field.state_at(Vector2i.ZERO), EdgarFogGrid.State.HIDDEN)
+		expect_not(_equal_fog(host, guest))
+		expect_not(guest.chart.fogged)
+		guest._step(Vector2i.RIGHT)
+		expect(await _wait_for(func(): return not guest.party.waiting))
+		expect_equal(guest.fog.state_at(host.remote_cell), EdgarFogGrid.State.VISIBLE)
+	_release_peers(host, guest)
+
+
 func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> void:
 	var host := _peer("Server", 1)
 	var guest := _peer("Client", 1)
@@ -324,7 +365,7 @@ func test_guest_can_continue_offline_and_host_after_server_disconnects() -> void
 		var position: Vector2i = guest.cell
 		guest._step(Vector2i.DOWN)
 		expect_equal(guest.cell, position + Vector2i.DOWN)
-		expect_equal(guest.fog.field.state_at(guest.cell - guest.fog_origin), EdgarFogGrid.State.VISIBLE)
+		expect_equal(guest.fog.field.state_at(guest.cell - guest.fog.origin), EdgarFogGrid.State.VISIBLE)
 		guest._generate(16)
 		expect(await _join(guest, host))
 		expect(await _wait_for(func(): return _equal_fog(guest, host)))

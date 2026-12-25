@@ -11,9 +11,9 @@ const Party := preload("party.gd")
 const RETRY_MS := 500
 
 @export var party: Party
-@export var source: EdgarFogOfWar2D
 @onready var sync: EdgarFogSync = get_parent()
 
+var field: EdgarFogGrid
 var pending_request := false
 var transfer := ""
 var _next_retry := 0
@@ -44,7 +44,7 @@ func _reset() -> void:
 func _begin() -> void:
 	# Both sides have verified the same walkable map. Even manual mode
 	# starts with a complete snapshot before sending any deltas.
-	sync.bind_field(source.field, party.generation, party.hosting)
+	sync.bind_field(field, party.generation, party.hosting)
 	_schedule()
 	if party.hosting:
 		sync.flush()

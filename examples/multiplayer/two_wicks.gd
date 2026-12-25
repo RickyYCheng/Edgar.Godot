@@ -61,7 +61,7 @@ func _reset_patrol() -> void:
 
 func _can_draw(at: Vector2i, epoch: int) -> bool:
 	return epoch == generation and rooms.active.has(vault.floor_map.room_at(at)) \
-			and fog.field.state_at(at - fog_origin) == EdgarFogGrid.State.VISIBLE
+			and fog.state_at(at) == EdgarFogGrid.State.VISIBLE
 
 
 func _joining() -> void:

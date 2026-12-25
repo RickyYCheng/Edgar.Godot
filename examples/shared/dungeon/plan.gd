@@ -16,7 +16,7 @@ const PAPER := Color("1c1821")
 @onready var pins: Node2D = $Pins
 
 var fogged: bool:
-	get: return veil != null
+	get: return is_instance_valid(veil)
 var companion := Vector2.INF:
 	set(value):
 		if companion != value:
@@ -42,6 +42,8 @@ func bind_sight(field: EdgarFogGrid, origin: Vector2i) -> void:
 
 
 func _fit_veil() -> void:
+	if not fogged:
+		return
 	veil.position = project(_origin)
 	veil.scale = (project(Vector2.ONE) - project(Vector2.ZERO)) / veil.tile_size
 

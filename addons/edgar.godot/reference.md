@@ -108,6 +108,8 @@ Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for 
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
+In Lantern Light and Two Wicks, [TeamSight](../../examples/shared/dungeon/team_sight.gd) owns the field. **World/Fog** and **Minimap/Veil** are independent views. Keep **FogSync** for shared history, or remove it on both peers to compute sight locally from replicated player positions. Local history starts when the guest joins.
+
 For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. [The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
 
 Use `EdgarFogBrush` without a node to map arbitrary coordinates to a mask. Choose its resolution independently of the level. For a team, start one pass and paint each player's motion and sight.

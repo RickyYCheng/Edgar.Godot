@@ -4,19 +4,18 @@
 extends "../dungeon/dungeon.gd"
 ## Host movement and guest input for the two-player dungeon examples.
 
+const TeamSight := preload("../dungeon/team_sight.gd")
 const Party := preload("party.gd")
 const FogChannel := preload("fog_channel.gd")
 
 @onready var party: Party = $Party
 @onready var companion := $World/Rook
-@onready var fog: EdgarFogOfWar2D = get_node_or_null("World/Fog")
+@onready var fog: TeamSight = get_node_or_null("TeamSight")
 @onready var channel: FogChannel = get_node_or_null("FogSync/Channel")
 @onready var sync: EdgarFogSync = get_node_or_null("FogSync")
 
 var remote_cell := Vector2i.ZERO
-var fog_origin := Vector2i.ZERO
 
-var _brush: Shader
 var _remote_step := Vector2i.ZERO
 var _remote_cooldown := 0.0
 var _snap_next := false
@@ -31,8 +30,6 @@ func _ready() -> void:
 	party.move_requested.connect(_request)
 	party.map_received.connect(_receive_map)
 	party.state_received.connect(_receive_state)
-	if fog and fog.material is ShaderMaterial:
-		_brush = fog.material.shader
 	if channel:
 		channel.status_changed.connect(_guide)
 	super()
@@ -43,13 +40,12 @@ func _place() -> void:
 	remote_cell = cell + Vector2i.RIGHT
 	companion.place(Vault.pixel(remote_cell) + FEET)
 	if fog:
-		# Include chains and hanging decorations outside the floor.
-		var bounds := vault.floor_map.bounds.grow(5)
-		fog_origin = bounds.position
-		fog.position = Vector2(fog_origin * Vault.TILE)
-		fog.field = EdgarFogGrid.new(bounds.size)
-		chart.bind_sight(fog.field, fog_origin)
-	_players_changed()
+		fog.build(vault)
+		if channel:
+			channel.field = fog.field
+	# Guests receive the authoritative cells after the layout is verified.
+	if not party.guest:
+		_players_changed()
 
 
 func _start(host: bool) -> void:
@@ -131,16 +127,16 @@ func _receive_state(host: Vector2i, other: Vector2i, keys: int, won: bool, ack: 
 
 
 func _players_changed() -> void:
-	if not fog or party.guest:
+	if not fog or (party.guest and channel):
 		return
 	var observers: Array[Vector2i] = [cell]
 	if companion.visible:
 		observers.append(remote_cell)
-	vault.update_sight(fog.field, observers, fog_origin, fog.vision_radius)
+	fog.observe(observers)
 
 
 func walk_to(destination: Vector2i) -> void:
-	if fog and fog.field.state_at(destination - fog_origin) == EdgarFogGrid.State.HIDDEN:
+	if fog and fog.state_at(destination) == EdgarFogGrid.State.HIDDEN:
 		_clear_route()
 		return
 	super(destination)
@@ -155,8 +151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_J: _start(false)
 			KEY_C: party.close()
 			KEY_F:
-				if _brush:
-					fog.material.shader = EdgarFogOfWar2D.DEFAULT_SHADER if fog.material.shader == _brush else _brush
+				if fog:
+					fog.toggle_brush()
 			KEY_T:
 				if sync and not party.guest:
 					sync.timing = (int(sync.timing) + 1) % 3 as EdgarFogSync.Timing
@@ -213,7 +209,7 @@ func _process(delta: float) -> void:
 
 func _guide() -> void:
 	super()
-	if _brush and _brush != EdgarFogOfWar2D.DEFAULT_SHADER:
+	if fog and fog.has_brush:
 		hud.hints.insert(2, "F BRUSH")
 	var info := PackedStringArray()
 	if not _status.is_empty():

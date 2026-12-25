@@ -53,6 +53,7 @@ func test_only_the_scenes_demonstrating_a_feature_mount_its_nodes() -> void:
 		expect_equal(root.has_node("Party"), coop, path)
 		expect_equal(root.has_node("World/Rook"), coop, path)
 		expect_equal(root.has_node("World/Fog"), sight, path)
+		expect_equal(root.has_node("TeamSight"), sight, path)
 		expect_equal(root.has_node("FogSync/Channel"), sight, path)
 		expect_equal(root.has_node("Minimap/Veil"), sight, path)
 		expect_equal(root.has_node("Spawner"), demo == "two_wicks", path)

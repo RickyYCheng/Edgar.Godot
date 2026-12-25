@@ -282,16 +282,18 @@ func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> v
 func test_lantern_radius_and_brush_are_local_to_each_scene() -> void:
 	var first := _start(1)
 	var second := _start(1)
-	var original: Shader = second.fog.material.shader
-	expect_not_equal(first.fog.material, second.fog.material)
-	first.fog.vision_radius = 1
-	first._generate(first.edgar_renderer.seed)
+	var original: Shader = second.fog.world_view.material.shader
+	expect_not_equal(first.fog.world_view.material, second.fog.world_view.material)
 	var point: Vector2i = first.cell + Vector2i.RIGHT * 2
-	expect_equal(first.fog.field.state_at(point - first.fog_origin), EdgarFogGrid.State.HIDDEN)
-	expect_equal(second.fog.field.state_at(point - second.fog_origin), EdgarFogGrid.State.VISIBLE)
+	expect_equal(first.fog.state_at(point), EdgarFogGrid.State.VISIBLE)
+	first.fog.vision_radius = 1
+	expect_equal(first.fog.state_at(point), EdgarFogGrid.State.EXPLORED)
+	first._generate(first.edgar_renderer.seed)
+	expect_equal(first.fog.state_at(point), EdgarFogGrid.State.HIDDEN)
+	expect_equal(second.fog.state_at(point), EdgarFogGrid.State.VISIBLE)
 	_press(first, KEY_F)
-	expect_equal(first.fog.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
-	expect_equal(second.fog.material.shader, original)
+	expect_equal(first.fog.world_view.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
+	expect_equal(second.fog.world_view.material.shader, original)
 	first.free()
 	second.free()
 
@@ -300,16 +302,16 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 	var game := _start(1)
 	var grid: EdgarFogGrid = game.fog.field
 	var before := EdgarFogCodec.new().encode(grid)
-	expect_equal(grid.state_at(game.cell - game.fog_origin), EdgarFogGrid.State.VISIBLE)
+	expect_equal(grid.state_at(game.cell - game.fog.origin), EdgarFogGrid.State.VISIBLE)
 	game.walk_to(game.vault.keys[0])
 	expect_empty(game.trail.route)
 	_press(game, KEY_F)
-	expect_equal(game.fog.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
+	expect_equal(game.fog.world_view.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
 	_press(game, KEY_F)
-	expect_equal(game.fog.material.shader, preload("res://examples/shared/dungeon/charcoal.gdshader"))
+	expect_equal(game.fog.world_view.material.shader, preload("res://examples/shared/dungeon/charcoal.gdshader"))
 	expect_equal(before, EdgarFogCodec.new().encode(grid))
 	_walk(game, game.vault.centers.Gallery)
-	expect_equal(grid.state_at(game.vault.entry - game.fog_origin), EdgarFogGrid.State.EXPLORED)
+	expect_equal(grid.state_at(game.vault.entry - game.fog.origin), EdgarFogGrid.State.EXPLORED)
 	game.free()
 
 
@@ -319,14 +321,14 @@ func test_minimap_projects_cell_fog_and_forgets_only_on_a_fresh_run() -> void:
 		var chart: EdgarMinimap2D = game.chart
 		var veil: EdgarFogOfWar2D = game.chart.veil
 		var field: EdgarFogGrid = game.fog.field
-		var origin: Vector2i = game.fog_origin
+		var origin: Vector2i = game.fog.origin
 		var entry: Vector2i = game.vault.entry
 		var forge: Vector2i = game.vault.centers.Forge
 		var initial := field.snapshot()
 		expect_equal(veil.field, field)
 		expect_equal(veil.partition_size, Vector2i(2, 2))
 		expect_equal(veil.display_field.size, (field.size + Vector2i.ONE) / 2)
-		expect_equal(game.fog.display_field, field)
+		expect_equal(game.fog.world_view.display_field, field)
 		expect(veil.is_visible_in_tree())
 		chart.cell_pressed.emit(Vector2(forge) + Vector2(0.5, 0.5))
 		expect_empty(game.trail.route)
@@ -377,8 +379,8 @@ func test_minimap_hides_the_far_end_of_a_partially_seen_hall() -> void:
 	var far_end := entry + Vector2i(9, 0)
 	var map: EdgarLayoutGrid = game.vault.floor_map
 	expect_equal(map.room_at(near_end), map.room_at(far_end))
-	expect_equal(game.chart.veil.field.state_at(near_end - game.fog_origin), EdgarFogGrid.State.VISIBLE)
-	expect_equal(game.chart.veil.field.state_at(far_end - game.fog_origin), EdgarFogGrid.State.HIDDEN)
+	expect_equal(game.chart.veil.field.state_at(near_end - game.fog.origin), EdgarFogGrid.State.VISIBLE)
+	expect_equal(game.chart.veil.field.state_at(far_end - game.fog.origin), EdgarFogGrid.State.HIDDEN)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		var frame := game.get_viewport().get_texture().get_image()
