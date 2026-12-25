@@ -17,10 +17,12 @@ signal schedule_changed
 ## A missing baseline or gap requires a fresh snapshot from the publisher.
 signal snapshot_needed
 
-const MAGIC := 0x31534645 # EFS1
-const HEADER := 20
-const FULL := 1 << 31
-const MAX_FRAME := 72 * 1024 * 1024
+const FogPackets := preload("fog_packets.gd")
+const Outgoing := FogPackets.Outgoing
+const MAGIC := FogPackets.MAGIC
+const HEADER := FogPackets.HEADER
+const FULL := FogPackets.FULL
+const MAX_FRAME := FogPackets.MAX_FRAME
 
 @export var codec: EdgarFogCodec = EdgarFogCodec.new():
 	set(value):
@@ -52,7 +54,7 @@ const MAX_FRAME := 72 * 1024 * 1024
 ## Includes this node's fragment header. Reserve space for your transport.
 @export_range(64, 60000, 1, "suffix:B") var max_packet_bytes := 1000:
 	set(value):
-		max_packet_bytes = clampi(value, 64, 60000)
+		max_packet_bytes = clampi(value, 64, FogPackets.MAX_PACKET)
 
 ## Budget for all fragments emitted by packet_ready, including headers.
 ## Zero sends immediately. Positive values use monotonic elapsed time.
@@ -78,8 +80,9 @@ var transmitting: bool:
 
 var _field: EdgarFogGrid
 var _stream := 0
-var _binding := 0
 var _publishing := false
+var _source_version := 0
+var _encoding := false
 var _sending := false
 var _requested := false
 var _outgoing: Outgoing
@@ -91,11 +94,9 @@ var _full := false
 var _dirty: Dictionary[Vector2i, Rect2i] = {}
 var _elapsed := 0.0
 var _sent: EdgarFogGrid.Baseline
-var _has_baseline := false
-var _awaiting_snapshot := false
-var _incoming := PackedByteArray()
-var _incoming_revision := 0
-var _incoming_size := 0
+var _reader: FogPackets.Incoming
+var _receiving := false
+var _queued: Array[PackedByteArray] = []
 
 
 func _init() -> void:
@@ -112,17 +113,14 @@ func _ready() -> void:
 func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 	if _field and _field.changed.is_connected(_mark):
 		_field.changed.disconnect(_mark)
-	_binding += 1
 	_field = value
 	_stream = stream_id & 0xffffffff
 	_publishing = publish and value != null
-	_has_baseline = false
-	_awaiting_snapshot = false
+	_reader = FogPackets.Incoming.new(_stream) if value and not publish else null
+	_queued.clear()
 	_revision = 0
 	_requested = false
 	_outgoing = null
-	_incoming.clear()
-	_incoming_size = 0
 	_elapsed = 0.0
 	if _publishing:
 		_field.changed.connect(_mark)
@@ -130,6 +128,7 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 
 
 func _request_full() -> void:
+	_source_version += 1
 	_sent = null
 	_dirty.clear()
 	_full = _publishing
@@ -137,6 +136,7 @@ func _request_full() -> void:
 
 
 func _mark(area: Rect2i) -> void:
+	_source_version += 1
 	if _full:
 		return
 	if _field_reset != field.reset_revision or not send_deltas:
@@ -168,7 +168,7 @@ func _process(delta: float) -> void:
 func flush(force_full := false) -> int:
 	if not _publishing:
 		return 0
-	if _sending or _outgoing:
+	if _sending or _outgoing or _encoding:
 		if force_full:
 			_request_full()
 		_requested = _full or not _dirty.is_empty()
@@ -185,16 +185,14 @@ func flush(force_full := false) -> int:
 	var areas: Array[Rect2i] = []
 	if not full:
 		areas = _dirty.values()
-	var payload: PackedByteArray
-	if full or not _sent:
-		payload = codec.encode(field, areas)
-	else:
-		var edits := _sent.changes(field, areas, EdgarFogCodec.MAX_EDITS if codec.compress else 0)
+	var edits: Array[Rect2i] = []
+	if not full and _sent:
+		edits = _sent.changes(field, areas, EdgarFogCodec.MAX_EDITS if codec.compress else 0)
 		if edits.is_empty():
 			_clear_pending()
 			return 0
-		payload = codec.encode_delta(field, areas, edits)
-	if payload.is_empty() or payload.size() > MAX_FRAME:
+	var payload := _encode(areas, edits)
+	if payload.is_empty():
 		_update_clock()
 		return 0
 	if send_deltas:
@@ -208,6 +206,18 @@ func flush(force_full := false) -> int:
 	_clear_pending()
 	_drain()
 	return total
+
+
+# A user codec can run callbacks. Never advance the baseline or stamp old
+# bytes with a new stream ID if the source changed during encoding.
+func _encode(areas: Array[Rect2i] = [], edits: Array[Rect2i] = []) -> PackedByteArray:
+	var version := _source_version
+	_encoding = true
+	var data := codec.encode(field, areas) if edits.is_empty() else codec.encode_delta(field, areas, edits)
+	_encoding = false
+	if version != _source_version or data.size() > MAX_FRAME:
+		return PackedByteArray()
+	return data
 
 
 func _clear_pending() -> void:
@@ -260,10 +270,10 @@ func _clock_usec() -> int:
 ## controls delivery. To pace a snapshot for the whole group use flush(true).
 func snapshot_packets() -> Array[PackedByteArray]:
 	var packets: Array[PackedByteArray] = []
-	if not _publishing:
+	if not _publishing or _encoding:
 		return packets
-	var data := codec.encode(field)
-	if data.is_empty() or data.size() > MAX_FRAME:
+	var data := _encode()
+	if data.is_empty():
 		return packets
 	if _full or not _dirty.is_empty():
 		# A joining reader sees the current pass. Include all pending cells
@@ -276,86 +286,42 @@ func snapshot_packets() -> Array[PackedByteArray]:
 
 
 ## No changes are visible until the entire revision is received and validated.
+## A packet supplied by a listener is queued until the current notification ends.
 func receive_packet(packet: PackedByteArray) -> bool:
-	if not field or _publishing or packet.size() <= HEADER or packet.size() > 60000:
+	if not _reader or not _reader.belongs(packet):
 		return false
-	if packet.decode_u32(0) != MAGIC or packet.decode_u32(4) != _stream:
-		return false
-	var serial := packet.decode_u32(8)
-	var size_flags := packet.decode_u32(12)
-	var length := size_flags & ~FULL
-	var offset := packet.decode_u32(16)
-	if length > MAX_FRAME or offset + packet.size() - HEADER > length:
-		return false
-	# Compare on the same 32-bit ring used by the wire header. A new
-	# reader may start from a snapshot at any revision, including zero.
-	var distance := (serial - _revision) & 0xffffffff
-	if (_has_baseline and distance == 0) or ((_has_baseline or _revision != 0) and distance >= 0x80000000):
-		return false
-	if not (size_flags & FULL) and (not _has_baseline or distance != 1):
-		return _resync()
-	if offset == 0:
-		_awaiting_snapshot = false
-		_incoming.clear()
-		_incoming_revision = serial
-		_incoming_size = size_flags
-	if serial != _incoming_revision or size_flags != _incoming_size or offset != _incoming.size():
-		return _resync()
-	_incoming.append_array(packet.slice(HEADER))
-	if _incoming.size() == length:
-		var data := _incoming
-		_incoming = PackedByteArray()
-		var binding := _binding
-		var valid := codec.apply(field, data)
-		# A field change listener may bind another map during the restore.
-		if binding != _binding:
+	if _receiving:
+		_queued.append(packet.duplicate())
+		return true
+	_receiving = true
+	var accepted := _receive(packet)
+	while not _queued.is_empty():
+		# A synchronous repair can enqueue every fragment of a large map.
+		# Drain in order without moving the rest of the queue for each packet.
+		var batch := _queued
+		var reader := _reader
+		_queued = []
+		for next in batch:
+			if reader != _reader:
+				break
+			_receive(next)
+	_receiving = false
+	return accepted
+
+
+func _receive(packet: PackedByteArray) -> bool:
+	var reader := _reader
+	var result := reader.push(packet)
+	if result == FogPackets.Result.COMPLETE:
+		var valid := codec.apply(field, reader.data)
+		# A field listener may bind a different map during the restore.
+		if reader != _reader:
 			return false
-		if not valid:
-			return _resync()
-		_revision = serial
-		_has_baseline = true
-		applied.emit(_revision)
-	return true
-
-
-func _resync() -> bool:
-	_incoming.clear()
-	_incoming_size = 0
-	_has_baseline = false
-	# All remaining fragments of a broken frame require the same snapshot.
-	if not _awaiting_snapshot:
-		_awaiting_snapshot = true
+		if valid:
+			_revision = reader.commit()
+			applied.emit(_revision)
+			return true
+		result = reader.reject()
+	if result == FogPackets.Result.NEED_SNAPSHOT:
 		snapshot_needed.emit()
-	return false
-
-
-# Encode once and materialize one packet at a time. The next revision
-# accumulates in the grid and dirty rectangles while this one is in flight.
-class Outgoing:
-	var data: PackedByteArray
-	var offset := 0
-	var step: int
-	var count: int
-	var wire_bytes: int
-	var header := PackedByteArray()
-
-	func _init(payload: PackedByteArray, stream: int, serial: int, full: bool, limit: int) -> void:
-		data = payload
-		step = limit - HEADER
-		count = (data.size() + step - 1) / step
-		wire_bytes = data.size() + count * HEADER
-		header.resize(HEADER)
-		header.encode_u32(0, MAGIC)
-		header.encode_u32(4, stream)
-		header.encode_u32(8, serial)
-		header.encode_u32(12, data.size() | (FULL if full else 0))
-
-	func next_size() -> int:
-		return HEADER + mini(step, data.size() - offset)
-
-	func take() -> PackedByteArray:
-		var packet := header.duplicate()
-		packet.encode_u32(16, offset)
-		packet.append_array(data.slice(offset, offset + step))
-		offset += packet.size() - HEADER
-		return packet
+	return result == FogPackets.Result.ACCEPTED
