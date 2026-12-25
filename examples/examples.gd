@@ -13,18 +13,8 @@ var active: Node
 var _pending := -1
 
 
-func _enter_tree() -> void:
-	# Keep RPC paths relative to this host. A peer running a scene with F6
-	# then sees the same Dungeon/Party path as one running the project.
-	get_tree().set_multiplayer(SceneMultiplayer.new(), get_path())
-
-
 func _ready() -> void:
 	_open(start_page)
-
-
-func _exit_tree() -> void:
-	get_tree().set_multiplayer(null, get_path())
 
 
 func select(page: int) -> void:

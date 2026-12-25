@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-extends MultiplayerSynchronizer
-## Reliable, on-change properties configured in the Replication dock. A new
-## reader receives the current round, including values that haven't changed.
+extends Node
+## The host writes one complete round here. A reader applies these properties
+## together after the scene's replication component has updated them.
 
 var map_seed := 0
 var generation := 0

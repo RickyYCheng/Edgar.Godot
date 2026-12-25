@@ -5,35 +5,7 @@
 [ext_resource type="Script" path="res://examples/network/party.gd" id="3"]
 [ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="4"]
 [ext_resource type="Script" path="res://examples/network/round_state.gd" id="5"]
-
-[sub_resource type="SceneReplicationConfig" id="RoundProperties"]
-properties/0/path = NodePath(".:map_seed")
-properties/0/spawn = false
-properties/0/replication_mode = 2
-properties/1/path = NodePath(".:generation")
-properties/1/spawn = false
-properties/1/replication_mode = 2
-properties/2/path = NodePath(".:layout_stamp")
-properties/2/spawn = false
-properties/2/replication_mode = 2
-properties/3/path = NodePath(".:host_cell")
-properties/3/spawn = false
-properties/3/replication_mode = 2
-properties/4/path = NodePath(".:guest_cell")
-properties/4/spawn = false
-properties/4/replication_mode = 2
-properties/5/path = NodePath(".:keys")
-properties/5/spawn = false
-properties/5/replication_mode = 2
-properties/6/path = NodePath(".:won")
-properties/6/spawn = false
-properties/6/replication_mode = 2
-properties/7/path = NodePath(".:timing")
-properties/7/spawn = false
-properties/7/replication_mode = 2
-properties/8/path = NodePath(".:moves_processed")
-properties/8/spawn = false
-properties/8/replication_mode = 2
+[ext_resource type="PackedScene" path="res://examples/network/godot/round_sync.tscn" id="6"]
 
 [node name="Dungeon" instance=ExtResource("1")]
 script = ExtResource("2")
@@ -42,11 +14,11 @@ page = 6
 [node name="Party" type="Node" parent="."]
 script = ExtResource("3")
 
-[node name="Round" type="MultiplayerSynchronizer" parent="Party"]
-root_path = NodePath(".")
-replication_config = SubResource("RoundProperties")
-visibility_update_mode = 2
+[node name="Round" type="Node" parent="Party"]
 script = ExtResource("5")
+
+[node name="Sync" parent="Party/Round" node_paths=PackedStringArray("party") instance=ExtResource("6")]
+party = NodePath("../..")
 
 [node name="FogSync" type="Node" parent="."]
 script = ExtResource("4")

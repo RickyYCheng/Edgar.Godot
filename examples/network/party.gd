@@ -14,6 +14,8 @@ signal move_requested(direction: Vector2i)
 signal state_received(host: Vector2i, guest: Vector2i, keys: int, won: bool, timing: int, acknowledged: bool)
 signal fog_received(packet: PackedByteArray)
 signal snapshot_requested
+signal rooms_requested(rooms: PackedStringArray)
+signal hit_requested
 
 const RoundState := preload("round_state.gd")
 
@@ -38,15 +40,6 @@ var map_ready := false
 var _previous: MultiplayerPeer
 var _received_generation := 0
 var _confirmed_moves := 0
-
-
-func _ready() -> void:
-	state.add_visibility_filter(_share_round)
-	state.delta_synchronized.connect(_apply_state)
-
-
-func _share_round(id: int) -> bool:
-	return hosting and paired and id == remote_id
 
 
 func start(as_host: bool) -> Error:
@@ -131,7 +124,6 @@ func _hello(remote_page: int) -> void:
 		return
 	remote_id = id
 	connected.emit()
-	state.update_visibility(id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -161,7 +153,7 @@ func send_state(host: Vector2i, other: Vector2i, keys: int, won: bool, timing: i
 		state.moves_processed += 1
 
 
-func _apply_state() -> void:
+func apply_round() -> void:
 	if not guest or generation <= 0:
 		return
 	var new_map := generation != _received_generation
@@ -190,7 +182,7 @@ func _accept_map(epoch: int) -> void:
 		map_accepted.emit()
 
 
-func accepts_input(epoch: int) -> bool:
+func _accepts_input(epoch: int) -> bool:
 	return hosting and map_ready and epoch == generation and remote_id == multiplayer.get_remote_sender_id()
 
 
@@ -202,7 +194,7 @@ func request_move(dir: Vector2i) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request_step(epoch: int, dir: Vector2i) -> void:
-	if accepts_input(epoch) and dir in EdgarLayoutGrid.STEPS:
+	if _accepts_input(epoch) and dir in EdgarLayoutGrid.STEPS:
 		move_requested.emit(dir)
 
 
@@ -224,5 +216,27 @@ func request_snapshot() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _snapshot(epoch: int) -> void:
-	if accepts_input(epoch):
+	if _accepts_input(epoch):
 		snapshot_requested.emit()
+
+
+func request_rooms(rooms: PackedStringArray) -> void:
+	if guest and map_ready:
+		_request_rooms.rpc_id(1, generation, rooms)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_rooms(epoch: int, requested: PackedStringArray) -> void:
+	if _accepts_input(epoch):
+		rooms_requested.emit(requested)
+
+
+func request_hit() -> void:
+	if guest and map_ready:
+		_request_hit.rpc_id(1, generation)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_hit(epoch: int) -> void:
+	if _accepts_input(epoch):
+		hit_requested.emit()

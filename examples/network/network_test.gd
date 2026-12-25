@@ -4,9 +4,10 @@
 extends "../dungeon/dungeon.gd"
 ## This adapter is shared by the sight, streaming and co-op demos.
 
+const Party := preload("party.gd")
 const SNAPSHOT_INTERVAL_MS := 500
 
-@onready var party := $Party
+@onready var party: Party = $Party
 @onready var sync: EdgarFogSync = $FogSync
 
 var _resync_requested := false

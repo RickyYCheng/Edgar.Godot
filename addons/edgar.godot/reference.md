@@ -72,22 +72,30 @@ Restore local state in `content_loaded(payload)`. Save it in `content_unloading(
 
 ## Multiplayer actors
 
-Keep the authority's actors under a permanent `MultiplayerSpawner` spawn path. Add a `MultiplayerSynchronizer` to each spawnable scene with its root set to the actor. In the Replication dock, mark properties such as `.:cell` and `.:health` for **Spawn** and **On Change**. A peer entering the room then receives the latest values.
-
-Add `EdgarRoomVisibility` to the authority's scene. Leave **Public Visibility** enabled and choose **Visibility Update Mode → None** for event-driven filtering. Register the actor before adding it to the spawn path.
+`EdgarRoomInterest` tracks which actors share a room with each observer. Your game supplies stable IDs, decides which rooms to allow and chooses when to send state. The same index works without nodes or a network connection.
 
 ```gdscript
-var nearby := grid.rooms_within_hops([grid.room_at(player_cell)], 1)
-$RoomVisibility.set_peer_rooms(peer_id, PackedStringArray(nearby.keys()))
-$RoomVisibility.track(actor.get_node("Sync"), grid.room_at(actor.cell))
-$Actors.add_child(actor, true)
+var interest := EdgarRoomInterest.new()
+
+func update_player(player: int, cell: Vector2i, grid: EdgarLayoutGrid) -> void:
+    var nearby := grid.rooms_within_hops([grid.room_at(cell)], 1)
+    interest.set_observer_rooms(player, PackedStringArray(nearby.keys()))
+
+func update_guard(in_doorway: bool) -> void:
+    var rooms := PackedStringArray(["Crypt"])
+    if in_doorway:
+        rooms.append("Vault")
+    interest.set_actor_rooms(&"Guard", rooms)
 ```
 
-Update the approved rooms per peer, independently of the host's camera. Call `track_rooms(sync, [from, to])` while a body spans a door and `track(sync, to)` once it clears. Existing filters still apply. `untrack(sync)` restores ordinary Godot visibility. Disconnected peers and exiting synchronizers are removed automatically. Call `clear_peers()` when replacing the map.
+- **Snapshot** `actors_for(player)` or `observers_for(actor)` at the tick you want to publish. Each ID appears once, including at doorways.
+- **Filter** one pair with `is_visible(player, actor)`. For example, a Netfox visibility filter can take `interest.is_visible.bind(&"Guard")`. Choose its update mode in Netfox.
+- **Subscribe** to `visibility_changed(player, actor, visible)` for changes in overlap. Refresh cached filters in your networking layer.
+- **Remove** an actor or observer by passing an empty room list. `clear_observers()` keeps the actors. Losing visibility leaves simulation, ownership and rollback history under your control.
 
-[Two Wicks](../../examples/network/two_wicks.gd) intersects the guest's loaded rooms with the host's allowed rooms. **U** switches between local and team loading. The host keeps simulating every bat. The guest receives only relevant replicas. A hit sends an input to the host, which checks the map, cooldown and range.
+[Two Wicks](../../examples/network/two_wicks.gd) intersects each guest request with the rooms the host allows. **U** switches between local and team loading. The host keeps simulating the bats. The [Godot spawner](../../examples/network/godot/room_spawner.gd) creates replicas with current cell and health. Replace its scene and the [round synchronizer](../../examples/network/godot/round_sync.tscn) to use another replication system.
 
-Replicate values such as `.:stats:hp` when each peer already has its own `stats` object. Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html) cannot replicate a `RefCounted` or `Resource` object directly.
+With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html), replicate a value such as `.:stats:hp` when each peer already owns a local `stats` object. Godot cannot replicate the `RefCounted` or `Resource` instance itself.
 
 ## Fog
 

@@ -4,10 +4,7 @@
 extends "network_test.gd"
 ## Room scenes, simulated bats and peer replicas have independent lifetimes.
 
-const Bat := preload("bat.gd")
-const BAT := preload("bat.tscn")
-const PATROLS := {"Entry": "Gallery", "Forge": "Crypt", "Shrine": "Library"}
-const REACH := 4
+const Patrols := preload("patrols.gd")
 const STRIKE_INTERVAL_MS := 320
 
 ## Server limit on the guest's requests, measured from either teammate.
@@ -18,10 +15,8 @@ const STRIKE_INTERVAL_MS := 320
 		if is_node_ready() and party.hosting and party.map_ready:
 			_approve_rooms()
 
-@onready var bats: Node2D = $World/Bats
+@onready var bats: Patrols = $World/Bats
 @onready var flash: Node2D = $World/Flash
-@onready var visibility: EdgarRoomVisibility = $RoomVisibility
-@onready var spawner: MultiplayerSpawner = $Spawner
 
 var _guest_rooms := PackedStringArray()
 var _pending_rooms := false
@@ -34,7 +29,9 @@ var _pulse := 0.0
 
 func _ready() -> void:
 	rooms.active_changed.connect(_schedule_rooms)
-	spawner.spawned.connect(_spawned)
+	bats.can_draw = _can_draw
+	party.rooms_requested.connect(_request_rooms)
+	party.hit_requested.connect(_strike.bind(true))
 	party.joining.connect(_joining)
 	flash.draw.connect(_draw_flash)
 	bats.child_order_changed.connect(_guide, CONNECT_DEFERRED)
@@ -49,45 +46,15 @@ func _generate(value: int) -> void:
 
 
 func _reset_patrol() -> void:
-	visibility.clear_peers()
 	_guest_rooms.clear()
 	_origins.clear()
 	_pulse = 0.0
 	flash.queue_redraw()
 	_next_hit = [0, 0]
-	for bat in bats.get_children():
-		bats.remove_child(bat)
-		bat.queue_free()
 	if party.guest:
-		return
-	for id in PATROLS:
-		var path := vault.route(vault.centers[id], vault.centers[PATROLS[id]])
-		if path.size() < 4:
-			continue
-		var bat := BAT.instantiate() as Bat
-		bat.name = id + "Bat"
-		bat.generation = generation
-		bat.route = path.slice(2)
-		bat.cell = bat.route.front()
-		bat.can_draw = _can_draw
-		bat.moved.connect(_track.bind(bat))
-		_track(bat.cell, bat)
-		bats.add_child(bat)
-
-
-func _track(previous: Vector2i, bat: Bat) -> void:
-	var grid := vault.floor_map
-	var from := grid.room_at(previous)
-	var to := grid.room_at(bat.cell)
-	if from != to and grid.can_step(previous, bat.cell):
-		# The bat is in flight between these cells until the next step.
-		visibility.track_rooms(bat.get_node("Sync"), [from, to])
+		bats.clear()
 	else:
-		visibility.track(bat.get_node("Sync"), to)
-
-
-func _spawned(bat: Bat) -> void:
-	bat.can_draw = _can_draw
+		bats.populate(vault, generation)
 
 
 func _can_draw(at: Vector2i, epoch: int) -> bool:
@@ -108,7 +75,7 @@ func _receive_map(value: int, epoch: int, stamp: int) -> void:
 func _left(message: String) -> void:
 	_guest_rooms.clear()
 	_next_hit[1] = 0
-	visibility.clear_peers()
+	bats.interest.clear_observers()
 	super(message)
 	if _replica:
 		_replica = false
@@ -126,12 +93,11 @@ func _schedule_rooms() -> void:
 func _send_rooms() -> void:
 	_pending_rooms = false
 	if party.guest and party.map_ready:
-		_request_rooms.rpc_id(1, generation, PackedStringArray(rooms.active.keys()))
+		party.request_rooms(PackedStringArray(rooms.active.keys()))
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _request_rooms(epoch: int, requested: PackedStringArray) -> void:
-	if not party.accepts_input(epoch) or requested.size() > vault.centers.size():
+func _request_rooms(requested: PackedStringArray) -> void:
+	if requested.size() > vault.centers.size():
 		return
 	_guest_rooms = requested
 	_approve_rooms(true)
@@ -155,7 +121,7 @@ func _approve_rooms(request_changed := false) -> void:
 	for id in _guest_rooms:
 		if _allowed.has(id):
 			approved.append(id)
-	visibility.set_peer_rooms(party.remote_id, approved)
+	bats.interest.set_observer_rooms(party.remote_id, approved)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -166,7 +132,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		flash.position = Vault.pixel(cell)
 		player.squash = 0.12
 		if party.guest:
-			_request_hit.rpc_id(1, generation)
+			party.request_hit()
 		else:
 			_strike(false)
 		return
@@ -183,7 +149,7 @@ func _process(delta: float) -> void:
 func _draw_flash() -> void:
 	if _pulse <= 0.0:
 		return
-	var radius := REACH * Vault.TILE * (1.0 - _pulse * _pulse)
+	var radius := Patrols.REACH * Vault.TILE * (1.0 - _pulse * _pulse)
 	for i in 12:
 		var angle := TAU * i / 12 + _pulse * 0.21
 		var width := 0.25 + 0.13 * cos(i * 3.2)
@@ -192,30 +158,13 @@ func _draw_flash() -> void:
 		Ink.star(flash, Vector2.from_angle(angle) * radius, 19 * _pulse, color)
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _request_hit(epoch: int) -> void:
-	if party.accepts_input(epoch):
-		_strike(true)
-
-
 func _strike(remote: bool) -> void:
 	var now := Time.get_ticks_msec()
 	var index := int(remote)
 	if now < _next_hit[index] or vault.escaped:
 		return
 	_next_hit[index] = now + STRIKE_INTERVAL_MS
-	var from := remote_cell if remote else cell
-	for bat: Bat in bats.get_children():
-		if from.distance_squared_to(bat.cell) > REACH * REACH:
-			continue
-		# Never trust a target, hit point value or position from the guest.
-		var path := vault.floor_map.path(from, bat.cell, vault.blocked)
-		if path.is_empty() or path.size() > REACH + 1:
-			continue
-		bat.health -= 1
-		if bat.health <= 0:
-			bats.remove_child(bat)
-			bat.queue_free()
+	bats.strike(remote_cell if remote else cell)
 
 
 func _statistics() -> String:
