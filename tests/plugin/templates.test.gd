@@ -22,6 +22,27 @@ func test_tiled_metadata_matches_instantiated_rooms() -> void:
 		room.free()
 
 
+func test_each_destination_receives_independent_tiles_and_metadata_from_the_batch() -> void:
+	var cache := {}
+	for path in [CHOIR, MINE]:
+		var first := Proxy.load_room_cached(path, cache)
+		first.queue_free()
+		var second := Proxy.load_room_cached(path, cache)
+		second.queue_free()
+		expect_not_equal(first, second)
+		var layer_a := first.get_node("col") as TileMapLayer
+		var layer_b := second.get_node("col") as TileMapLayer
+		expect_equal(layer_a.tile_map_data, layer_b.tile_map_data)
+		layer_a.clear()
+		expect_not(layer_b.get_used_cells().is_empty())
+		var link_a: Dictionary = first.get_meta("lnk")
+		var link_b: Dictionary = second.get_meta("lnk")
+		expect_equal(link_a, link_b)
+		expect_not(is_same(link_a, link_b))
+		expect_not(is_same(link_a.doors, link_b.doors))
+	expect_equal(cache.size(), 2)
+
+
 func test_scene_inheritance_keeps_the_base_geometry_and_local_pivot() -> void:
 	var path := "res://tests/plugin/fixtures/inherited_shaft.tscn"
 	var parent := Scenes.get_lnk(MINE)

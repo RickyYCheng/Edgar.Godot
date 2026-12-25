@@ -25,8 +25,23 @@ static func _scene(template: String) -> PackedScene:
 
 
 static func load_room(template: String) -> Node:
-	var scene := _scene(template)
-	return scene.instantiate() if scene and scene.can_instantiate() else null
+	return load_room_cached(template, {})
+
+
+static func load_room_cached(template: String, cache: Dictionary) -> Node:
+	var scene: PackedScene = cache.get(template)
+	if not scene:
+		scene = _scene(template)
+		if not scene or not scene.can_instantiate():
+			return null
+		cache[template] = scene
+	var room := scene.instantiate()
+	# PackedScene shares metadata dictionaries between instances.
+	if room and room.has_meta("lnk"):
+		var link: Variant = room.get_meta("lnk")
+		if link is Dictionary:
+			room.set_meta("lnk", link.duplicate(true))
+	return room
 
 
 static func _metadata(template: String, key: StringName) -> Variant:

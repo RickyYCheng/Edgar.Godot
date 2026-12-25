@@ -125,6 +125,28 @@ func test_inclusions_win_and_duplicate_layers_only_render_once() -> void:
 	host.free()
 
 
+func test_repeated_tile_swaps_are_local_to_each_operation_and_respect_source_filters() -> void:
+	var host := _host()
+	var output := host.tile_map_layers[0]
+	var source := TileMapLayer.new()
+	source.tile_set = TILES
+	for x in 12:
+		source.set_cell(Vector2i(x, 0), 0, Vector2i(3 + x % 2, 0))
+	var rect := Rect2i(0, 0, 12, 1)
+	for op in [4, 0, 4]:
+		output.clear()
+		var placement := EdgarRoomTransform2D.new(rect, rect, op)
+		var included := {Vector4i(0, 3, 0, 0): true} if op == 0 else {}
+		host._copy_tiles(source, output, placement, op, included, {})
+		for x in 12:
+			var expected := Vector2i(4 - x % 2, 0)
+			if op == 0:
+				expected = Vector2i(3, 0) if x % 2 == 0 else Vector2i(-1, -1)
+			expect_equal(output.get_cell_atlas_coords(Vector2i(x, 0)), expected)
+	source.free()
+	host.free()
+
+
 func test_a_nested_render_cannot_overwrite_the_callers_result() -> void:
 	var host := _host()
 	var failures := []

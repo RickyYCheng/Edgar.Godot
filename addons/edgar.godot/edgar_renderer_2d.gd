@@ -365,14 +365,22 @@ func _allowed(key: Variant, included: Dictionary, excluded: Dictionary) -> bool:
 
 func _copy_tiles(source: TileMapLayer, layer: TileMapLayer, placement: EdgarRoomTransform2D,
 		operation: int, included: Dictionary, excluded: Dictionary) -> void:
+	# One source layer, one transformation. Per-cell TileData overrides keep
+	# their own entry, and edits between rooms are visible on the next copy.
+	var swaps: Dictionary[TileData, Vector4i] = {}
+	var filtered := not included.is_empty() or not excluded.is_empty()
 	for cell in source.get_used_cells():
 		var atlas := source.get_cell_atlas_coords(cell)
 		var tile := Vector4i(source.get_cell_source_id(cell), atlas.x, atlas.y, source.get_cell_alternative_tile(cell))
-		if not _allowed(tile, included, excluded):
+		if filtered and not _allowed(tile, included, excluded):
 			continue
-		var swap := _get_swap_data(source.get_cell_tile_data(cell), operation)
-		if swap.x >= 0:
-			tile = swap
+		var data := source.get_cell_tile_data(cell)
+		if data:
+			if not swaps.has(data):
+				swaps[data] = _get_swap_data(data, operation)
+			var swap := swaps[data]
+			if swap.x >= 0:
+				tile = swap
 		layer.set_cell(placement.cell(cell), tile.x, Vector2i(tile.y, tile.z), tile.w)
 
 
@@ -463,6 +471,8 @@ static func _template_source() -> GDScript:
 
 func _load_room(template: String, proxy: GDScript = null) -> Node:
 	var source := proxy if proxy else _template_source()
+	if _plan and source.has_method(&"load_room_cached"):
+		return source.call(&"load_room_cached", template, _plan.template_cache) as Node
 	return source.call(&"load_room", template) as Node
 
 

@@ -29,6 +29,19 @@ static func load_room(template: String, post_processor := POST_PROCESSOR_PATH) -
 	return Importer.new().import_with_post_processing(template, post_processor) as Node
 
 
+static func load_room_cached(template: String, cache: Dictionary) -> Node:
+	if not _is_tiled(template):
+		return SceneTemplate.load_room_cached(template, cache)
+	# Every copy is made during preparation, before any post-processing
+	# callback can modify the first imported room.
+	if is_instance_valid(cache.get(template)):
+		return cache[template].duplicate()
+	var room := load_room(template)
+	if room:
+		cache[template] = room
+	return room
+
+
 static func get_anchor(template: String) -> Vector2:
 	if _is_tiled(template):
 		return TemplateMetadata.parse(template).get("anchor", Vector2.ZERO)

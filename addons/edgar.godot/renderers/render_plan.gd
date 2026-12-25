@@ -36,6 +36,8 @@ class Target:
 
 var targets: Array[Target] = []
 var source: Dictionary
+## Owned by the template proxy for this pass only.
+var template_cache := {}
 
 
 func _init(layout: Dictionary) -> void:
@@ -85,6 +87,7 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 			job.pixels = Vector2(pixels)
 			job.placement = place.call(room, boundary)
 			target.rooms.append(job)
+	template_cache.clear()
 	return ""
 
 
