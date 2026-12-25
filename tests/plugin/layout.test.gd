@@ -3,7 +3,7 @@
 
 extends VestTest
 
-const VAULT := preload("res://examples/dungeon/vault.edgar-graph")
+const VAULT := preload("res://examples/shared/dungeon/vault.edgar-graph")
 
 
 func test_generated_paths_use_actual_corridors_and_paired_doors() -> void:

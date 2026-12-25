@@ -12,8 +12,8 @@ const GOLD := Color("ffcb50")
 const VERMILION := Color("f66142")
 const MINT := Color("7ec6a2")
 
-const DAB := preload("../art/dab.svg")
-const LETTERING := preload("../art/lettering.svg")
+const DAB := preload("art/dab.svg")
+const LETTERING := preload("art/lettering.svg")
 const GLYPHS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/.+-!?"
 const WIDTHS := [7, 7, 7, 8, 6, 6, 7, 7, 3, 6, 7, 6, 10, 7, 7, 7, 8, 7, 7, 8, 7, 8,
 	10, 7, 7, 7, 7, 6, 7, 7, 7, 7, 7, 7, 7, 7, 6, 0, 7, 5, 0, 6]

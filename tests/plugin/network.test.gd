@@ -22,7 +22,6 @@ func _viewport(label: String) -> SubViewport:
 
 func _peer(label: String, page: int) -> Node:
 	var branch := _viewport(label)
-	Vest.get_tree().set_multiplayer(SceneMultiplayer.new(), branch.get_path())
 	var game: Node = load(Guide.SCENES[page]).instantiate()
 	branch.add_child(game)
 	return game
@@ -32,7 +31,6 @@ func _release_peers(host: Node, guest: Node) -> void:
 	for game in [guest, host]:
 		var branch: Node = game.get_parent()
 		game.free()
-		Vest.get_tree().set_multiplayer(null, branch.get_path())
 		branch.free()
 
 
@@ -82,6 +80,41 @@ func test_gallery_preserves_an_existing_multiplayer_context_across_switches() ->
 	branch.free()
 
 
+func test_a_demo_cannot_take_over_or_close_an_existing_session() -> void:
+	var tree := Vest.get_tree()
+	var branch := _viewport("CustomConnection")
+	var api := SceneMultiplayer.new()
+	var application := ENetMultiplayerPeer.new()
+	expect_equal(application.create_server(0, 1), OK)
+	api.multiplayer_peer = application
+	tree.set_multiplayer(api, branch.get_path())
+	var demo: Node = load(Guide.SCENES[1]).instantiate()
+	branch.add_child(demo)
+	demo.party.port = 0
+	expect_equal(demo.party.start(true), ERR_ALREADY_IN_USE)
+	expect_equal(demo.party.attach(application), ERR_ALREADY_IN_USE)
+	demo.free()
+	expect_equal(api.multiplayer_peer, application)
+	expect_equal(application.get_connection_status(), MultiplayerPeer.CONNECTION_CONNECTED)
+	api.multiplayer_peer = null
+	tree.set_multiplayer(null, branch.get_path())
+	application.close()
+	branch.free()
+
+
+func test_leaving_after_the_application_switches_sessions_keeps_the_new_peer() -> void:
+	var game := _peer("ReplacedSession", 1)
+	game.party.port = 0
+	expect_equal(game.party.start(true), OK)
+	var old: MultiplayerPeer = game.party.peer
+	var replacement := OfflineMultiplayerPeer.new()
+	game.multiplayer.multiplayer_peer = replacement
+	game.party.close()
+	expect_equal(game.multiplayer.multiplayer_peer, replacement)
+	expect_equal(old.get_connection_status(), MultiplayerPeer.CONNECTION_DISCONNECTED)
+	game.get_parent().free()
+
+
 func test_project_host_can_pair_with_a_standalone_scene_and_leave_by_switching() -> void:
 	var branch := _viewport("Project")
 	var examples := preload("res://examples/examples.tscn").instantiate()
@@ -99,7 +132,6 @@ func test_project_host_can_pair_with_a_standalone_scene_and_leave_by_switching()
 	branch.free()
 	var standalone: Node = guest.get_parent()
 	guest.free()
-	Vest.get_tree().set_multiplayer(null, standalone.get_path())
 	standalone.free()
 
 
@@ -280,7 +312,7 @@ func test_movement_batch_preserves_acks_and_suppresses_blocked_host_steps() -> v
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
 	var states := []
-	guest.party.state_received.connect(func(a, b, _keys, _won, _timing, ack): states.append([a, b, ack]))
+	guest.party.state_received.connect(func(a, b, _keys, _won, ack): states.append([a, b, ack]))
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -319,7 +351,7 @@ func test_distinct_walkable_maps_reject_the_same_seed_before_applying_state() ->
 	var states := []
 	var spawned := []
 	guest.get_node("Spawner").spawned.connect(func(actor): spawned.append(actor.name))
-	guest.party.state_received.connect(func(_a, _b, _keys, _won, _timing, _ack): states.append(true))
+	guest.party.state_received.connect(func(_a, _b, _keys, _won, _ack): states.append(true))
 	host.vault.obstacles[host.cell + Vector2i.LEFT] = true
 	expect_not_equal(host.vault.layout_stamp(), guest.vault.layout_stamp())
 	host.party.port = 0
@@ -376,10 +408,10 @@ func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> voi
 		expect(await _wait_for(func(): return guest.sync.revision == 3))
 		expect(_equal_fog(host, guest))
 		for i in 12:
-			guest.party.request_snapshot()
+			guest.channel.request_snapshot()
 		expect(await _wait_for(func(): return guest.sync.revision == 4))
 		expect_not(host.sync.pending)
-		expect_not(host._resync_requested)
+		expect_not(host.channel.pending_request)
 		expect(_equal_fog(host, guest))
 	_release_peers(host, guest)
 
@@ -472,12 +504,12 @@ func test_guest_strikes_are_authoritative_and_death_persists_until_the_next_map(
 	expect(joined)
 	if joined and await _wait_for(func(): return guest.bats.has_node("EntryBat")):
 		var epoch: int = host.generation
-		guest.party._request_hit.rpc_id(1, epoch - 1)
+		guest.actions._request_hit.rpc_id(1, epoch - 1)
 		guest._step(Vector2i.RIGHT)
 		expect(await _wait_for(func(): return not guest.party.waiting))
 		expect_equal(bat.health, 2)
-		guest.party._request_hit.rpc_id(1, epoch)
-		guest.party._request_hit.rpc_id(1, epoch)
+		guest.actions._request_hit.rpc_id(1, epoch)
+		guest.actions._request_hit.rpc_id(1, epoch)
 		expect(await _wait_for(func(): return guest.bats.get_node("EntryBat").health == 1))
 		expect_equal(bat.health, 1)
 		expect_equal(host.bats.get_node("ShrineBat").health, 2)
@@ -542,8 +574,8 @@ func test_a_patrol_crosses_two_doors_without_respawning_for_a_continuous_observe
 		host.replication_hops = 0
 		expect(await _wait_for(func(): return not guest.bats.has_node("EntryBat")))
 		expect(guest.rooms.chunks.Gallery.is_loaded())
-		guest.party._request_rooms.rpc_id(1, host.generation, PackedStringArray(["Gallery", "Invalid"]))
-		guest.party._request_rooms.rpc_id(1, host.generation - 1, PackedStringArray(["Entry"]))
+		guest.actions._request_rooms.rpc_id(1, host.generation, PackedStringArray(["Gallery", "Invalid"]))
+		guest.actions._request_rooms.rpc_id(1, host.generation - 1, PackedStringArray(["Entry"]))
 		guest._step(Vector2i.RIGHT)
 		expect(await _wait_for(func(): return not guest.party.waiting))
 		expect_not(host.bats.interest.has_room(host.party.remote_id, "Gallery"))

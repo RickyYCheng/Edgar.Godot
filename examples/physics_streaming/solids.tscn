@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="TileSet" path="res://examples/shared/platformer/masonry.tres" id="1"]
+
+[node name="Solids" type="TileMapLayer"]
+visible = false
+tile_set = ExtResource("1")

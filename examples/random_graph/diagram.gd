@@ -5,20 +5,20 @@ extends Node2D
 ## Card locations come from the input graph. Only the numbered tags on
 ## the right depend on the placement chosen by the renderer.
 
-const Vault := preload("../dungeon/vault.gd")
-const Generator := preload("random_graph_test.gd")
+const Vault := preload("../shared/dungeon/vault.gd")
+const Generator := preload("route_generator.gd")
 const Ink := preload("../shared/ink.gd")
-const CARD := preload("../art/room_card.svg")
-const KEY := preload("../art/key.svg")
-const EXIT := preload("../art/exit.svg")
+const CARD := preload("room_card.svg")
+const KEY := preload("../shared/art/key.svg")
+const EXIT := preload("../shared/art/exit.svg")
 const ART := {
-	"Entry": preload("../art/wick.svg"),
-	"Gallery": preload("../art/obelisk.svg"),
-	"Library": preload("../art/books.svg"),
-	"Forge": preload("../art/anvil.svg"),
-	"Shrine": preload("../art/crystal.svg"),
-	"Crypt": preload("../art/skull.svg"),
-	"Vault": preload("../art/gate.svg")
+	"Entry": preload("wick.svg"),
+	"Gallery": preload("../shared/art/obelisk.svg"),
+	"Library": preload("../shared/art/books.svg"),
+	"Forge": preload("../shared/art/anvil.svg"),
+	"Shrine": preload("../shared/art/crystal.svg"),
+	"Crypt": preload("../shared/art/skull.svg"),
+	"Vault": preload("../shared/art/gate.svg")
 }
 
 var cards: Dictionary[String, Vector2] = {}

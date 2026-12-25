@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/shared/network/party.gd" id="1"]
+[ext_resource type="Script" path="res://examples/shared/network/round_state.gd" id="2"]
+[ext_resource type="PackedScene" path="res://examples/shared/network/godot/round_sync.tscn" id="3"]
+
+[node name="Party" type="Node"]
+script = ExtResource("1")
+
+[node name="Round" type="Node" parent="."]
+script = ExtResource("2")
+
+[node name="Sync" parent="Round" node_paths=PackedStringArray("party") instance=ExtResource("3")]
+party = NodePath("../..")

@@ -1,9 +1,9 @@
 @tool
 extends SceneTree
-## A single installed kernel and the scene_2d example.
+## A single installed kernel and The Old Mine's saved scene.
 ## Run as --script or as verify.gd in the editor contract plugin.
 
-const EXAMPLE := "res://examples/scene_2d/scene_room_level_test.tscn"
+const EXAMPLE := "res://examples/scene_rooms/the_old_mine.tscn"
 static var checks := 0
 static var failures := 0
 
@@ -18,8 +18,8 @@ static func check() -> bool:
 	var id := EdgarGodot.Binding.ID
 	var scene := (load(EXAMPLE) as PackedScene).instantiate()
 	var renderer := scene.get_node("EdgarRenderer2D") as EdgarRenderer2D
-	_expect(_bound(renderer, id), "legacy scene uses installed kernel")
-	_expect(renderer.layout.get("rooms", []).size() == 2, "legacy layout intact")
+	_expect(_bound(renderer, id), "scene uses installed kernel")
+	_expect(renderer.layout.get("rooms", []).size() == 2, "saved layout intact")
 	var level := renderer.level.duplicate(true) as EdgarGraphResource
 	scene.free()
 	_exercise(EdgarRenderer2D.new(), level, id)

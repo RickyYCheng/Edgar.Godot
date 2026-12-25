@@ -10,15 +10,18 @@ const Guide := preload("shared/guide.gd")
 var start_page := 0
 
 var active: Node
+var _available: Array[int] = []
 var _pending := -1
 
 
 func _ready() -> void:
-	_open(start_page)
+	_available = Guide.available_pages()
+	if not _available.is_empty():
+		_open(start_page if start_page in _available else _available[0])
 
 
 func select(page: int) -> void:
-	if page < 0 or page >= Guide.SCENES.size():
+	if page not in _available:
 		return
 	# Input may arrive twice before the frame ends. Only load the last selection.
 	if _pending == -1:

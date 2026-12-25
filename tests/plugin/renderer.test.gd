@@ -1,6 +1,6 @@
 extends VestTest
 
-const GRAPH := preload("res://examples/shared/scene_2d_graph.edgar-graph")
+const GRAPH := preload("res://examples/scene_rooms/mine.edgar-graph")
 const TILES := preload("res://examples/shared/old_tile_set.tres")
 
 
@@ -49,7 +49,7 @@ func test_failed_template_resolution_does_not_clear_old_tiles() -> void:
 	expect(host.generate_and_render())
 	var layer := host.tile_map_layers[0]
 	var previous := layer.get_used_cells()
-	for path in ["res://nonexistent.tscn", "res://nonexistent.tmj", "res://examples/dungeon/dungeon.tscn"]:
+	for path in ["res://nonexistent.tscn", "res://nonexistent.tmj", "res://examples/minimap/the_vault.tscn"]:
 		host.layout.rooms[1].template = path
 		host.render()
 		expect_equal(layer.get_used_cells(), previous)
@@ -224,7 +224,7 @@ func _restart_from_await(generator: EdgarGodotGenerator, completed: Array) -> vo
 
 
 func test_async_random_graph_uses_the_current_link_seed() -> void:
-	var example := preload("res://examples/random_graph/random_graph_test.gd").new()
+	var example := preload("res://examples/random_graph/route_generator.gd").new()
 	example.graph_seed = 36
 	example.seed = 28
 	var first := await example.generate_layout_async()

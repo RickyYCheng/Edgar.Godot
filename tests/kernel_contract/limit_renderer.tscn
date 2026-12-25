@@ -1,8 +1,8 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://examples/custom_renderer/custom_renderer_2d.gd" id="1"]
+[ext_resource type="Script" path="res://examples/shared/platformer/platform_renderer.gd" id="1"]
 [ext_resource type="Resource" path="res://examples/shared/level.edgar-graph" id="2"]
-[ext_resource type="TileSet" path="res://examples/platformer/masonry.tres" id="3"]
+[ext_resource type="TileSet" path="res://examples/shared/platformer/masonry.tres" id="3"]
 
 [node name="LimitRenderer" type="Node2D" node_paths=PackedStringArray("tile_map_layers")]
 script = ExtResource("1")

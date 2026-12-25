@@ -2,7 +2,7 @@
 extends SceneTree
 ## The test plugin calls check() in the editor. --script runs it again in Game.
 
-const ROOM := "res://examples/shared/scene_room.tscn"
+const ROOM := "res://examples/scene_rooms/shaft.tscn"
 const NODES := {
 	"A": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "is_pivot": false},
 	"B": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "is_pivot": true},

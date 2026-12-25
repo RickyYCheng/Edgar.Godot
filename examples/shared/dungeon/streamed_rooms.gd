@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
+extends "rooms.gd"
+## Stream the artwork while keeping topology and key state in the world model.
+
+signal active_changed
+
+const PAYLOAD := preload("payload.tscn")
+const StreamPolicy := preload("stream_policy.gd")
+
+var active := {}
+var linked: Dictionary[String, int] = {}
+var chunks: Dictionary[String, EdgarLoadableRenderer2D] = {}
+var policy: StreamPolicy
+var sight_mask := 0
+var _origins := PackedStringArray()
+var _hops := -1
+
+
+func build(model: Vault, renderer: EdgarRenderer2D) -> void:
+	active.clear()
+	linked.clear()
+	_hops = -1
+	chunks.clear()
+	super(model, renderer)
+
+
+func _make_room(id: String, renderer: EdgarRenderer2D) -> void:
+	var room := vault.floor_map.rooms[id]
+	var rect := EdgarRoomTransform2D.bounds(room.outline, room.position)
+	var chunk := EdgarLoadableRenderer2D.new()
+	chunk.name = id
+	chunk.payload_scene = PAYLOAD
+	chunk.layout = {"rooms": [room]}
+	chunk.anchor_offset = renderer.anchor_offset
+	chunk.bounds = Rect2((rect.position + renderer.cell_offset()) * Vault.TILE, rect.size * Vault.TILE)
+	if sight_mask:
+		_add_trigger(chunk, id)
+	policy.apply(chunk, Vault.TILE)
+	chunk.interest_policy = _wants_room.bind(id)
+	chunk.content_loaded.connect(_load_room.bind(id))
+	chunk.content_unloaded.connect(_unload_room.bind(id))
+	add_child(chunk)
+	chunks[id] = chunk
+
+
+func _add_trigger(chunk: EdgarLoadableRenderer2D, id: String) -> void:
+	# The room must still detect incoming sight after releasing its artwork.
+	var trigger := Area2D.new()
+	trigger.monitorable = false
+	trigger.collision_layer = 0
+	trigger.collision_mask = sight_mask
+	var footprint := CollisionPolygon2D.new()
+	footprint.polygon = vault.outline(id)
+	trigger.add_child(footprint)
+	chunk.add_child(trigger)
+	chunk.activation_area = trigger
+
+
+func refresh(observers: Array[Vector2i]) -> void:
+	var hops := policy.room_hops
+	var points := PackedVector2Array()
+	var origins := PackedStringArray()
+	for cell in observers:
+		points.append(to_global(Vault.pixel(cell)))
+		if hops > 0:
+			origins.append(vault.floor_map.room_at(cell))
+	if hops != _hops or origins != _origins:
+		_hops = hops
+		_origins = origins
+		linked = vault.floor_map.rooms_within_hops(origins, hops)
+	for chunk in chunks.values():
+		chunk.refresh_for_positions(points)
+
+
+func _wants_room(_chunk: EdgarLoadableRenderer2D, hits: int, id: String) -> bool:
+	return hits != 0 or linked.has(id)
+
+
+func _load_room(parent: Node, id: String) -> void:
+	active[id] = true
+	_decorate(parent, id)
+	active_changed.emit()
+
+
+func _unload_room(id: String) -> void:
+	active.erase(id)
+	relics.erase(id)
+	active_changed.emit()

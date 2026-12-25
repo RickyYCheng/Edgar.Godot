@@ -1,0 +1,63 @@
+[gd_scene format=3 uid="uid://crvo471ry4ev1"]
+
+[ext_resource type="Script" path="res://examples/physics_streaming/the_belfry.gd" id="main"]
+[ext_resource type="Script" path="res://examples/shared/platformer/platform_renderer.gd" id="renderer"]
+[ext_resource type="Resource" path="res://examples/physics_streaming/belfry.edgar-graph" id="graph"]
+[ext_resource type="TileSet" path="res://examples/shared/platformer/masonry.tres" id="tiles"]
+[ext_resource type="Script" path="res://examples/shared/platformer/backdrop.gd" id="sky"]
+[ext_resource type="PackedScene" path="res://examples/shared/platformer/climber.tscn" id="climber"]
+[ext_resource type="PackedScene" path="res://examples/shared/guide.tscn" id="guide"]
+[ext_resource type="Script" path="res://examples/shared/chimes.gd" id="chimes"]
+
+[node name="TheBelfry" type="Node2D"]
+texture_filter = 4
+script = ExtResource("main")
+
+[node name="Sky" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Backdrop" type="Node2D" parent="Sky"]
+texture_filter = 4
+script = ExtResource("sky")
+
+[node name="EdgarRenderer2D" type="Node2D" parent="." node_paths=PackedStringArray("tile_map_layers")]
+script = ExtResource("renderer")
+tile_map_layers = [NodePath("../Terrain"), NodePath("../Details")]
+level = ExtResource("graph")
+seed = 1
+
+[node name="Details" type="TileMapLayer" parent="."]
+enabled = false
+tile_set = ExtResource("tiles")
+collision_enabled = false
+metadata/tiled_layer = "col"
+metadata/details = true
+metadata/tile_inclusions = {Vector4i(0, 2, 0, 0): true, Vector4i(0, 5, 0, 0): true, Vector4i(0, 6, 0, 0): true, Vector4i(0, 7, 0, 0): true}
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+enabled = false
+collision_enabled = false
+tile_set = ExtResource("tiles")
+metadata/tiled_layer = "col"
+metadata/tile_inclusions = {Vector4i(0, 0, 0, 0): true, Vector4i(0, 1, 0, 0): true}
+
+[node name="Rooms" type="Node2D" parent="."]
+
+[node name="Patrols" type="Node2D" parent="."]
+
+[node name="Relics" type="Node2D" parent="."]
+
+[node name="Climber" parent="." instance=ExtResource("climber")]
+
+[node name="Camera" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Guide" parent="HUD" instance=ExtResource("guide")]
+victory = "BELLS RING!"
+
+[node name="Readout" type="Node2D" parent="HUD"]
+texture_filter = 4
+
+[node name="Chimes" type="AudioStreamPlayer" parent="."]
+script = ExtResource("chimes")

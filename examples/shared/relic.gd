@@ -4,9 +4,9 @@
 extends Node2D
 
 const Ink := preload("ink.gd")
-const GATE := preload("../art/gate.svg")
-const EXIT := preload("../art/exit.svg")
-const KEY := preload("../art/key.svg")
+const GATE := preload("art/gate.svg")
+const EXIT := preload("art/exit.svg")
+const KEY := preload("art/key.svg")
 
 var gate := false
 var unlocked := false

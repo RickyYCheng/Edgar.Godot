@@ -8,10 +8,10 @@ extends Node2D
 enum Motion { GROUND, AIR, LADDER }
 
 const Ink := preload("ink.gd")
-const DUST := preload("../art/dust.svg")
+const DUST := preload("art/dust.svg")
 const FOOTFALL := 118.0
 const SPEED := 424.0
-const PARTS := preload("../art/stride.svg")
+const PARTS := preload("art/stride.svg")
 const BOOT := Rect2(208, 0, 40, 40)
 const HAND := Rect2(256, 0, 32, 32)
 const FIRE := Rect2(208, 48, 40, 40)

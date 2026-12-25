@@ -12,7 +12,7 @@ const ROUTES := {
 	"choir": [[1, 14], [6, 14], [6, 12], [6, 14], [11, 14], [11, 8], [14, 8], [18, 8], [22, 8]],
 	"transept": [[1, 13], [5, 13], [9, 11], [11, 11], [14, 9], [16, 9], [18, 11], [20, 13], [24, 13]],
 	"bell": [[1, 12], [7, 12], [10, 10], [12, 10], [14, 8], [16, 8], [18, 6], [20, 8], [22, 8]],
-	"scene_room": [[1, 15], [5, 15], [5, 13], [8, 11], [5, 13], [5, 15], [11, 15], [11, 8], [15, 8], [19, 8], [24, 8]],
+	"shaft": [[1, 15], [5, 15], [5, 13], [8, 11], [5, 13], [5, 15], [11, 15], [11, 8], [15, 8], [19, 8], [24, 8]],
 	"gallery": [[1, 13], [5, 13], [9, 11], [10, 11], [12, 9], [13, 9], [16, 10], [19, 12], [20, 12]]
 }
 
@@ -372,5 +372,5 @@ func test_mine_chart_remembers_travel_while_folded_and_starts_fresh_on_restart()
 	expect_equal(chart.brush.state_at(finish), EdgarFogGrid.State.HIDDEN)
 	game.free()
 	var belfry := _stage(3)
-	expect_equal(belfry.survey, null)
+	expect_not(belfry.has_node("HUD/Survey"))
 	belfry.free()

@@ -38,7 +38,7 @@ The GDScript edition runs in standard Godot. For C#, build the project in Godot 
 
 ## Graph editor
 
-Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
+Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/shared/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
 
 ![The Edgar workspace with template layers on the left and seven connected rooms on the canvas. The pin marks Entry as the pivot.](.github/vault-editor.png)
 
@@ -71,17 +71,19 @@ Edgar checks the time between operations and paints the tiles once the search su
 
 ## Examples
 
-Clone this repository to get all seven examples. Open the project in Godot 4.8 and press **F5** to launch the [example browser](examples/examples.tscn). Press **Tab** for the menu or use a number key.
+Open this repository in Godot 4.8 and press **F5** to launch the [example browser](examples/examples.tscn). Use **Tab** or **1–7** to switch examples.
+
+To run one example, open its scene below and press **F6**. To try it in a project with Edgar installed, copy its folder and [`shared`](examples/shared) into `res://examples/`. The examples use a 1280 × 720 viewport with **Canvas Items** stretch mode.
 
 | Key | Example | What to try |
 | --- | --- | --- |
-| **1** | [The Vault](examples/minimap/minimap-test.tscn) | Press **M** to see the level in the banner. Click the minimap to walk. |
-| **2** | [Lantern Light](examples/fog_of_war/fow-test.tscn) | Turn a corner and watch explored rooms dim on the map. |
-| **3** | [Room by Room](examples/loadable/loadable_test.tscn) | Press **T** to tune when rooms load and unload. |
-| **4** | [The Belfry](examples/custom_renderer/edgar_renderer_2d.tscn) | Press **F** to follow a beetle across Tiled rooms. Watch collision load independently of scenery. |
-| **5** | [Secret Passages](examples/random_graph/random_graph_test.tscn) | Click a card to walk there. Press **L** for a new layout or **G** for new connections. |
-| **6** | [The Old Mine](examples/scene_2d/scene_room_level_test.tscn) | Explore two Godot room scenes. Press **V** to fold away the chart and reopen it to see where you've been. |
-| **7** | [Two Wicks](examples/network/network_test.tscn) | Run two instances. Press **H** to host and **J** to join. Split up, compare bat counts and press **Space** to strike. |
+| **1** | [The Vault](examples/minimap/the_vault.tscn) | Press **M** to see the level in the banner. Click the minimap to walk. |
+| **2** | [Lantern Light](examples/fog_of_war/lantern_light.tscn) | Turn a corner and watch explored rooms dim on the map. |
+| **3** | [Room by Room](examples/streaming/room_by_room.tscn) | Press **T** to tune when rooms load and unload. |
+| **4** | [The Belfry](examples/physics_streaming/the_belfry.tscn) | Press **F** to follow a beetle across Tiled rooms. Watch collision load independently of scenery. |
+| **5** | [Secret Passages](examples/random_graph/secret_passages.tscn) | Click a card to walk there. Press **L** for a new layout or **G** for new connections. |
+| **6** | [The Old Mine](examples/scene_rooms/the_old_mine.tscn) | Explore two Godot room scenes. Press **V** to fold away the chart and reopen it to see where you've been. |
+| **7** | [Two Wicks](examples/multiplayer/two_wicks.tscn) | Run two instances. Press **H** to host and **J** to join. Split up, compare bat counts and press **Space** to strike. |
 
 <details>
 <summary>Run the tests</summary>

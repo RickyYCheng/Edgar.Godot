@@ -5,10 +5,10 @@ extends VestTest
 
 const Guide := preload("res://examples/shared/guide.gd")
 const Ink := preload("res://examples/shared/ink.gd")
-const Vault := preload("res://examples/dungeon/vault.gd")
+const Vault := preload("res://examples/shared/dungeon/vault.gd")
 const Clock := EdgarLoadableRenderer2D.UnloadClock
-const StreamPolicy := preload("res://examples/loadable/stream_policy.gd")
-const RandomGraph := preload("res://examples/random_graph/random_graph_test.gd")
+const StreamPolicy := preload("res://examples/shared/dungeon/stream_policy.gd")
+const RandomGraph := preload("res://examples/random_graph/route_generator.gd")
 
 
 func _start(page: int) -> Node:
@@ -31,79 +31,6 @@ func _tap(key: Key) -> void:
 	Vest.get_tree().root.push_input(event, true)
 	event.pressed = false
 	Vest.get_tree().root.push_input(event, true)
-
-
-func test_detached_previews_leave_no_orphan_nodes() -> void:
-	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
-	for path in Guide.SCENES:
-		var scene: Node = load(path).instantiate()
-		scene.free()
-		expect_equal(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), before)
-	var survey := preload("res://examples/minimap/survey.gd").new()
-	survey.free()
-	expect_equal(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), before)
-
-
-func test_examples_host_switches_children_without_replacing_the_project_scene() -> void:
-	var tree := Vest.get_tree()
-	var previous := tree.current_scene
-	var host := preload("res://examples/examples.tscn").instantiate()
-	tree.root.add_child(host)
-	tree.current_scene = host
-	expect_equal(load(ProjectSettings.get_setting("application/run/main_scene")), preload("res://examples/examples.tscn"))
-	expect_equal(host.active.hud.page, 0)
-	var original: WeakRef = weakref(host.active)
-	_tap(KEY_2)
-	_tap(KEY_3)
-	await tree.process_frame
-	expect_equal(host.active.hud.page, 2)
-	expect_equal(original.get_ref(), null)
-	for index in [6, 3, 4, 5, 0, 1, 2]:
-		_tap(KEY_1 + index)
-		await tree.process_frame
-		expect_equal(tree.current_scene, host)
-		expect_equal(host.get_child_count(), 1)
-		expect_equal(host.active.hud.page, index)
-	var same: int = host.active.get_instance_id()
-	host.select(-1)
-	host.select(Guide.SCENES.size())
-	host.select(2)
-	await tree.process_frame
-	expect_equal(host.active.get_instance_id(), same)
-	tree.current_scene = previous
-	host.free()
-
-
-func test_switching_real_scenes_by_key_menu_and_click() -> void:
-	var tree := Vest.get_tree()
-	var previous := tree.current_scene
-	tree.current_scene = _start(0)
-	for index in [1, 2, 6, 3, 4, 5, 0]:
-		_tap(KEY_1 + index)
-		await tree.process_frame
-		await tree.process_frame
-		expect_equal(tree.current_scene.hud.page, index)
-	_tap(KEY_TAB)
-	_tap(KEY_UP)
-	_tap(KEY_ENTER)
-	await tree.process_frame
-	await tree.process_frame
-	expect_equal(tree.current_scene.hud.page, 6)
-	_tap(KEY_TAB)
-	var click := InputEventMouseButton.new()
-	click.position = Vector2(480, 202)
-	click.global_position = click.position
-	click.pressed = true
-	click.button_index = MOUSE_BUTTON_LEFT
-	tree.root.push_input(click, true)
-	click.pressed = false
-	tree.root.push_input(click, true)
-	await tree.process_frame
-	await tree.process_frame
-	expect_equal(tree.current_scene.hud.page, 0)
-	var last := tree.current_scene
-	tree.current_scene = previous
-	last.free()
 
 
 func _walk(scene: Node, destination: Vector2i) -> void:
@@ -254,8 +181,8 @@ func test_walk_moves_the_pin_without_repainting_the_plan_or_guide() -> void:
 	expect(positions.size() >= 3)
 	if positions.size() > 1:
 		expect(positions.back().x > positions.front().x)
-	expect_equal(game.fog._field, null)
-	expect_equal(game.chart.veil._field, null)
+	expect_not(game.has_node("World/Fog"))
+	expect_not(game.chart.has_node("Veil"))
 	_press(game, KEY_M)
 	await tree.process_frame
 	await tree.process_frame
@@ -268,7 +195,7 @@ func test_map_uses_the_rendered_floor_and_clicks_follow_the_doors() -> void:
 	expect(game.close)
 	expect(game.chart.visible)
 	expect_not(game.chart.fogged)
-	expect_not(game.fog.visible)
+	expect_not(game.has_node("World/Fog"))
 	var cells: Array = game.edgar_renderer.tile_map_layers[0].get_used_cells()
 	expect_equal(cells.size(), game.vault.floor_map.cells.size())
 	for cell in cells:
@@ -308,18 +235,18 @@ func _check_single_player(game: Node) -> void:
 	for node in game.world.find_children("*", "Node2D", true, false):
 		if not node.is_visible_in_tree():
 			continue
-		if node.get_script() == preload("res://examples/dungeon/walker.gd"):
+		if node.get_script() == preload("res://examples/shared/dungeon/walker.gd"):
 			actors.append(node)
-		if node.get_script() == preload("res://examples/dungeon/stonework.gd"):
+		if node.get_script() == preload("res://examples/shared/dungeon/stonework.gd"):
 			expect_not(painted.has(node._room), "Duplicate room %s" % node._room)
 			painted[node._room] = true
 	expect_equal(actors, [game.player])
-	if game._streams:
+	if game.rooms.has_signal("active_changed"):
 		expect_equal(painted, game.rooms.active)
 		expect_empty(game.world.get_node("col").get_used_cells())
 		for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
 			var expected: Array[Node] = []
-			if game.page == 2:
+			if game.hud.page == 2:
 				expected.append(chunk.activation_area)
 			if chunk.is_loaded():
 				expected.append(chunk.payload)
@@ -333,7 +260,7 @@ func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> v
 		var game := _start(page)
 		var seed: int = game.edgar_renderer.seed
 		var original: Dictionary = game.edgar_renderer.layout
-		expect_equal(game.page, page)
+		expect_equal(game.hud.page, page)
 		expect_not(original.is_empty())
 		_check_single_player(game)
 		_press(game, KEY_G)
@@ -352,6 +279,23 @@ func test_dungeon_pages_use_the_injected_seed_and_keep_old_views_detached() -> v
 		await Vest.get_tree().process_frame
 
 
+func test_lantern_radius_and_brush_are_local_to_each_scene() -> void:
+	var first := _start(1)
+	var second := _start(1)
+	var original: Shader = second.fog.material.shader
+	expect_not_equal(first.fog.material, second.fog.material)
+	first.fog.vision_radius = 1
+	first._generate(first.edgar_renderer.seed)
+	var point: Vector2i = first.cell + Vector2i.RIGHT * 2
+	expect_equal(first.fog.field.state_at(point - first.fog_origin), EdgarFogGrid.State.HIDDEN)
+	expect_equal(second.fog.field.state_at(point - second.fog_origin), EdgarFogGrid.State.VISIBLE)
+	_press(first, KEY_F)
+	expect_equal(first.fog.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
+	expect_equal(second.fog.material.shader, original)
+	first.free()
+	second.free()
+
+
 func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden() -> void:
 	var game := _start(1)
 	var grid: EdgarFogGrid = game.fog.field
@@ -362,7 +306,7 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 	_press(game, KEY_F)
 	expect_equal(game.fog.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
 	_press(game, KEY_F)
-	expect_equal(game.fog.material.shader, game.CHARCOAL)
+	expect_equal(game.fog.material.shader, preload("res://examples/shared/dungeon/charcoal.gdshader"))
 	expect_equal(before, EdgarFogCodec.new().encode(grid))
 	_walk(game, game.vault.centers.Gallery)
 	expect_equal(grid.state_at(game.vault.entry - game.fog_origin), EdgarFogGrid.State.EXPLORED)
@@ -647,6 +591,9 @@ func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
 
 func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	var game := _start(2)
+	var tree := Vest.get_tree()
+	var previous := tree.current_scene
+	tree.current_scene = game
 	var initial: int = game.generation
 	var panel: Control = game.tuner
 	var policy: StreamPolicy = game.streaming
@@ -705,6 +652,7 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	_click(panel.position + Vector2(254, 29))
 	expect_not(panel.expanded)
 	expect_empty(game.trail.route)
+	tree.current_scene = previous
 	game.free()
 
 

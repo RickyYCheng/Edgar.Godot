@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="TileSet" path="res://examples/shared/platformer/masonry.tres" id="1"]
+[ext_resource type="Script" path="res://examples/shared/platformer/dressing.gd" id="2"]
+[ext_resource type="Script" path="res://examples/shared/platformer/masonry.gd" id="3"]
+
+[node name="Scenery" type="Node2D"]
+
+[node name="Details" type="TileMapLayer" parent="."]
+tile_set = ExtResource("1")
+collision_enabled = false
+
+[node name="Dressing" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="Terrain" type="TileMapLayer" parent="."]
+tile_set = ExtResource("1")
+collision_enabled = false
+
+[node name="Masonry" type="Node2D" parent="."]
+script = ExtResource("3")

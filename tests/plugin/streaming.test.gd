@@ -186,7 +186,7 @@ func test_root_layer_keeps_source_name_after_mount_and_replacement() -> void:
 	expect_equal(scene.pack(root), OK)
 	root.free()
 	var host := EdgarLoadableRenderer2D.new()
-	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
+	host.level = preload("res://examples/scene_rooms/mine.edgar-graph")
 	host.payload_scene = _scene()
 	Vest.get_tree().root.add_child(host)
 	expect(host.load_content())
@@ -203,10 +203,10 @@ func test_root_layer_keeps_source_name_after_mount_and_replacement() -> void:
 
 func test_viewport_activation_and_deferred_generation() -> void:
 	var host := EdgarLoadableRenderer2D.new()
-	host.level = preload("res://examples/shared/scene_2d_graph.edgar-graph")
+	host.level = preload("res://examples/scene_rooms/mine.edgar-graph")
 	host.generate_on_ready = true
 	host.stream_mode = EdgarLoadableRenderer2D.StreamMode.VIEWPORT
-	host.payload_scene = preload("res://examples/loadable/payload.tscn")
+	host.payload_scene = preload("res://examples/shared/dungeon/payload.tscn")
 	host.bounds = Rect2(0, 0, 120, 120)
 	host.position = Vector2(-400, 0)
 	Vest.get_tree().root.add_child(host)

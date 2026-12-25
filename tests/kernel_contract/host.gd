@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run from an isolated host copy with the real addon, graph importer and scene assets.
 
-const SCENE := "res://examples/shared/scene_room.tscn"
+const SCENE := "res://examples/scene_rooms/shaft.tscn"
 const TILED := "res://examples/shared/basic.tmj"
 var checks := 0
 var failures := 0

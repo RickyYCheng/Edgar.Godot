@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/shared/dungeon/plan.gd" id="1"]
+
+[node name="Minimap" type="Control"]
+offset_left = 980.0
+offset_top = 90.0
+offset_right = 1256.0
+offset_bottom = 278.0
+script = ExtResource("1")
+padding = 36.0
+door_color = Color(0, 0, 0, 0)
+
+[node name="Legend" type="Node2D" parent="."]
+
+[node name="Pins" type="Node2D" parent="."]

@@ -1,0 +1,104 @@
+[gd_scene format=3 uid="uid://bq7g3kld5i4g7"]
+
+[ext_resource type="Script" path="res://examples/fog_of_war/lantern_light.gd" id="main"]
+[ext_resource type="Script" path="res://examples/shared/paper.gd" id="paper"]
+[ext_resource type="Script" path="res://addons/edgar.godot/edgar_renderer_2d.gd" id="renderer"]
+[ext_resource type="Resource" path="res://examples/shared/dungeon/vault.edgar-graph" id="graph"]
+[ext_resource type="TileSet" path="res://examples/shared/dungeon/floor.tres" id="floor"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/margins.gd" id="margins"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/rooms.gd" id="rooms"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/trail.gd" id="trail"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/walker.gd" id="walker"]
+[ext_resource type="PackedScene" path="res://examples/shared/dungeon/plan.tscn" id="plan"]
+[ext_resource type="PackedScene" path="res://examples/shared/guide.tscn" id="guide"]
+[ext_resource type="Script" path="res://examples/shared/chimes.gd" id="chimes"]
+[ext_resource type="PackedScene" path="res://examples/shared/network/party.tscn" id="party"]
+[ext_resource type="Shader" path="res://examples/shared/dungeon/charcoal.gdshader" id="charcoal"]
+[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_of_war_2d.gd" id="fog"]
+[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="fog_sync"]
+[ext_resource type="Script" path="res://examples/shared/network/fog_channel.gd" id="channel"]
+
+[sub_resource type="ShaderMaterial" id="Ink"]
+resource_local_to_scene = true
+shader = ExtResource("charcoal")
+shader_parameter/cell_size = 64.0
+
+[node name="LanternLight" type="Node2D"]
+texture_filter = 4
+script = ExtResource("main")
+
+[node name="Paper" type="Node2D" parent="."]
+z_index = -4
+script = ExtResource("paper")
+
+[node name="EdgarRenderer2D" type="Node2D" parent="." node_paths=PackedStringArray("tile_map_layers")]
+script = ExtResource("renderer")
+tile_map_layers = [NodePath("../World/col")]
+level = ExtResource("graph")
+seed = 7
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Margins" type="Node2D" parent="World"]
+z_index = -3
+script = ExtResource("margins")
+
+[node name="col" type="TileMapLayer" parent="World"]
+z_index = -2
+tile_set = ExtResource("floor")
+
+[node name="Rooms" type="Node2D" parent="World"]
+script = ExtResource("rooms")
+
+[node name="Trail" type="Node2D" parent="World"]
+script = ExtResource("trail")
+
+[node name="Fog" type="Sprite2D" parent="World"]
+material = SubResource("Ink")
+centered = false
+script = ExtResource("fog")
+tile_size = 64
+vision_radius = 8
+fog_color = Color(0.141, 0.129, 0.153, 1)
+explored_opacity = 0.63
+
+[node name="Wick" type="Node2D" parent="World"]
+script = ExtResource("walker")
+
+[node name="MapPosition" type="Marker2D" parent="World/Wick"]
+position = Vector2(0, -38)
+
+[node name="Rook" type="Node2D" parent="World"]
+visible = false
+script = ExtResource("walker")
+
+[node name="Minimap" parent="." node_paths=PackedStringArray("renderer", "source_layer", "target") instance=ExtResource("plan")]
+renderer = NodePath("../EdgarRenderer2D")
+source_layer = NodePath("../World/col")
+target = NodePath("../World/Wick/MapPosition")
+
+[node name="Veil" type="Sprite2D" parent="Minimap" index="0"]
+centered = false
+script = ExtResource("fog")
+tile_size = 1
+partition_size = Vector2i(2, 2)
+soft_edges = false
+explored_opacity = 0.56
+
+[node name="Guide" parent="." instance=ExtResource("guide")]
+
+[node name="Chimes" type="AudioStreamPlayer" parent="."]
+script = ExtResource("chimes")
+
+[node name="Party" parent="." instance=ExtResource("party")]
+
+[node name="FogSync" type="Node" parent="."]
+script = ExtResource("fog_sync")
+interval = 0.5
+max_packet_bytes = 128
+max_bytes_per_second = 4096
+
+[node name="Channel" type="Node" parent="FogSync" node_paths=PackedStringArray("party", "source")]
+script = ExtResource("channel")
+party = NodePath("../../Party")
+source = NodePath("../../World/Fog")

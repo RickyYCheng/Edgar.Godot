@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://c8nqeebmyvxrb"]
-
-[ext_resource type="PackedScene" path="res://examples/dungeon/dungeon.tscn" id="1"]
-
-[node name="Dungeon" instance=ExtResource("1")]
-page = 0

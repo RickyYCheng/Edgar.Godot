@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://examples/physics_streaming/streamed_room.gd" id="1"]
+[ext_resource type="Script" path="res://addons/edgar.godot/renderers/edgar_loadable_renderer_2d.gd" id="2"]
+[ext_resource type="PackedScene" path="res://examples/physics_streaming/scenery.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://examples/physics_streaming/solids.tscn" id="4"]
+
+[node name="Room" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Scenery" type="Node2D" parent="."]
+script = ExtResource("2")
+payload_scene = ExtResource("3")
+preload_margin = 128.0
+unload_margin = 48.0
+unload_delay = 0.35
+unload_clock = 2
+
+[node name="Solids" type="Node2D" parent="."]
+script = ExtResource("2")
+payload_scene = ExtResource("4")
+preload_margin = 100.0
+unload_margin = 48.0
+unload_delay = 0.12
+unload_clock = 2

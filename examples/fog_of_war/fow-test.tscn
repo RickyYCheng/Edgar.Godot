@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://bq7g3kld5i4g7"]
-
-[ext_resource type="PackedScene" path="res://examples/network/multiplayer_dungeon.tscn" id="1"]
-
-[node name="Dungeon" instance=ExtResource("1")]
-page = 1

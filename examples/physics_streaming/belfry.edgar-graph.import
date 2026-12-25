@@ -1,0 +1,14 @@
+[remap]
+
+importer="Edgar Graph Importer"
+type="EdgarGraphResource"
+uid="uid://dfapbsr4svkqk"
+path="res://.godot/imported/belfry.edgar-graph-a879b0dddb3c549fa9c484cfe4ab2047.tres"
+
+[deps]
+
+source_file="res://examples/physics_streaming/belfry.edgar-graph"
+dest_files=["res://.godot/imported/belfry.edgar-graph-a879b0dddb3c549fa9c484cfe4ab2047.tres"]
+
+[params]
+

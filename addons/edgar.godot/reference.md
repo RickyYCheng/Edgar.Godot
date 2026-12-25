@@ -49,7 +49,7 @@ On a renderer, set `seed` and use `await renderer.generate_layout_async()` or `a
 
 ## Streaming
 
-In [Room by Room](../../examples/loadable/loadable_test.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Room Hops** expands from players' rooms only. Press **V** and aim with the mouse to load rooms in sight. Change the shapes under `World/Sight` to adjust its coverage. **Smooth** keeps the camera view loaded. **Reset** restores the streaming settings.
+In [Room by Room](../../examples/streaming/room_by_room.tscn), edit **Streaming** on the scene root or press **T** during play. Dashed outlines mark unloaded rooms. **Room Hops** expands from players' rooms only. Press **V** and aim with the mouse to load rooms in sight. Change the shapes under `World/Sight` to adjust its coverage. **Smooth** keeps the camera view loaded. **Reset** restores the streaming settings.
 
 Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. **Bounds** and both margins use local pixels. The unload margin adds distance only while loaded.
 
@@ -68,7 +68,7 @@ chunk.interest_policy = func(room, hits):
 
 Restore local state in `content_loaded(payload)`. Save it in `content_unloading(payload)` while the payload and its layers are still attached. `content_unloaded` signals cleanup, including external removal that bypasses the save hook.
 
-[The Belfry](../../examples/custom_renderer/streamed_room.tscn) uses separate loaders for scenery and collision. The player requests both. Beetles request only collision. Both sides of a door stay solid while a body crosses. Press **F** to follow a beetle or **M** for the overview. The camera has no effect on loading.
+[The Belfry](../../examples/physics_streaming/the_belfry.tscn) uses [separate loaders](../../examples/physics_streaming/streamed_room.tscn) for scenery and collision. The player requests both. Beetles request only collision. Both sides of a door stay solid while a body crosses. Press **F** to follow a beetle or **M** for the overview. The camera has no effect on loading.
 
 ## Multiplayer actors
 
@@ -93,7 +93,7 @@ func update_guard(in_doorway: bool) -> void:
 - **Subscribe** to `visibility_changed(player, actor, visible)` for changes in overlap. Refresh cached filters in your networking layer.
 - **Remove** an actor or observer by passing an empty room list. `clear_observers()` keeps the actors. Losing visibility leaves simulation, ownership and rollback history under your control.
 
-[Two Wicks](../../examples/network/two_wicks.gd) intersects each guest request with the rooms the host allows. **U** switches between local and team loading. The host keeps simulating the bats. The [Godot spawner](../../examples/network/godot/room_spawner.gd) creates replicas with current cell and health. Replace its scene and the [round synchronizer](../../examples/network/godot/round_sync.tscn) to use another replication system.
+[Two Wicks](../../examples/multiplayer/two_wicks.tscn) intersects each guest request with the rooms the host allows. **U** switches between local and team loading. The host keeps simulating the bats. The [Godot spawner](../../examples/multiplayer/godot/room_spawner.tscn) creates replicas with current cell and health. Replace its scene and the [round synchronizer](../../examples/shared/network/godot/round_sync.tscn) to use another replication system.
 
 With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html), replicate a value such as `.:stats:hp` when each peer already owns a local `stats` object. Godot cannot replicate the `RefCounted` or `Resource` instance itself.
 
@@ -103,7 +103,7 @@ Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for 
 
 For multiple observers leave **Observer** empty. Call `field.begin_visibility_pass()` once per turn, then `field.paint_circle(cell, radius)` or `field.reveal_sight(cell, radius, blocks)` for each observer. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
-For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. [The Old Mine](../../examples/scene_2d/scene_room_level_test.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
+For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. [The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
 
 Use `EdgarFogBrush` without a node to map arbitrary coordinates to a mask. Choose its resolution independently of the level. For a team, start one pass and paint each player's motion and sight.
 
@@ -116,7 +116,7 @@ brush.paint_stroke(previous, current, radius, EdgarFogGrid.State.EXPLORED)
 brush.paint_circle(current, radius)
 ```
 
-Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Query `field` for exact gameplay decisions. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/fog_of_war/charcoal.gdshader). Visibility queries and saves work without a renderer.
+Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Query `field` for exact gameplay decisions. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
 
 ## Saves and multiplayer
 

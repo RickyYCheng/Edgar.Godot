@@ -7,8 +7,8 @@ const Metadata := preload("res://addons/edgar.godot/proxy/yati/edgar_meta_parser
 const Proxy := preload("res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd")
 const Processor := preload("res://addons/edgar.godot/edgar_post_processor.gd")
 const Scenes := preload("res://addons/edgar.godot/proxy/scene_template.gd")
-const CHOIR := "res://examples/custom_renderer/choir.tmj"
-const MINE := "res://examples/shared/scene_room.tscn"
+const CHOIR := "res://examples/physics_streaming/choir.tmj"
+const MINE := "res://examples/scene_rooms/shaft.tscn"
 
 
 func test_tiled_metadata_matches_instantiated_rooms() -> void:
