@@ -1,14 +1,13 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-extends "../shared/network/coop.gd"
+extends "../shared/network/streamed_coop.gd"
 ## Room scenes, simulated bats and peer replicas have independent lifetimes.
 
 const Actions := preload("actions.gd")
 const Patrols := preload("patrols.gd")
 const STRIKE_INTERVAL_MS := 320
 
-@export var streaming: StreamPolicy
 ## Server limit on the guest's requests, measured from either teammate.
 @export_range(0, 8) var replication_hops := 1:
 	set(value):
@@ -31,7 +30,6 @@ var _pulse := 0.0
 
 
 func _ready() -> void:
-	rooms.policy = streaming if streaming else StreamPolicy.new()
 	rooms.active_changed.connect(_schedule_rooms)
 	bats.can_draw = _can_draw
 	actions.rooms_requested.connect(_request_rooms)

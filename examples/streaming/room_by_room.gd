@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-extends "../shared/network/coop.gd"
+extends "../shared/network/streamed_coop.gd"
 ## Only this example shows the room lifecycle. The minimap remains a floor plan.
 
 const Tuner := preload("tuner.gd")
 const COUNTDOWN_INTERVAL_MS := 100
 
-@export var streaming: StreamPolicy
 ## Aim the local player's view with the mouse. Edit the shapes under World/Sight.
 @export var sight_enabled := false:
 	set(value):
@@ -24,22 +23,23 @@ var _next_countdown := 0
 
 
 func _ready() -> void:
-	if not streaming:
-		streaming = StreamPolicy.new()
-	rooms.policy = streaming
 	rooms.sight_mask = _sight_area.collision_layer
 	_sight_area.draw.connect(_draw_sight)
 	_update_sight_area()
 	margins.show_unloaded = true
 	margins.loaded = rooms.active
 	rooms.active_changed.connect(margins.queue_redraw)
-	tuner.bind_policy(streaming)
 	tuner.toggled.connect(_framing)
 	tuner.step_requested.connect(_advance_clock)
 	_ranges.draw.connect(_draw_ranges)
 	super()
 	tuner.preview_changed.connect(_preview)
 	rooms.active_changed.connect(_show_count)
+
+
+func _bind_streaming() -> void:
+	super()
+	tuner.bind_policy(streaming)
 
 
 func _show_count() -> void:

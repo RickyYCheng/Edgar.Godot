@@ -589,6 +589,69 @@ func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
 	second.free()
 
 
+func test_tuning_emits_once_per_change_and_ignores_nonfinite_input() -> void:
+	var policy := StreamPolicy.new()
+	var readings := []
+	var observe := func(): readings.append([policy.preload_margin, policy.include_viewport, policy.unload_delay])
+	policy.changed.connect(observe)
+	policy.preload_margin = 7
+	policy.unload_delay = -1
+	policy.room_hops = -1
+	policy.preload_margin = NAN
+	policy.unload_delay = INF
+	expect_empty(readings)
+	policy.copy_from(StreamPolicy.camera())
+	expect_equal(readings, [[7.0, true, 1.25]])
+	policy.set_block_signals(true)
+	policy.copy_from(StreamPolicy.new())
+	expect(policy.is_blocking_signals())
+	expect_equal(readings.size(), 1)
+	policy.changed.disconnect(observe)
+
+
+func test_live_policy_replacement_updates_both_streaming_examples_and_detaches_old_settings() -> void:
+	for index in [2, 6]:
+		var game := _start(index)
+		var original: StreamPolicy = game.streaming
+		var next := StreamPolicy.new()
+		next.preload_margin = 0.0
+		next.unload_margin = 0.0
+		next.room_hops = 1
+		game.streaming = next
+		expect_equal(game.rooms.policy, next)
+		expect_equal(game.rooms.active, {"Entry": true, "Hall 1": true, "Gallery": true})
+		original.preload_margin = 28.0
+		expect_equal(game.rooms.chunks.Entry.preload_margin, 0.0)
+		next.room_hops = 0
+		expect_equal(game.rooms.active, {"Entry": true})
+		_press(game, KEY_G)
+		expect_equal(game.rooms.policy, next)
+		expect_equal(game.rooms.chunks.Entry.preload_margin, 0.0)
+		game.streaming = null
+		expect(game.streaming != null and game.streaming == game.rooms.policy)
+		game.free()
+
+
+func test_rebinding_an_open_tuner_keeps_its_tab_and_resets_to_the_new_preset() -> void:
+	var game := _start(2)
+	var panel: Control = game.tuner
+	var closed := panel.get_rect()
+	_press(game, KEY_T)
+	var old: StreamPolicy = game.streaming
+	var next := StreamPolicy.new()
+	next.preload_margin = 4.5
+	game.streaming = next
+	game.streaming = next
+	_click(panel.position + Vector2(257, 73))
+	expect_equal(next.preload_margin, 5.0)
+	expect_equal(old.preload_margin, 7.0)
+	_click(panel.position + Vector2(75, 297))
+	expect_equal(next.preload_margin, 4.5)
+	_press(game, KEY_T)
+	expect_equal(panel.get_rect(), closed)
+	game.free()
+
+
 func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	var game := _start(2)
 	var tree := Vest.get_tree()

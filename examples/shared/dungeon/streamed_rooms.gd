@@ -12,16 +12,28 @@ const StreamPolicy := preload("stream_policy.gd")
 var active := {}
 var linked: Dictionary[String, int] = {}
 var chunks: Dictionary[String, EdgarLoadableRenderer2D] = {}
-var policy: StreamPolicy
+var policy: StreamPolicy:
+	set(value):
+		if policy == value:
+			return
+		if policy:
+			policy.changed.disconnect(_apply_policy)
+		policy = value if value else StreamPolicy.new()
+		policy.changed.connect(_apply_policy)
+		_apply_policy()
 var sight_mask := 0
+var _observers: Array[Vector2i] = []
 var _origins := PackedStringArray()
 var _hops := -1
 
 
 func build(model: Vault, renderer: EdgarRenderer2D) -> void:
+	if not policy:
+		policy = StreamPolicy.new()
 	active.clear()
 	linked.clear()
 	_hops = -1
+	_observers.clear()
 	chunks.clear()
 	super(model, renderer)
 
@@ -58,11 +70,23 @@ func _add_trigger(chunk: EdgarLoadableRenderer2D, id: String) -> void:
 	chunk.activation_area = trigger
 
 
+func _apply_policy() -> void:
+	for chunk in chunks.values():
+		policy.apply(chunk, Vault.TILE)
+	if _hops >= 0:
+		_sample()
+
+
 func refresh(observers: Array[Vector2i]) -> void:
+	_observers = observers.duplicate()
+	_sample()
+
+
+func _sample() -> void:
 	var hops := policy.room_hops
 	var points := PackedVector2Array()
 	var origins := PackedStringArray()
-	for cell in observers:
+	for cell in _observers:
 		points.append(to_global(Vault.pixel(cell)))
 		if hops > 0:
 			origins.append(vault.floor_map.room_at(cell))

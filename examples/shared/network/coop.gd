@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: MIT
 
 extends "../dungeon/dungeon.gd"
-## This adapter is shared by the sight, streaming and co-op demos.
+## Host movement and guest input for the two-player dungeon examples.
 
-const StreamedRooms := preload("../dungeon/streamed_rooms.gd")
-const StreamPolicy := preload("../dungeon/stream_policy.gd")
 const Party := preload("party.gd")
 const FogChannel := preload("fog_channel.gd")
 
@@ -17,9 +15,6 @@ const FogChannel := preload("fog_channel.gd")
 
 var remote_cell := Vector2i.ZERO
 var fog_origin := Vector2i.ZERO
-var include_companion := true
-var loaded: int:
-	get: return rooms.active.size() if rooms is StreamedRooms else 0
 
 var _brush: Shader
 var _remote_step := Vector2i.ZERO
@@ -36,8 +31,6 @@ func _ready() -> void:
 	party.move_requested.connect(_request)
 	party.map_received.connect(_receive_map)
 	party.state_received.connect(_receive_state)
-	if rooms is StreamedRooms:
-		rooms.policy.changed.connect(_configure_rooms)
 	if fog and fog.material is ShaderMaterial:
 		_brush = fog.material.shader
 	if channel:
@@ -56,23 +49,7 @@ func _place() -> void:
 		fog.position = Vector2(fog_origin * Vault.TILE)
 		fog.field = EdgarFogGrid.new(bounds.size)
 		chart.bind_sight(fog.field, fog_origin)
-		_sight()
-	_refresh_rooms()
-
-
-func _configure_rooms() -> void:
-	for chunk: EdgarLoadableRenderer2D in rooms.chunks.values():
-		rooms.policy.apply(chunk, Vault.TILE)
-	_refresh_rooms()
-
-
-func _refresh_rooms() -> void:
-	if not rooms is StreamedRooms:
-		return
-	var observers: Array[Vector2i] = [cell]
-	if include_companion and companion.visible:
-		observers.append(remote_cell)
-	rooms.refresh(observers)
+	_players_changed()
 
 
 func _start(host: bool) -> void:
@@ -89,8 +66,7 @@ func _welcome() -> void:
 	companion.place(Vault.pixel(remote_cell) + FEET)
 	_remote_step = Vector2i.ZERO
 	_remote_cooldown = 0
-	_sight()
-	_refresh_rooms()
+	_players_changed()
 	party.send_map(edgar_renderer.seed, generation, vault.layout_stamp(), cell, remote_cell,
 		vault.collected, vault.escaped)
 	_guide()
@@ -102,12 +78,10 @@ func _left(message: String) -> void:
 	companion.visible = false
 	player.guest = false
 	companion.guest = true
-	include_companion = true
 	chart.companion = Vector2.INF
 	_remote_step = Vector2i.ZERO
 	_clear_route()
-	_sight()
-	_refresh_rooms()
+	_players_changed()
 	_guide()
 
 
@@ -126,7 +100,6 @@ func _receive_map(value: int, epoch: int, stamp: int) -> void:
 	player.guest = true
 	companion.guest = false
 	companion.visible = true
-	include_companion = false
 	var previous := generation
 	super._generate(value)
 	if generation == previous or vault.layout_stamp() != stamp:
@@ -153,11 +126,11 @@ func _receive_state(host: Vector2i, other: Vector2i, keys: int, won: bool, ack: 
 		player.place(Vault.pixel(cell) + FEET)
 		companion.place(Vault.pixel(remote_cell) + FEET)
 		_framing(true)
-	_refresh_rooms()
+	_players_changed()
 	_rewards()
 
 
-func _sight() -> void:
+func _players_changed() -> void:
 	if not fog or party.guest:
 		return
 	var observers: Array[Vector2i] = [cell]
@@ -191,11 +164,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				if sync and not party.guest:
 					sync.flush()
 					_guide()
-			KEY_U:
-				if rooms is StreamedRooms:
-					include_companion = not include_companion
-					_refresh_rooms()
-					_guide()
 	super(event)
 
 
@@ -214,8 +182,7 @@ func _physics_process(delta: float) -> void:
 			_remote_step = Vector2i.ZERO
 			_remote_cooldown += STEP
 			if remote_cell != previous:
-				_sight()
-				_refresh_rooms()
+				_players_changed()
 				_rewards()
 			# The guest must also be able to continue after a rejected move.
 			_send_state(true)
@@ -233,8 +200,7 @@ func _step(dir: Vector2i) -> void:
 		var previous := cell
 		super(dir)
 		if cell != previous:
-			_sight()
-			_refresh_rooms()
+			_players_changed()
 			_send_state()
 
 
@@ -260,8 +226,6 @@ func _guide() -> void:
 		info.append("HOST" if party.hosting else "GUEST")
 	if party.peer:
 		info.append("C LEAVE")
-	if rooms is StreamedRooms and party.paired:
-		info.append("U " + ("TEAM" if include_companion else "LOCAL"))
 	if sync:
 		if party.paired and channel:
 			hud.detail += "    " + ("FOG REV %d" % sync.revision if party.guest else channel.transfer)

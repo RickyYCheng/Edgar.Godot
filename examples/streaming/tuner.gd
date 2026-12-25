@@ -31,13 +31,20 @@ var _hover := -1
 var _tab_rect: Rect2
 
 
-func bind_policy(policy: StreamPolicy) -> void:
+func _ready() -> void:
 	_tab_rect = get_rect()
+	mouse_exited.connect(_highlight.bind(-1))
+
+
+func bind_policy(policy: StreamPolicy) -> void:
+	if _policy == policy:
+		return
+	if _policy:
+		_policy.changed.disconnect(_refresh)
 	_policy = policy
 	_initial = policy.duplicate()
 	_policy.changed.connect(_refresh)
-	mouse_exited.connect(_highlight.bind(-1))
-	queue_redraw()
+	_refresh()
 
 
 func toggle() -> void:
