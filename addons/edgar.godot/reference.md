@@ -66,6 +66,29 @@ chunk.interest_policy = func(room, hits):
     return hits != 0 or room == current_quest_room
 ```
 
+Restore local state in `content_loaded(payload)`. Save it in `content_unloading(payload)` while the payload and its layers are still attached. `content_unloaded` signals cleanup, including external removal that bypasses the save hook.
+
+[The Belfry](../../examples/custom_renderer/streamed_room.tscn) uses separate loaders for scenery and collision. The player requests both. Beetles request only collision. Both sides of a door stay solid while a body crosses. Press **F** to follow a beetle or **M** for the overview. The camera has no effect on loading.
+
+## Multiplayer actors
+
+Keep the authority's actors under a permanent `MultiplayerSpawner` spawn path. Add a `MultiplayerSynchronizer` to each spawnable scene with its root set to the actor. In the Replication dock, mark properties such as `.:cell` and `.:health` for **Spawn** and **On Change**. A peer entering the room then receives the latest values.
+
+Add `EdgarRoomVisibility` to the authority's scene. Leave **Public Visibility** enabled and choose **Visibility Update Mode → None** for event-driven filtering. Register the actor before adding it to the spawn path.
+
+```gdscript
+var nearby := grid.rooms_within_hops([grid.room_at(player_cell)], 1)
+$RoomVisibility.set_peer_rooms(peer_id, PackedStringArray(nearby.keys()))
+$RoomVisibility.track(actor.get_node("Sync"), grid.room_at(actor.cell))
+$Actors.add_child(actor, true)
+```
+
+Update the approved rooms per peer, independently of the host's camera. Call `track_rooms(sync, [from, to])` while a body spans a door and `track(sync, to)` once it clears. Existing filters still apply. `untrack(sync)` restores ordinary Godot visibility. Disconnected peers and exiting synchronizers are removed automatically. Call `clear_peers()` when replacing the map.
+
+[Two Wicks](../../examples/network/two_wicks.gd) intersects the guest's loaded rooms with the host's allowed rooms. **U** switches between local and team loading. The host keeps simulating every bat. The guest receives only relevant replicas. A hit sends an input to the host, which checks the map, cooldown and range.
+
+Replicate values such as `.:stats:hp` when each peer already has its own `stats` object. Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html) cannot replicate a `RefCounted` or `Resource` object directly.
+
 ## Fog
 
 Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.

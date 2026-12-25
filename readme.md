@@ -28,7 +28,7 @@ The generator returns room positions, outlines, transformations and door connect
 | ![The player's room and three neighbors are loaded. Dashed outlines mark unloaded rooms.](.github/room-streaming.png) | ![The current room is lit, the previous room is shaded and the minimap remembers the explored route.](.github/fog-of-war.png) |
 | Preload rooms a few doors ahead of each player. Keep rooms inside the camera view or an `Area2D` loaded. Set an unload delay or supply your own rules. | Reveal a circle around the player or let walls block sight. A clickable minimap can share the world's exploration history at a lower resolution. |
 
-In **multiplayer**, stream rooms for each player and share sight with teammates. [Sync fog](addons/edgar.godot/reference.md#saves-and-multiplayer) on change, at fixed intervals or on demand. Send only the cells that changed and set limits on packet size and bandwidth.
+In **multiplayer**, [replicate actors by room](addons/edgar.godot/reference.md#multiplayer-actors) with Godot's `MultiplayerSpawner` and `MultiplayerSynchronizer`. Each player can load a different part of the level. [Share fog](addons/edgar.godot/reference.md#saves-and-multiplayer) on change, at fixed intervals or on demand, with limits on packet size and bandwidth.
 
 ## Installation
 
@@ -60,11 +60,11 @@ Leave **Generate On Ready** off and use `await` to spread the search across fram
 extends Node2D
 
 func _ready() -> void:
-    var renderer: EdgarRenderer2D = $EdgarRenderer2D
-    renderer.seed = 7
-    var success := await renderer.generate_and_render_async(64, 2)
-    if not success:
-        push_warning("Edgar could not build the level.")
+	var renderer: EdgarRenderer2D = $EdgarRenderer2D
+	renderer.seed = 7
+	var success := await renderer.generate_and_render_async(64, 2)
+	if not success:
+		push_warning("Edgar could not build the level.")
 ```
 
 Edgar checks the time between operations and paints the tiles once the search succeeds. For manual stepping, cancellation and the `generation_finished` signal, see [Frame budgets](addons/edgar.godot/reference.md#frame-budgets).
@@ -78,10 +78,10 @@ Clone this repository to get all seven examples. Open the project in Godot 4.8 a
 | **1** | [The Vault](examples/minimap/minimap-test.tscn) | Press **M** to see the level in the banner. Click the minimap to walk. |
 | **2** | [Lantern Light](examples/fog_of_war/fow-test.tscn) | Turn a corner and watch explored rooms dim on the map. |
 | **3** | [Room by Room](examples/loadable/loadable_test.tscn) | Press **T** to tune when rooms load and unload. |
-| **4** | [The Belfry](examples/custom_renderer/edgar_renderer_2d.tscn) | Climb ropes and jump between ledges in rooms built with Tiled. |
+| **4** | [The Belfry](examples/custom_renderer/edgar_renderer_2d.tscn) | Press **F** to follow a beetle across Tiled rooms. Watch collision load independently of scenery. |
 | **5** | [Secret Passages](examples/random_graph/random_graph_test.tscn) | Click a card to walk there. Press **L** for a new layout or **G** for new connections. |
-| **6** | [The Old Mine](examples/scene_2d/scene_room_level_test.tscn) | Cross the doorway between two Godot room scenes. |
-| **7** | [Two Wicks](examples/network/network_test.tscn) | Run two instances. Press **H** to host and **J** in the other to join and share sight. |
+| **6** | [The Old Mine](examples/scene_2d/scene_room_level_test.tscn) | Explore two Godot room scenes. Press **V** to fold away the chart and reopen it to see where you've been. |
+| **7** | [Two Wicks](examples/network/network_test.tscn) | Run two instances. Press **H** to host and **J** to join. Split up, compare bat counts and press **Space** to strike. |
 
 <details>
 <summary>Run the tests</summary>
