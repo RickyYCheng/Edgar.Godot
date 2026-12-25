@@ -624,3 +624,106 @@ func test_area_masks_and_viewport_keep_payload_alive_between_position_samples() 
 	body.free()
 	other.free()
 	chunk.free()
+
+
+func test_cancelling_while_the_payload_enters_never_publishes_it() -> void:
+	var chunk := Chunk.new()
+	chunk.payload_scene = _scene()
+	Vest.get_tree().root.add_child(chunk)
+	var events := []
+	chunk.child_entered_tree.connect(chunk.unload_content.unbind(1), CONNECT_ONE_SHOT)
+	chunk.content_loaded.connect(func(_payload): events.append("loaded"))
+	chunk.content_unloading.connect(func(_payload): events.append("saving"))
+	chunk.content_unloaded.connect(func(): events.append("released"))
+	chunk.load_failed.connect(func(_reason): events.append("failed"))
+	expect_not(chunk.load_content())
+	expect_empty(events)
+	expect_not(chunk.is_loaded())
+	expect_empty(chunk.tile_map_layers)
+	expect_equal(chunk.get_child_count(), 0)
+	expect(chunk.load_content())
+	expect_equal(events, ["loaded"])
+	chunk.free()
+
+
+func test_changing_payload_scene_while_mounting_cannot_publish_the_old_instance() -> void:
+	var chunk := Chunk.new()
+	chunk.payload_scene = _scene()
+	var next := _scene()
+	var entered := []
+	var loaded := []
+	chunk.child_entered_tree.connect(func(node):
+		entered.append(node.get_instance_id())
+		chunk.payload_scene = next
+	, CONNECT_ONE_SHOT)
+	chunk.content_loaded.connect(func(node): loaded.append(node.get_instance_id()))
+	Vest.get_tree().root.add_child(chunk)
+	expect_not(chunk.load_content())
+	expect_equal(chunk.payload_scene, next)
+	expect_empty(loaded)
+	expect(chunk.load_content())
+	expect_equal(loaded.size(), 1)
+	expect_not_equal(loaded.front(), entered.front())
+	expect_equal(chunk.get_child_count(), 1)
+	chunk.free()
+
+
+class CustomChunk extends EdgarLoadableRenderer2D:
+	var selected: Array[TileMapLayer] = []
+
+	func collect_layers(root: Node) -> Array[TileMapLayer]:
+		if selected.is_empty():
+			selected = super.collect_layers(root)
+		return selected
+
+
+func test_a_custom_layer_mapping_is_borrowed_and_cannot_claim_a_permanent_layer() -> void:
+	var chunk := CustomChunk.new()
+	chunk.payload_scene = _scene()
+	var permanent := TileMapLayer.new()
+	chunk.add_child(permanent)
+	chunk.tile_map_layers = [permanent]
+	Vest.get_tree().root.add_child(chunk)
+	expect(chunk.load_content())
+	chunk.unload_content()
+	expect_equal(chunk.selected.size(), 1)
+	expect_equal(chunk.tile_map_layers, [permanent])
+	chunk.selected = [permanent]
+	var failures := []
+	chunk.load_failed.connect(failures.append)
+	expect_not(chunk.load_content())
+	expect_equal(failures.size(), 1)
+	expect_equal(chunk.tile_map_layers, [permanent])
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func test_an_occupied_trigger_picks_up_repaired_and_replaced_payloads_without_polling() -> void:
+	var chunk := _chunk()
+	var area := Area2D.new()
+	area.collision_mask = 16
+	_collision(area)
+	var player := CharacterBody2D.new()
+	player.collision_layer = 16
+	_collision(player)
+	var errors := []
+	var arrivals := []
+	chunk.load_failed.connect(errors.append)
+	chunk.content_loaded.connect(func(root): arrivals.append(root.get_instance_id()))
+	chunk.payload_scene = _scene([^"missing"])
+	chunk.activation_area = area
+	await _settle_physics()
+	expect_equal(errors.size(), 1)
+	expect_not(chunk.is_loaded())
+	chunk.payload_scene = _scene()
+	await _settle_physics()
+	expect(chunk.is_loaded())
+	chunk.payload_scene = _scene()
+	await _settle_physics()
+	expect(chunk.is_loaded())
+	expect_equal(arrivals.size(), 2)
+	expect_equal(errors.size(), 1)
+	expect_not(chunk.is_processing())
+	player.free()
+	area.free()
+	chunk.free()

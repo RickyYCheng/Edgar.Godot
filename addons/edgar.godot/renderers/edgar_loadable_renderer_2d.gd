@@ -8,6 +8,9 @@ extends EdgarRenderer2D
 ## Manual mode loads on render. Automatic modes evaluate wants_content at runtime.
 
 const Palette := preload("../colors.gd")
+const _LAYER_ERROR := "Expected unique TileMapLayer nodes owned by the payload."
+
+enum _Transition { IDLE, MOUNTING, CANCELLED, RELEASING }
 
 enum StreamMode { MANUAL, TARGET, VIEWPORT }
 enum Interest { TARGET = 1, REGION = 2, VIEWPORT = 4, AREA = 8, MANUAL = 16 }
@@ -29,6 +32,9 @@ signal load_failed(reason: String)
 		_failed = false
 		# An unload listener may immediately mount the replacement.
 		unload_content()
+		# A stationary occupant won't generate a second Area2D entry.
+		if payload_scene and is_inside_tree() and is_instance_valid(activation_area):
+			_area_changed()
 		update_configuration_warnings()
 @export var payload_name := "Payload"
 @export_group("Streaming")
@@ -108,7 +114,7 @@ var payload: Node:
 var _payload: Node
 var _owned_layers: Array[TileMapLayer] = []
 var _failed := false
-var _changing := false
+var _transition := _Transition.IDLE
 var _exiting := false
 var _activation_hits := 0
 var _retention_hits := 0
@@ -152,7 +158,8 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	# External removal (including free) also invalidates our layer references.
-	if what == NOTIFICATION_CHILD_ORDER_CHANGED and not _changing and payload and payload.get_parent() != self:
+	if what == NOTIFICATION_CHILD_ORDER_CHANGED and _transition == _Transition.IDLE \
+			and payload and payload.get_parent() != self:
 		unload_content()
 
 
@@ -425,56 +432,87 @@ func load_content() -> bool:
 
 
 func _mount_content() -> bool:
-	if _changing or _exiting:
+	if _transition != _Transition.IDLE or _exiting or is_queued_for_deletion():
 		return false
 	if is_loaded():
 		return true
 	_unmount_content()
+	# A release listener can immediately mount a replacement.
 	if is_loaded():
 		return true
 	if not payload_scene or not payload_scene.can_instantiate():
 		return _fail("Assign a non-empty payload scene.")
+	_transition = _Transition.MOUNTING
+	var error := _attach_payload()
+	var cancelled := _transition == _Transition.CANCELLED
+	_transition = _Transition.IDLE
+	if cancelled:
+		return false
+	if not error.is_empty():
+		return _fail(error)
+	_failed = false
+	content_loaded.emit(payload)
+	return is_loaded()
+
+
+# During add_child() the payload may request removal in _ready(), change the
+# scene, or remove a selected layer. Publish only after initialization settles.
+func _attach_payload() -> String:
 	var instance := payload_scene.instantiate()
 	if not instance:
-		return _fail("Could not instantiate payload.")
+		return "Could not instantiate payload."
 	var layers := collect_layers(instance)
-	if layers.is_empty():
+	if _transition == _Transition.CANCELLED or not _valid_layers(instance, layers):
 		instance.free()
-		return _fail("Expected TileMapLayer descendants or unique, relative tile_map_layers paths.")
-	_changing = true
-	# Mount names (including names assigned by add_child on collision) must
-	# not change which source layer a root TileMapLayer reads.
+		return _LAYER_ERROR
+	# A root layer must still read its original source after a mount rename.
 	if instance is TileMapLayer and not instance.has_meta("tiled_layer"):
 		instance.set_meta("tiled_layer", String(instance.name))
 	var clean_name := payload_name.strip_edges().validate_node_name()
 	if not clean_name.is_empty():
 		instance.name = clean_name
-	_payload = instance
-	_owned_layers = layers
-	tile_map_layers = tile_map_layers.filter(is_instance_valid)
-	tile_map_layers.append_array(layers)
 	add_child(instance, true)
-	_changing = false
-	if not is_loaded():
-		unload_content()
-		return _fail("Payload detached during initialization.")
-	_failed = false
-	content_loaded.emit(instance)
-	return is_loaded()
+	if not is_instance_valid(instance) or instance.get_parent() != self:
+		return "Payload detached during initialization."
+	if _transition == _Transition.CANCELLED or instance.is_queued_for_deletion() \
+			or is_queued_for_deletion() or not _valid_layers(instance, layers):
+		_detach_payload(instance)
+		return "Payload or selected layers were removed during initialization."
+	_payload = instance
+	_owned_layers.assign(layers)
+	tile_map_layers = tile_map_layers.filter(is_instance_valid)
+	tile_map_layers.append_array(_owned_layers)
+	return ""
+
+
+static func _valid_layers(root: Node, layers: Array[TileMapLayer]) -> bool:
+	if layers.is_empty():
+		return false
+	var seen := {}
+	for layer in layers:
+		if not is_instance_valid(layer) or layer.is_queued_for_deletion() or seen.has(layer) \
+				or (layer != root and not root.is_ancestor_of(layer)):
+			return false
+		seen[layer] = true
+	return true
 
 
 func _fail(reason: String) -> bool:
 	_failed = true
-	load_failed.emit(reason)
-	if not load_failed.has_connections():
+	if load_failed.has_connections():
+		load_failed.emit(reason)
+	else:
 		push_warning("Edgar: " + reason)
 	return false
 
 
 func unload_content() -> void:
-	if _changing:
+	if _transition == _Transition.RELEASING:
 		return
 	_set_manual_hits(0)
+	if _transition == _Transition.MOUNTING:
+		_transition = _Transition.CANCELLED
+		return
 	_release_payload()
 
 
@@ -485,9 +523,9 @@ func _release_payload() -> void:
 
 
 func _unmount_content() -> void:
-	if _changing or (_owned_layers.is_empty() and not payload):
+	if _transition != _Transition.IDLE or (_owned_layers.is_empty() and not payload):
 		return
-	_changing = true
+	_transition = _Transition.RELEASING
 	var instance := payload
 	if instance and instance.get_parent() == self:
 		content_unloading.emit(instance)
@@ -500,11 +538,15 @@ func _unmount_content() -> void:
 			tile_map_layers.remove_at(i)
 	_owned_layers.clear()
 	if is_instance_valid(instance) and instance.get_parent() == self:
-		remove_child(instance)
-		if is_instance_valid(instance):
-			instance.queue_free()
-	_changing = false
+		_detach_payload(instance)
+	_transition = _Transition.IDLE
 	content_unloaded.emit()
+
+
+func _detach_payload(instance: Node) -> void:
+	remove_child(instance)
+	if is_instance_valid(instance) and not instance.get_parent():
+		instance.queue_free()
 
 
 func render() -> void:
