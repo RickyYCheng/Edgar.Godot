@@ -65,7 +65,7 @@ func test_unloading_the_payload_from_a_room_callback_stops_the_current_paint() -
 	expect_not(host.generate_and_render())
 	expect_equal(events, ["first room", "unloaded", "interrupted"])
 	expect_not(host.is_loaded())
-	host.render()
+	expect(host.render())
 	expect_equal(events.slice(3), ["post", "complete"])
 	expect(host.is_loaded())
 	host.free()
@@ -147,6 +147,8 @@ func test_bad_paths_are_atomic_and_recoverable() -> void:
 		expect_empty(host.tile_map_layers)
 		expect_not(host.is_loaded())
 	expect_equal(failures.size(), 6)
+	expect_not(host.render())
+	expect_equal(failures.size(), 7)
 	host.payload_scene = _scene([^"Rooms/Floor"])
 	expect(host.load_content())
 	host.payload_scene = null

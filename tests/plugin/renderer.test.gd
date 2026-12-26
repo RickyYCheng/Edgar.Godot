@@ -246,7 +246,7 @@ func test_a_nested_render_cannot_overwrite_the_callers_result() -> void:
 	host.render_completed.connect(func():
 		completed.append(true)
 		host.layout = {}
-		host.render()
+		expect_not(host.render())
 	, CONNECT_ONE_SHOT)
 	expect(host.generate_and_render())
 	expect_equal(completed.size(), 1)
@@ -413,6 +413,47 @@ func test_minimap_uses_room_local_door_lines_and_transformed_layer() -> void:
 
 func _render_async(host: EdgarRenderer2D, results: Array) -> void:
 	results.append(await host.generate_and_render_async(1, 0))
+
+
+func test_separate_generation_and_render_calls_report_their_own_result() -> void:
+	var host := _host()
+	var accepted := host.generate_layout()
+	expect_not(accepted.is_empty())
+	expect(is_same(accepted, host.layout))
+	expect_empty(host.tile_map_layers[0].get_used_cells())
+	expect(host.generator.begin_generation(42))
+	expect_empty(host.generate_layout())
+	expect(is_same(accepted, host.layout))
+	host.cancel_generation()
+	var nested := []
+	host.clear_tiles.connect(func(_renderer, _layer): nested.append(host.render()))
+	expect(host.render())
+	expect_equal(nested, [false])
+	expect_not(host.tile_map_layers[0].get_used_cells().is_empty())
+	var issues := []
+	host.render_failed.connect(func(reason): issues.append(reason))
+	host.layout = {}
+	expect_not(host.render())
+	expect_equal(issues.size(), 1)
+	host.free()
+
+
+func test_superseded_layout_events_skip_painting_for_both_generation_modes() -> void:
+	var host := _host()
+	Vest.get_tree().root.add_child(host)
+	host.generate_layout()
+	var old := host.layout.duplicate(true)
+	var events := []
+	host.layout_generated.connect(func(_generated): host.layout = old.duplicate(true))
+	host.clear_tiles.connect(func(_renderer, _layer): events.append("clear"))
+	host.render_completed.connect(func(): events.append("render"))
+	host.seed = 48
+	expect_not(host.generate_and_render())
+	host.seed = 48
+	expect_not(await host.generate_and_render_async())
+	expect_empty(events)
+	expect_empty(host.tile_map_layers[0].get_used_cells())
+	host.free()
 
 
 func test_await_and_manual_generation_agree_on_placement_and_events() -> void:

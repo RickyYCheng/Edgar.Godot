@@ -21,8 +21,9 @@ if generator:
 For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to `edgar_layer` and `is_corridor_room`. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.
-- `EdgarRenderer2D.generate_and_render()` returns success. Use `generate_layout()` and `render()` separately to inspect or modify the layout. Listen to `layout_generated`, `room_rendered`, `marker_post_process`, `post_process` or `render_failed` for custom behavior.
-- A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Filter by `room_inclusions`, `edgar_layer_inclusions` or `tile_inclusions` dictionaries. The corresponding `*_exceptions` apply when the inclusion dictionary is empty. Tile keys are `Vector4i(source, atlas_x, atlas_y, alternative)`.
+- `EdgarRenderer2D.generate_layout()` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the return value before painting. The previous layout can still be available.
+- `render()` paints the current layout and returns a Boolean. `generate_and_render()` and `await renderer.generate_and_render_async()` combine both steps. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
+- A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Use Boolean filter dictionaries keyed by room name (`room_inclusions`), integer layer index (`edgar_layer_inclusions`) or `Vector4i(source, atlas_x, atlas_y, alternative)` (`tile_inclusions`). The corresponding `*_exceptions` apply when the inclusion dictionary is empty.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
 - `EdgarLayoutGrid.from_layout(renderer.layout, renderer.cell_offset())` indexes floor cells and paired doors. Use `room_at(cell)`, `can_step(a, b)` or `path(start, goal, blocked)`. The optional blocker receives one cell.
 - `grid.rooms_within_hops(["Entry"], 1)` returns room names and hop counts. Connections work both ways. A corridor and the next room count as one hop. Pass multiple starting rooms for a team, or a third argument `blocked(door)` that returns true to skip a direction.
@@ -45,9 +46,9 @@ generator.generation_finished.connect(func(report): print(report.status, report.
 generator.generate_layout_async(42)
 ```
 
-Each accepted search emits one copy of the final report on success, failure or cancellation. This includes synchronous and manually stepped runs. Polling after cancellation returns the report once without repeating the signal. To wait for the report, start an asynchronous search and use `var report: Dictionary = await generator.generation_finished`.
+Each accepted search emits one final report on success, failure or cancellation, including synchronous and manually stepped runs. Rejected starts, such as a second search on a busy generator, return `{}` from `generate_layout_async()` without emitting a report. Polling after cancellation returns the report once.
 
-On a renderer, set `seed` and use `await renderer.generate_layout_async()` or `await renderer.generate_and_render_async()`. Changing the seed or level or leaving the tree cancels generation. Tile painting runs once on the main thread after success.
+On a renderer, set `renderer.seed` separately. Its two async arguments are iterations and milliseconds. Changing the seed or level or leaving the tree cancels generation. Painting runs on the main thread.
 
 ## Streaming
 

@@ -557,11 +557,12 @@ func _detach_payload(instance: Node) -> void:
 		instance.queue_free()
 
 
-func render() -> void:
-	if is_loaded() or load_content():
-		super()
-	else:
-		_render_succeeded = false
+func render() -> bool:
+	if _plan or _transition != _Transition.IDLE:
+		return false
+	if not is_loaded() and not load_content():
+		return false
+	return super()
 
 
 func _can_paint(target_layer: RenderPlan.Target) -> bool:

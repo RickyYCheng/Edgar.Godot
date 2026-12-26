@@ -46,7 +46,6 @@ var _pending_seed := false
 var _publishing := false
 var _exiting_tree := false
 var _translated_layers: Dictionary[int, Vector2] = {}
-var _render_succeeded := false
 var _plan: RenderPlan
 
 @export_tool_button("Generate Layout") var _generate_layout_btn : Callable = generate_layout
@@ -165,32 +164,30 @@ func cancel_generation() -> void:
 		generator.cancel_generation()
 
 
-func generate_layout() -> void:
+## Returns the accepted layout or an empty dictionary if no result is current.
+## A rejected or cancelled search leaves the last committed layout in place.
+func generate_layout() -> Dictionary:
 	if not _prepare_generation():
-		return
+		return {}
 	var request := _request_id
 	var generated := generator.generate_layout()
-	if not _is_current_request(request):
-		return
-	if generated.is_empty():
+	if generated.is_empty() and _is_current_request(request):
 		push_error("[EdgarGodot] Layout generation failed.")
-		return
-	_publish_layout(generated)
+	return _publish_layout(request, generated)
 
 
-## Preserve the previous layout until a complete result is available.
+## Same result as generate_layout(), with a cooperative budget per frame.
 func generate_layout_async(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
 	var generated := await generator.generate_layout_async(null, max_iterations, max_milliseconds)
+	return _publish_layout(request, generated)
+
+
+func _publish_layout(request: int, generated: Dictionary) -> Dictionary:
 	if generated.is_empty() or not _is_current_request(request):
 		return {}
-	_publish_layout(generated)
-	return generated if _is_current_request(request) and is_same(layout, generated) else {}
-
-
-func _publish_layout(generated: Dictionary) -> void:
 	layout = generated
 	for room in layout.rooms:
 		room["edgar_layer"] = level.get_meta("nodes")[room.room].edgar_layer
@@ -211,35 +208,23 @@ func _publish_layout(generated: Dictionary) -> void:
 	_publishing = true
 	layout_generated.emit(layout)
 	_publishing = false
+	return generated if _is_current_request(request) and is_same(layout, generated) else {}
 
 
-## One-step runtime entry point. Never redraw stale data after generation failure.
+## Generate and paint only the layout accepted by this request.
 func generate_and_render() -> bool:
-	if _plan:
-		return false
-	var previous := layout
-	var previous_request := _request_id
-	generate_layout()
-	if is_same(previous, layout) or _exiting_tree or is_queued_for_deletion():
-		return false
-	# An override can supply a layout without invoking the kernel.
-	if _request_id != previous_request and not _is_current_request(previous_request + 1):
-		return false
-	return _render_generated()
+	return _render_generated(generate_layout())
 
 
 ## Generation yields between frames. Painting a finished layout runs on the main thread.
 func generate_and_render_async(max_iterations: int = 64, max_milliseconds: int = 2) -> bool:
-	var generated := await generate_layout_async(max_iterations, max_milliseconds)
-	if generated.is_empty() or _exiting_tree or is_queued_for_deletion():
+	return _render_generated(await generate_layout_async(max_iterations, max_milliseconds))
+
+
+func _render_generated(generated: Dictionary) -> bool:
+	if generated.is_empty() or not is_same(layout, generated) or _exiting_tree or is_queued_for_deletion():
 		return false
-	return _render_generated()
-
-
-func _render_generated() -> bool:
-	_render_succeeded = false
-	render()
-	return _render_succeeded
+	return render()
 
 
 func cell_offset() -> Vector2i:
@@ -253,9 +238,10 @@ func _placement(room: Dictionary, boundary: PackedVector2Array, offset: Vector2)
 		room.transformation, offset)
 
 
-func render() -> void:
+## Paint the current layout. A nested call during painting is rejected.
+func render() -> bool:
 	if _plan:
-		return
+		return false
 	_plan = RenderPlan.new(layout)
 	var error := _render_layout()
 	# An extension may have edited the array in place.
@@ -267,8 +253,7 @@ func render() -> void:
 		render_failed.emit(error)
 	else:
 		push_warning(error)
-	# A completion listener may have rendered another layout synchronously.
-	_render_succeeded = error.is_empty()
+	return error.is_empty()
 
 
 func _render_layout() -> String:
