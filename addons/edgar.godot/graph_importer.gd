@@ -67,14 +67,29 @@ static func _read_json(source_file: String) -> Dictionary:
 		push_error("Edgar: expected nodes, edges and layers in " + source_file)
 		return {}
 	if not _valid_structure(data):
-		push_error("Edgar: invalid room, connection or template list in " + source_file)
+		push_error("Edgar: invalid graph setting, room, connection or template list in " + source_file)
 		return {}
 	return data
+
+
+static func _integer(value: Variant, low: int, high: int) -> bool:
+	return (value is int or (value is float and value == floorf(value))) \
+		and value >= low and value <= high
+
+
+static func _flag(value: Variant) -> bool:
+	return value is bool or _integer(value, 0, 1)
 
 
 ## Only check what the editor needs to open the document without losing data.
 ## A graph under construction may still have empty layers or disconnected rooms.
 static func _valid_structure(data: Dictionary) -> bool:
+	if not _integer(data.get("minimum_room_distance", 0), 0, Vector2i.MAX.x):
+		return false
+	for setting in ["room_template_repeat_mode_default", "room_template_repeat_mode_override"]:
+		# Older files may use null for the project default.
+		if data.get(setting) != null and not _integer(data[setting], -1, 2):
+			return false
 	for key in data.nodes:
 		var node: Variant = data.nodes[key]
 		if not key is String or key.is_empty() or not node is Dictionary:
@@ -83,11 +98,17 @@ static func _valid_structure(data: Dictionary) -> bool:
 		if not position is Dictionary or typeof(position.get("x", 0)) not in [TYPE_FLOAT, TYPE_INT] \
 				or typeof(position.get("y", 0)) not in [TYPE_FLOAT, TYPE_INT]:
 			return false
-		for field in ["edgar_layer", "is_corridor_room", "is_pivot", "repeat_mode"]:
-			if typeof(node.get(field, 0)) not in [TYPE_BOOL, TYPE_FLOAT, TYPE_INT]:
+		if not Vector2(position.get("x", 0), position.get("y", 0)).is_finite():
+			return false
+		if not _integer(node.get("edgar_layer", 0), 0, Vector2i.MAX.x) \
+				or not _integer(node.get("repeat_mode", -1), -1, 2):
+			return false
+		for field in ["is_corridor_room", "is_pivot", "editor_flipped"]:
+			if not _flag(node.get(field, false)):
 				return false
 	for edge in data.edges:
-		if not edge is Dictionary or not data.nodes.has(edge.get("from_node")) or not data.nodes.has(edge.get("to_node")):
+		if not edge is Dictionary or not data.nodes.has(edge.get("from_node")) or not data.nodes.has(edge.get("to_node")) \
+				or not _flag(edge.get("editor_flipped", false)):
 			return false
 	for layer in data.layers:
 		if not layer is Array or not layer.all(func(path): return path is String):

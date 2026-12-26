@@ -3,6 +3,7 @@
 
 extends VestTest
 
+const Importer := preload("res://addons/edgar.godot/graph_importer.gd")
 const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view.gd")
 const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/graph_node_view.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
@@ -168,24 +169,23 @@ func test_template_bakes_in_room_coordinates_and_generates() -> void:
 
 
 func test_graph_import_validation_and_document_round_trip() -> void:
-	var importer := preload("res://addons/edgar.godot/graph_importer.gd")
 	var document := {
 		"nodes": _level().get_meta("nodes"),
 		"edges": [{"from_node": "A", "to_node": "B"}],
 		"layers": [[], [], []],
 		"layer_names": ["Shore"]
 	}
-	expect(importer._valid_structure(document))
+	expect(Importer._valid_structure(document))
 	for change in [{"nodes": {"A": []}}, {"edges": [{"to_node": "missing"}]}, {"layers": [1]}]:
 		var broken := document.duplicate(true)
 		broken.merge(change, true)
-		expect_not(importer._valid_structure(broken))
+		expect_not(Importer._valid_structure(broken))
 	var path := "user://graph-%s.edgar-graph" % Time.get_ticks_usec()
 	var source := JSON.stringify(document, "\t")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(source)
 	file.close()
-	var level := importer.import_external(path)
+	var level := Importer.import_external(path)
 	level.take_over_path(path)
 	var view: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(view)
@@ -201,6 +201,30 @@ func test_graph_import_validation_and_document_round_trip() -> void:
 	expect_equal(parsed.edges.size(), 1)
 	view.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_graph_settings_reject_unsafe_values_but_allow_a_work_in_progress() -> void:
+	var source := {
+		"nodes": {"A": {}, "B": {"is_corridor_room": 0.0, "edgar_layer": 2.0}},
+		"edges": [{"from_node": "A", "to_node": "B"}],
+		"layers": [[]],
+		"room_template_repeat_mode_default": 2.0,
+		"minimum_room_distance": 0.0,
+	}
+	expect(Importer._valid_structure(source))
+	for change in [{"minimum_room_distance": "2"}, {"minimum_room_distance": -1},
+			{"room_template_repeat_mode_default": 3}, {"room_template_repeat_mode_override": []}]:
+		expect_not(Importer._valid_structure(source.merged(change, true)))
+	for room in [{"position_offset": {"x": INF}}, {"position_offset": {"y": NAN}},
+			{"edgar_layer": 1.5}, {"is_pivot": 2}, {"repeat_mode": -2}, {"is_corridor_room": -1},
+			{"editor_flipped": []}]:
+		source.nodes.A = room
+		expect_not(Importer._valid_structure(source))
+	source.nodes.A = {"editor_flipped": true}
+	source.edges[0].editor_flipped = {}
+	expect_not(Importer._valid_structure(source))
+	source.edges[0].editor_flipped = 0
+	expect(Importer._valid_structure(source))
 
 
 func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
