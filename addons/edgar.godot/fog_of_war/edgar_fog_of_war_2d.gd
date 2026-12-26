@@ -298,7 +298,11 @@ func blocks_sight(cell: Vector2i) -> bool:
 	if blocker_property.is_empty():
 		return blocker_layer.get_cell_source_id(tile) >= 0
 	var data := blocker_layer.get_cell_tile_data(tile)
-	return data != null and data.has_custom_data(blocker_property) and bool(data.get_custom_data(blocker_property))
+	if not data or not data.has_custom_data(blocker_property):
+		return false
+	var flag: Variant = data.get_custom_data(blocker_property)
+	# Some imported tile sets store numeric flags instead of Booleans.
+	return (flag is bool or flag is int or (flag is float and is_finite(flag))) and bool(flag)
 
 
 func _apply_filter() -> void:

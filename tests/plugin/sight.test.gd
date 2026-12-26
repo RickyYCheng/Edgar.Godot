@@ -134,6 +134,28 @@ func test_a_stationary_observer_reacts_to_edits_on_a_transformed_tile_layer() ->
 	fog.free()
 
 
+func test_mislabeled_blocker_data_does_not_interrupt_sight_sampling() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.tile_size = 16
+	var walls := TileMapLayer.new()
+	var tiles := preload("res://examples/shared/old_tile_set.tres").duplicate(true) as TileSet
+	walls.tile_set = tiles
+	view.add_child(walls)
+	view.blocker_layer = walls
+	view.blocker_property = &"opaque"
+	var index := tiles.get_custom_data_layers_count()
+	tiles.add_custom_data_layer()
+	tiles.set_custom_data_layer_name(index, "opaque")
+	walls.set_cell(Vector2i.ZERO, 0, Vector2i.ZERO)
+	for sample in [["false", false], ["true", false], [1, true], [0, false],
+			[1.0, true], [NAN, false], [true, true], [false, false]]:
+		tiles.set_custom_data_layer_type(index, typeof(sample[0]))
+		walls.get_cell_tile_data(Vector2i.ZERO).set_custom_data("opaque", sample[0])
+		expect_equal(view.blocks_sight(Vector2i.ZERO), sample[1])
+	view.free()
+
+
 func test_removed_observer_dims_its_last_pass_once_and_can_return() -> void:
 	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
 		var view := EdgarFogOfWar2D.new()
