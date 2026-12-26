@@ -303,7 +303,8 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 		if not _translated_layers.has(id):
 			_translated_layers[id] = layer.position
 			layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
-		layer.position = _translated_layers[id] + anchor_offset * tile_size
+		# The anchor lives in tile coordinates. Position is relative to the parent.
+		layer.position = _translated_layers[id] + layer.transform.basis_xform(anchor_offset * tile_size)
 	else:
 		_restore_position(layer)
 	var include_tiles: Dictionary = layer.get_meta("tile_inclusions", {})

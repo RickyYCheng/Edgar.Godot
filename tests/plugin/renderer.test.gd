@@ -45,6 +45,28 @@ func test_ready_and_offset_modes_do_not_accumulate_translation() -> void:
 	host.free()
 
 
+func test_fractional_anchor_uses_the_transformed_layers_cell_axes() -> void:
+	var host := _host()
+	var layer := host.tile_map_layers[0]
+	host.rotation = -0.17
+	layer.rotation = 0.63
+	layer.scale = Vector2(-1.25, 0.75)
+	layer.skew = 0.14
+	Vest.get_tree().root.add_child(host)
+	var original := layer.global_transform
+	expect(host.generate_and_render())
+	host.anchor_offset = Vector2(4.25, -3.5)
+	var expected := original * (host.anchor_offset * Vector2(TILES.tile_size))
+	host.anchor_offset_mode = EdgarRenderer2D.AnchorOffsetMode.OFFSET_TILEMAP
+	for i in 2:
+		host.render()
+		expect(layer.global_position.is_equal_approx(expected))
+	host.anchor_offset_mode = EdgarRenderer2D.AnchorOffsetMode.OFFSET_CELL_COORD
+	host.render()
+	expect(layer.global_transform.is_equal_approx(original))
+	host.free()
+
+
 func test_a_renderer_releases_external_layer_offsets_on_replacement_and_exit() -> void:
 	var host := _host()
 	var layer := host.tile_map_layers[0]
