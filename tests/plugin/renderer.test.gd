@@ -67,6 +67,48 @@ func test_fractional_anchor_uses_the_transformed_layers_cell_axes() -> void:
 	host.free()
 
 
+func test_painted_origins_survive_scene_reload_duplication_and_mode_changes() -> void:
+	var host := _host()
+	host.name = "World"
+	var first := host.tile_map_layers[0]
+	first.owner = host
+	var second := first.duplicate() as TileMapLayer
+	second.name = "Backdrop"
+	second.position = Vector2(-85, 32)
+	second.set_meta("tiled_layer", "col")
+	host.add_child(second)
+	second.owner = host
+	host.tile_map_layers.append(second)
+	var original := [first.position, second.position]
+	host.anchor_offset_mode = EdgarRenderer2D.AnchorOffsetMode.OFFSET_TILEMAP
+	host.generate_layout()
+	host.anchor_offset = Vector2(4.25, -3.5)
+	expect(host.render())
+	var painted := [first.position, second.position]
+	expect_not_equal(painted, original)
+	host.tile_map_layers.reverse()
+	var scene := PackedScene.new()
+	expect_equal(scene.pack(host), OK)
+	for copy: EdgarRenderer2D in [scene.instantiate(), host.duplicate(), scene.instantiate()]:
+		var a := copy.get_node("col") as TileMapLayer
+		var b := copy.get_node("Backdrop") as TileMapLayer
+		expect_equal([a.position, b.position], painted)
+		expect(copy.render())
+		expect_equal([a.position, b.position], painted)
+		copy.tile_map_layers = [a]
+		expect_equal(b.position, original[1])
+		copy.anchor_offset_mode = EdgarRenderer2D.AnchorOffsetMode.OFFSET_CELL_COORD
+		expect(copy.render())
+		expect_equal(a.position, original[0])
+		copy.free()
+	var detached := scene.instantiate() as EdgarRenderer2D
+	detached.tile_map_layers = []
+	expect_equal([detached.get_node("col").position, detached.get_node("Backdrop").position], original)
+	detached.free()
+	expect_equal([first.position, second.position], painted)
+	host.free()
+
+
 func test_a_renderer_releases_external_layer_offsets_on_replacement_and_exit() -> void:
 	var host := _host()
 	var layer := host.tile_map_layers[0]

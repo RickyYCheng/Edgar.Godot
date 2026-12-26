@@ -46,6 +46,7 @@ var _pending_seed := false
 var _publishing := false
 var _exiting_tree := false
 var _translated_layers: Dictionary[int, Vector2] = {}
+var _pending_origins: Dictionary[NodePath, Vector2] = {}
 var _plan: RenderPlan
 
 @export_tool_button("Generate Layout") var _generate_layout_btn : Callable = generate_layout
@@ -54,10 +55,22 @@ var _plan: RenderPlan
 ## Streaming renderers generate at startup and wait for activation to draw.
 @export var generate_on_ready := false
 @export var anchor_offset_mode: AnchorOffsetMode = AnchorOffsetMode.OFFSET_CELL_COORD
+# A saved TileMapLayer already includes the anchor translation. Godot restores
+# stored values first, then resolves the exported array of node references.
+@export_storage var _layer_origins: Dictionary[NodePath, Vector2]:
+	get: return _origin_paths()
+	set(value): _pending_origins = value
+
 @export var tile_map_layers: Array[TileMapLayer] = []:
 	set(value):
 		tile_map_layers = value
 		_release_translations()
+		if not _pending_origins.is_empty():
+			for path in _pending_origins:
+				var layer := get_node_or_null(path) as TileMapLayer
+				if layer and layer in tile_map_layers:
+					_remember_origin(layer, _pending_origins[path])
+			_pending_origins = {}
 @export var level: EdgarGraphResource:
 	get: return level
 	set(v):
@@ -284,9 +297,7 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 	var tile_size := Vector2(layer.tile_set.tile_size) if layer.tile_set else Vector2.ONE
 	var id := layer.get_instance_id()
 	if anchor_offset_mode == AnchorOffsetMode.OFFSET_TILEMAP:
-		if not _translated_layers.has(id):
-			_translated_layers[id] = layer.position
-			layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
+		_remember_origin(layer, layer.position)
 		# The anchor lives in tile coordinates. Position is relative to the parent.
 		layer.position = _translated_layers[id] + layer.transform.basis_xform(anchor_offset * tile_size)
 	else:
@@ -312,6 +323,28 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 			return false
 	post_process.emit(self, layer, target.source_name)
 	return _can_paint(target)
+
+
+func _origin_paths() -> Dictionary[NodePath, Vector2]:
+	var paths: Dictionary[NodePath, Vector2] = {}
+	if _translated_layers.is_empty():
+		return paths
+	# Detached nodes in different scenes have no relative path.
+	var root: Node = self
+	while root.get_parent():
+		root = root.get_parent()
+	for id in _translated_layers:
+		var layer := instance_from_id(id) as TileMapLayer
+		if layer and layer in tile_map_layers and (layer == root or root.is_ancestor_of(layer)):
+			paths[get_path_to(layer)] = _translated_layers[id]
+	return paths
+
+
+func _remember_origin(layer: TileMapLayer, origin: Vector2) -> void:
+	var id := layer.get_instance_id()
+	if not _translated_layers.has(id):
+		_translated_layers[id] = origin
+		layer.tree_exiting.connect(_restore_position.bind(layer), CONNECT_ONE_SHOT)
 
 
 func _restore_position(layer: TileMapLayer) -> void:
