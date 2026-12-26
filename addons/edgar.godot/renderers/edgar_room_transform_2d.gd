@@ -18,13 +18,33 @@ const BASES := [
 	Transform2D(Vector2.UP, Vector2.LEFT, Vector2.ZERO),
 ]
 
-var transform: Transform2D
+## Continuous template mapping. Assigning a custom transform also changes cell().
+var transform: Transform2D:
+	set(value):
+		transform = value
+		_exact_cells = false
+
+var _exact_cells := false
+var _source_cell: Vector2i
+var _placed_cell: Vector2i
+var _column: Vector2i
+var _row: Vector2i
 
 
 func _init(source: Rect2i, destination: Rect2i, operation: int, offset := Vector2.ZERO) -> void:
 	transform = BASES[operation] if operation >= 0 and operation < BASES.size() else Transform2D.IDENTITY
-	var rotated := transform * Rect2(source)
-	transform.origin = Vector2(destination.position) + offset - rotated.position
+	_column = Vector2i(transform.x)
+	_row = Vector2i(transform.y)
+	_source_cell = source.position
+	var extent := _column * source.size.x + _row * source.size.y
+	var corner := destination.position - extent.min(Vector2i.ZERO)
+	transform.origin = Vector2(corner) - transform.basis_xform(Vector2(source.position)) + offset
+
+	# Reflecting an axis puts its first cell one step inside the far edge.
+	# Round the fractional offset once, before adding large world coordinates.
+	var shift := Vector2i(floori(offset.x + 0.5), floori(offset.y + 0.5))
+	_placed_cell = corner + (_column + _row).min(Vector2i.ZERO) + shift
+	_exact_cells = true
 
 
 static func is_grid_point(value: Variant) -> bool:
@@ -45,17 +65,21 @@ static func outline(value: Variant) -> PackedVector2Array:
 	return PackedVector2Array(value)
 
 
-static func bounds(points: PackedVector2Array, origin := Vector2.ZERO) -> Rect2i:
-	if points.is_empty():
+## Pass a Vector2i origin to preserve large integer translations.
+static func bounds(points: PackedVector2Array, origin: Variant = Vector2i.ZERO) -> Rect2i:
+	if points.is_empty() or not (origin is Vector2 or origin is Vector2i):
 		return Rect2i()
-	var rect := Rect2(points[0] + origin, Vector2.ZERO)
+	var rect := Rect2(points[0], Vector2.ZERO)
 	for point in points:
-		rect = rect.expand(point + origin)
-	return Rect2i(rect)
+		rect = rect.expand(point)
+	var start := Vector2i(int(rect.position.x + origin.x), int(rect.position.y + origin.y))
+	return Rect2i(start, Vector2i(rect.size))
 
 
 func cell(coords: Vector2i) -> Vector2i:
-	# Transform the center so mirrored cells land on the inside of the boundary.
+	if _exact_cells:
+		var local := coords - _source_cell
+		return _placed_cell + _column * local.x + _row * local.y
 	return Vector2i((transform * (Vector2(coords) + Vector2(0.5, 0.5))).floor())
 
 
