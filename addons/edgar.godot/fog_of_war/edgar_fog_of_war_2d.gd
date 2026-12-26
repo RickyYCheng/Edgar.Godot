@@ -32,12 +32,17 @@ var _extent := Vector2i(1152, 648)
 		_resize()
 
 @export_group("Single observer")
-## Optional. Leave empty when managing visibility passes for multiple observers.
+## When this observer leaves, its last pass dims if dim_explored is enabled.
+## Leave empty when managing visibility passes for multiple observers.
 @export var observer: Node2D:
 	set(value):
 		observer = value
-		_forget_observer()
-		set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+		var active := is_instance_valid(observer)
+		set_process(not Engine.is_editor_hint() and active)
+		if active:
+			_forget_observer()
+		else:
+			_end_observer_pass()
 ## Cell sight uses the optional wall test. Radius paints at the observer's
 ## continuous position in this view's local pixels, independent of TileMap cells.
 @export var observer_mode := ObserverMode.CELL_SIGHT:
@@ -143,6 +148,7 @@ var grid: PackedByteArray:
 	get: return field.snapshot()
 	set(value): field.restore(value)
 
+var _owns_pass := false
 var _last_cell := Vector2i.MAX
 var _last_point := Vector2.INF
 var _brush: EdgarFogBrush
@@ -161,26 +167,47 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_observer(delta, false)
+
+
+## Force a new pass even if the observer hasn't moved, e.g. after a restore.
+func refresh_observer() -> void:
+	_update_observer(0.0, true)
+
+
+func _update_observer(delta: float, force: bool) -> void:
 	if not is_instance_valid(observer):
 		set_process(false)
+		_end_observer_pass()
 		return
-	if not observer.is_inside_tree() or observer.is_queued_for_deletion():
-		_forget_observer()
+	if observer.is_queued_for_deletion() or (is_inside_tree() and not observer.is_inside_tree()):
+		_end_observer_pass()
+		return
+	var point := _local_point(global_transform, observer.global_position)
+	if not point.is_finite():
+		_end_observer_pass()
 		return
 	if observer_mode == ObserverMode.RADIUS:
-		var point := to_local(observer.global_position)
-		if point != _last_point:
-			_reveal_radius(point, true)
+		if force or point != _last_point:
+			_reveal_radius(point, not force)
 		return
-	if global_to_grid(observer.global_position) != _last_cell or _with_walls != _has_walls():
-		refresh_observer()
-	elif _with_walls and blocker_refresh_interval > 0:
+	var cell := local_to_grid(point)
+	var walls := _has_walls()
+	if not force and cell == _last_cell and _with_walls == walls:
 		# TileMapLayer.changed does not cover individual runtime cell edits.
+		if not walls or blocker_refresh_interval <= 0:
+			return
 		_elapsed += delta
-		if _elapsed >= blocker_refresh_interval:
-			_elapsed = 0.0
-			if _samples_changed():
-				refresh_observer()
+		if _elapsed < blocker_refresh_interval:
+			return
+		_elapsed = 0.0
+		if not _samples_changed():
+			return
+	_last_cell = cell
+	_elapsed = 0.0
+	_samples.clear()
+	_with_walls = walls
+	field.batch_update(_paint_sight)
 
 
 func _samples_changed() -> bool:
@@ -191,7 +218,10 @@ func _samples_changed() -> bool:
 
 
 func _has_walls() -> bool:
-	return is_instance_valid(blocker_layer) and blocker_layer.tile_set != null and blocker_layer.is_inside_tree()
+	if not is_instance_valid(blocker_layer) or not blocker_layer.tile_set or not blocker_layer.is_inside_tree():
+		return false
+	var frame := blocker_layer.global_transform
+	return frame.is_finite() and frame.determinant() != 0.0
 
 
 func _forget_observer() -> void:
@@ -199,16 +229,24 @@ func _forget_observer() -> void:
 	_last_point = Vector2.INF
 
 
-func _reveal_radius(point: Vector2, moving: bool) -> void:
-	if not point.is_finite():
-		_forget_observer()
+func _end_observer_pass() -> void:
+	_forget_observer()
+	_samples.clear()
+	if not _owns_pass:
 		return
+	_owns_pass = false
+	if dim_explored:
+		_field.begin_visibility_pass()
+
+
+func _reveal_radius(point: Vector2, moving: bool) -> void:
 	var sweep := moving and _last_point.is_finite() and sweep_limit > 0.0 \
 			and _last_point.distance_to(point) <= sweep_limit
 	field.batch_update(_paint_radius.bind(point, sweep))
 
 
 func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
+	_owns_pass = dim_explored
 	if dim_explored:
 		grid.begin_visibility_pass()
 	if sweep:
@@ -219,21 +257,8 @@ func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
 	_last_point = point
 
 
-## Force a new pass even if the observer hasn't moved, e.g. after a restore.
-func refresh_observer() -> void:
-	if not is_instance_valid(observer):
-		return
-	if observer_mode == ObserverMode.RADIUS:
-		_reveal_radius(to_local(observer.global_position), false)
-		return
-	_last_cell = global_to_grid(observer.global_position)
-	_elapsed = 0.0
-	_samples.clear()
-	_with_walls = _has_walls()
-	field.batch_update(_paint_sight)
-
-
 func _paint_sight(grid: EdgarFogGrid) -> void:
+	_owns_pass = dim_explored
 	if dim_explored:
 		grid.begin_visibility_pass()
 	if _with_walls:
@@ -254,7 +279,11 @@ func _walls_changed() -> void:
 
 ## Override to customize the automatic observer's wall test.
 func blocks_sight(cell: Vector2i) -> bool:
-	var local := blocker_layer.to_local(grid_to_global(cell))
+	if not is_instance_valid(blocker_layer) or not blocker_layer.tile_set:
+		return false
+	var local := _local_point(blocker_layer.global_transform, grid_to_global(cell))
+	if not local.is_finite():
+		return false
 	var tile := blocker_layer.local_to_map(local)
 	if blocker_property.is_empty():
 		return blocker_layer.get_cell_source_id(tile) >= 0
@@ -278,6 +307,7 @@ func _bind(value: EdgarFogGrid) -> void:
 	if _mask:
 		_mask.changed.disconnect(_on_changed)
 	if value != _field:
+		_owns_pass = false
 		_field = value
 		_brush = null
 	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
@@ -361,6 +391,8 @@ func get_global_rect() -> Rect2:
 
 
 func local_to_grid(local_pos: Vector2) -> Vector2i:
+	if not local_pos.is_finite():
+		return Vector2i(-1, -1)
 	var pixel := local_pos - fog_rect().position
 	# The final row or column can be shorter than a full cell.
 	if pixel.x >= width:
@@ -370,8 +402,14 @@ func local_to_grid(local_pos: Vector2) -> Vector2i:
 	return Vector2i((pixel / tile_size).floor())
 
 
+static func _local_point(frame: Transform2D, global_pos: Vector2) -> Vector2:
+	if not frame.is_finite() or frame.determinant() == 0.0:
+		return Vector2.INF
+	return frame.affine_inverse() * global_pos
+
+
 func global_to_grid(global_pos: Vector2) -> Vector2i:
-	return local_to_grid(to_local(global_pos))
+	return local_to_grid(_local_point(global_transform, global_pos))
 
 
 func grid_to_global(coord: Vector2i) -> Vector2:

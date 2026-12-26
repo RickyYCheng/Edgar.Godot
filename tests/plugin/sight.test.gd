@@ -121,4 +121,96 @@ func test_a_stationary_observer_reacts_to_edits_on_a_transformed_tile_layer() ->
 	walls.get_cell_tile_data(Vector2i(3, 3)).set_custom_data("opaque", true)
 	fog.refresh_observer()
 	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.EXPLORED)
+	var previous := walls.transform
+	walls.transform = Transform2D(Vector2.ZERO, Vector2.DOWN, Vector2.ZERO)
+	fog._process(0)
+	expect_false(fog.blocks_sight(Vector2i(4, 3)))
+	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.VISIBLE)
+	walls.transform = previous
+	fog._process(0)
+	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.EXPLORED)
+	fog.blocker_layer = null
+	expect_false(fog.blocks_sight(Vector2i(4, 3)))
 	fog.free()
+
+
+func test_removed_observer_dims_its_last_pass_once_and_can_return() -> void:
+	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+		var view := EdgarFogOfWar2D.new()
+		view.centered = false
+		view.observer_mode = mode
+		view.vision_radius = 0
+		view.brush_radius = 1
+		var actor := Node2D.new()
+		actor.position = Vector2(12, 12)
+		view.add_child(actor)
+		view.observer = actor
+		Vest.get_tree().root.add_child(view)
+		view.refresh_observer()
+		expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
+		view.remove_child(actor)
+		view._process(0)
+		expect_equal(view.field.state_at(Vector2i.ZERO), State.EXPLORED)
+		# An absent observer must not keep clearing a shared field.
+		view.unfog(Vector2i.RIGHT)
+		view._process(0)
+		expect_equal(view.field.state_at(Vector2i.RIGHT), State.VISIBLE)
+		view.add_child(actor)
+		view._process(0)
+		expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
+		actor.free()
+		view._process(0)
+		expect_equal(view.field.state_at(Vector2i.ZERO), State.EXPLORED)
+		expect_false(view.is_processing())
+		view.free()
+
+
+func test_clearing_an_observer_only_dims_a_pass_owned_by_this_view() -> void:
+	var view := EdgarFogOfWar2D.new()
+	var actor := Node2D.new()
+	view.add_child(actor)
+	Vest.get_tree().root.add_child(view)
+	var cell := view.global_to_grid(actor.global_position)
+	view.unfog(cell)
+	view.observer = actor
+	view.observer = null
+	expect_equal(view.field.state_at(cell), State.VISIBLE)
+	view.observer = actor
+	view.refresh_observer()
+	view.observer = null
+	expect_equal(view.field.state_at(cell), State.EXPLORED)
+	view.observer = actor
+	view.refresh_observer()
+	view.field = EdgarFogGrid.new(view.field.size)
+	view.unfog(cell)
+	view.observer = null
+	expect_equal(view.field.state_at(cell), State.VISIBLE)
+	view.dim_explored = false
+	view.observer = actor
+	view.refresh_observer()
+	view.observer = null
+	expect_equal(view.field.state_at(cell), State.VISIBLE)
+	view.free()
+
+
+func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.vision_radius = 0
+	var actor := Node2D.new()
+	actor.position = Vector2(12, 12)
+	view.observer = actor
+	var root := Vest.get_tree().root
+	root.add_child(view)
+	root.add_child(actor)
+	view.refresh_observer()
+	expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	view.transform = Transform2D(Vector2.ZERO, Vector2.DOWN, Vector2.ZERO)
+	view._process(0)
+	expect_false(view.field.contains(view.global_to_grid(actor.global_position)))
+	expect_equal(view.field.state_at(Vector2i.ZERO), State.EXPLORED)
+	view.transform = Transform2D.IDENTITY
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	view.free()
+	actor.free()
