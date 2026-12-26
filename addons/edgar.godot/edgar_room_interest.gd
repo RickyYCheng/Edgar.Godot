@@ -9,8 +9,8 @@ extends RefCounted
 ## Emitted when a pair gains its first shared room or loses its last.
 signal visibility_changed(observer_id: int, actor_id: StringName, visible: bool)
 
-var _observers := RoomSets.new()
-var _actors := RoomSets.new()
+var _observers := _RoomSets.new()
+var _actors := _RoomSets.new()
 var _pending: Dictionary[Array, bool] = {}
 var _notifying := false
 
@@ -65,7 +65,7 @@ func observers_for(actor_id: StringName) -> Array[int]:
 
 func clear_observers() -> void:
 	if not _notifying and not visibility_changed.has_connections():
-		_observers = RoomSets.new()
+		_observers = _RoomSets.new()
 		return
 	for observer_id in _observers.by_id.keys():
 		_replace_observer(observer_id, [])
@@ -109,11 +109,11 @@ func _notify() -> void:
 
 # Index both sides the same way. Changing a room only visits occupants of
 # the affected rooms, even in a level with many observers and actors.
-class RoomSets:
+class _RoomSets:
 	var by_id: Dictionary[Variant, Dictionary] = {}
 	var by_room: Dictionary[String, Dictionary] = {}
 
-	func matches(id: Variant, other: RoomSets) -> Array:
+	func matches(id: Variant, other: _RoomSets) -> Array:
 		if not by_id.has(id):
 			return []
 		var result := {}
@@ -135,7 +135,7 @@ class RoomSets:
 				return true
 		return false
 
-	func replace(id: Variant, rooms: PackedStringArray, other: RoomSets) -> Dictionary:
+	func replace(id: Variant, rooms: PackedStringArray, other: _RoomSets) -> Dictionary:
 		var previous: Dictionary = by_id.get(id, {})
 		if rooms.size() == 1 and previous.size() == 1 and previous.has(rooms[0]):
 			return {}
