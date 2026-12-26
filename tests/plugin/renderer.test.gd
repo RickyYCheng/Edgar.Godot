@@ -127,6 +127,75 @@ func test_invalid_filter_on_a_later_layer_stops_before_clearing_any_tiles() -> v
 	host.free()
 
 
+func test_invalid_filter_entries_and_room_indices_preserve_the_previous_frame() -> void:
+	var host := _host()
+	expect(host.generate_and_render())
+	var first := host.tile_map_layers[0]
+	var previous := first.tile_map_data
+	var other := TileMapLayer.new()
+	host.add_child(other)
+	host.tile_map_layers.append(other)
+	var issues := []
+	var cleared := []
+	host.render_failed.connect(func(reason): issues.append(reason))
+	host.clear_tiles.connect(func(_renderer, layer): cleared.append(layer.name))
+	var invalid := {
+		"room_inclusions": {"Room 0": "yes"},
+		"room_exceptions": {4: false},
+		"edgar_layer_inclusions": {"0": true},
+		"edgar_layer_exceptions": {-1: true},
+		"tile_inclusions": {Vector2i.ZERO: true},
+		"tile_exceptions": {Vector4i.ZERO: null},
+	}
+	for key in invalid:
+		other.set_meta(key, invalid[key])
+		host.render()
+		other.remove_meta(key)
+	var indices := [-1, NAN, INF, 0.5]
+	for index in indices:
+		host.layout.rooms[0].edgar_layer = index
+		host.render()
+	expect_equal(issues.size(), invalid.size() + indices.size())
+	expect_empty(cleared)
+	expect_equal(first.tile_map_data, previous)
+	other.set_meta("room_inclusions", {&"Room 0": 1})
+	expect(host.generate_and_render())
+	expect_equal(cleared.size(), 2)
+	host.free()
+
+
+func test_unavailable_configured_layers_do_not_signal_a_successful_draw() -> void:
+	var host := _host()
+	var events := []
+	host.render_completed.connect(func(): events.append("done"))
+	host.render_failed.connect(func(_reason): events.append("failed"))
+	host.tile_map_layers[0].queue_free()
+	expect_not(host.generate_and_render())
+	host.tile_map_layers.clear()
+	# The streaming examples generate the layout before they create room layers.
+	expect(host.generate_and_render())
+	expect_equal(events, ["failed", "done"])
+	host.free()
+
+
+func test_clearing_a_layer_cannot_change_the_prepared_tile_selection() -> void:
+	var host := _host()
+	var layer := host.tile_map_layers[0]
+	var filter := {Vector4i.ZERO: true}
+	layer.set_meta("tile_inclusions", filter)
+	host.clear_tiles.connect(func(_renderer, target):
+		filter.clear()
+		target.set_meta("tiled_layer", "another")
+	, CONNECT_ONE_SHOT)
+	expect(host.generate_and_render())
+	expect_not(layer.get_used_cells().is_empty())
+	for cell in layer.get_used_cells():
+		expect_equal(layer.get_cell_atlas_coords(cell), Vector2i.ZERO)
+	host.render()
+	expect_empty(layer.get_used_cells())
+	host.free()
+
+
 func test_inclusions_win_and_duplicate_layers_only_render_once() -> void:
 	var host := _host()
 	var layer := host.tile_map_layers[0]
@@ -277,9 +346,10 @@ func test_an_invalid_loader_cannot_delete_a_live_node_or_clear_a_destination() -
 	host.render()
 	expect_not(host.borrowed.is_queued_for_deletion())
 	host.borrowed = null
-	host.pixels = "16x16"
-	host.render()
-	expect_equal(events, ["error", "error"])
+	for invalid in ["16x16", Vector2i(0, 16), Vector2(-1, 8)]:
+		host.pixels = invalid
+		host.render()
+	expect_equal(events, ["error", "error", "error", "error"])
 	host.free()
 
 

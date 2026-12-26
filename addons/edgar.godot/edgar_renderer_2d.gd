@@ -296,7 +296,6 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 	clear(layer)
 	if not _can_paint(target):
 		return false
-	var source_name: String = layer.get_meta("tiled_layer", layer.name)
 	var tile_size := Vector2(layer.tile_set.tile_size) if layer.tile_set else Vector2.ONE
 	var id := layer.get_instance_id()
 	if anchor_offset_mode == AnchorOffsetMode.OFFSET_TILEMAP:
@@ -307,8 +306,6 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 		layer.position = _translated_layers[id] + layer.transform.basis_xform(anchor_offset * tile_size)
 	else:
 		_restore_position(layer)
-	var include_tiles: Dictionary = layer.get_meta("tile_inclusions", {})
-	var exclude_tiles: Dictionary = layer.get_meta("tile_exceptions", {})
 	for job in target.rooms:
 		var template := job.template
 		if not is_instance_valid(template):
@@ -316,8 +313,8 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 		for child in template.get_children():
 			if not is_instance_valid(child) or child.get_parent() != template or child.is_queued_for_deletion():
 				continue
-			if child is TileMapLayer and child.name == source_name:
-				_copy_tiles(child, layer, job.placement, job.data.transformation, include_tiles, exclude_tiles)
+			if child is TileMapLayer and child.name == target.source_name:
+				_copy_tiles(child, layer, job.placement, job.operation, target.included, target.excluded)
 			elif child.name == &"markers":
 				if not _emit_markers(child, target, job.placement, job.pixels):
 					return false
@@ -328,7 +325,7 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 		room_rendered.emit(layer, job.data, job.placement)
 		if not _can_paint(target):
 			return false
-	post_process.emit(self, layer, source_name)
+	post_process.emit(self, layer, target.source_name)
 	return _can_paint(target)
 
 
@@ -361,7 +358,7 @@ func accepts_room(layer: TileMapLayer, room: Dictionary) -> bool:
 
 
 func _allowed(key: Variant, included: Dictionary, excluded: Dictionary) -> bool:
-	return included.get(key, false) if not included.is_empty() else not excluded.get(key, false)
+	return bool(included.get(key, false)) if not included.is_empty() else not excluded.get(key, false)
 
 
 func _copy_tiles(source: TileMapLayer, layer: TileMapLayer, placement: EdgarRoomTransform2D,

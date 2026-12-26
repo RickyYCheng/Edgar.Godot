@@ -7,24 +7,36 @@ extends RefCounted
 ## receives separate template instances so post-processing can edit them.
 
 const INTERRUPTED := "Edgar: the layout or a destination layer changed during rendering."
-const FILTERS := [&"room_inclusions", &"room_exceptions", &"edgar_layer_inclusions",
-		&"edgar_layer_exceptions", &"tile_inclusions", &"tile_exceptions"]
+const FILTERS := {
+	&"room_inclusions": TYPE_STRING, &"room_exceptions": TYPE_STRING,
+	&"edgar_layer_inclusions": TYPE_INT, &"edgar_layer_exceptions": TYPE_INT,
+	&"tile_inclusions": TYPE_VECTOR4I, &"tile_exceptions": TYPE_VECTOR4I,
+}
 
 class Room:
 	var data: Dictionary
 	var template: Node
 	var placement: EdgarRoomTransform2D
 	var pixels: Vector2
+	var operation: int
 
 
 class Target:
 	var layer: TileMapLayer
 	var rooms: Array[Room] = []
+	var source_name: String
+	var included: Dictionary
+	var excluded: Dictionary
 	var _parent: Node
 	var _in_tree: bool
 
 	func _init(destination: TileMapLayer) -> void:
 		layer = destination
+		# Clearing and room callbacks can change the layer's metadata. Use the
+		# validated selection for this pass and pick up edits on the next one.
+		source_name = layer.get_meta("tiled_layer", layer.name)
+		included = layer.get_meta("tile_inclusions", {}).duplicate()
+		excluded = layer.get_meta("tile_exceptions", {}).duplicate()
 		_parent = layer.get_parent()
 		_in_tree = layer.is_inside_tree()
 
@@ -55,12 +67,16 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 	for layer in layers:
 		if is_instance_valid(layer) and not layer.is_queued_for_deletion() and not seen.has(layer):
 			for key in FILTERS:
-				if layer.has_meta(key) and not layer.get_meta(key) is Dictionary:
-					return "Edgar: %s on layer %s must be a dictionary." % [key, layer.name]
+				if layer.has_meta(key):
+					var issue := _filter_issue(layer.get_meta(key), FILTERS[key])
+					if not issue.is_empty():
+						return "Edgar: %s on layer %s %s." % [key, layer.name, issue]
 			if typeof(layer.get_meta("tiled_layer", layer.name)) not in [TYPE_STRING, TYPE_STRING_NAME]:
 				return "Edgar: tiled_layer on layer %s must be a name." % layer.name
 			seen[layer] = true
 			targets.append(Target.new(layer))
+	if not layers.is_empty() and targets.is_empty():
+		return "Edgar: none of the configured destination layers are available."
 
 	for target in targets:
 		for room in rooms:
@@ -71,6 +87,7 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 				continue
 			var job := Room.new()
 			job.data = room
+			job.operation = room.transformation
 			job.template = load_room.call(room.template)
 			if not is_instance_valid(job.template):
 				return "Edgar: could not load room %s" % room.template
@@ -82,7 +99,8 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 			if boundary.is_empty():
 				return "Edgar: missing room boundary in %s" % room.template
 			var pixels: Variant = job.template.get_meta("origin_tile_size", job.template.get_meta("tile_size", Vector2.ONE))
-			if not (pixels is Vector2 or pixels is Vector2i) or not Vector2(pixels).is_finite():
+			if not (pixels is Vector2 or pixels is Vector2i) or not Vector2(pixels).is_finite() \
+					or pixels.x <= 0 or pixels.y <= 0:
 				return "Edgar: invalid tile size in %s" % room.template
 			job.pixels = Vector2(pixels)
 			job.placement = place.call(room, boundary)
@@ -91,10 +109,34 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 	return ""
 
 
+static func _filter_issue(filter: Variant, key_type: int) -> String:
+	if not filter is Dictionary:
+		return "must be a dictionary"
+	for key in filter:
+		match key_type:
+			TYPE_STRING:
+				if not (key is String or key is StringName):
+					return "expects room names"
+			TYPE_INT:
+				if not key is int or key < 0:
+					return "expects non-negative integer layer indices"
+			TYPE_VECTOR4I:
+				if not key is Vector4i:
+					return "expects Vector4i tile keys"
+		var flag: Variant = filter[key]
+		if not flag is bool and not ((flag is int or flag is float) and (flag == 0 or flag == 1)):
+			return "expects Boolean values"
+	return ""
+
+
 static func _valid_room(room: Variant) -> bool:
-	return room is Dictionary and room.get("room") is String and room.get("template") is String \
+	if not room is Dictionary:
+		return false
+	var layer: Variant = room.get("edgar_layer", 0)
+	return room.get("room") is String and not room.room.is_empty() \
+			and room.get("template") is String and not room.template.is_empty() \
 			and room.get("transformation") is int and room.transformation >= 0 and room.transformation < 8 \
-			and typeof(room.get("edgar_layer", 0)) in [TYPE_INT, TYPE_FLOAT] \
+			and (layer is int or layer is float) and layer >= 0 and layer <= Vector2i.MAX.x and layer == int(layer) \
 			and EdgarRoomTransform2D.is_grid_point(room.get("position")) \
 			and not EdgarRoomTransform2D.outline(room.get("outline")).is_empty()
 
