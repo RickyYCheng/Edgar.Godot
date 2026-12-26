@@ -26,8 +26,13 @@ var projection: CorridorProjection
 var graph_resource: Resource:
 	get: return _resource
 	set(value):
-		if graph_resource == value:
+		if not document and graph_resource == value:
 			return
+		if document and value:
+			var same_file := not document.path.is_empty() and document.path == value.resource_path
+			if (same_file or graph_resource == value) and document.matches(value):
+				_resource = value
+				return
 		if is_node_ready() and not close_graph():
 			return
 		_resource = value
@@ -98,9 +103,8 @@ func close_graph(save_changes := true) -> bool:
 	if save_changes and not save_current_graph():
 		return false
 	# Only inactive tabs need a cached session. A moved resource now has its new path.
-	var path := graph_resource.resource_path
-	if save_changes and not path.is_empty():
-		_sessions[path] = {"document": document, "expanded": _expanded}
+	if save_changes and not document.path.is_empty():
+		_sessions[document.path] = {"document": document, "expanded": _expanded}
 	_resource = null
 	visible = false
 	document.history.version_changed.disconnect(_on_document_changed)
@@ -125,6 +129,10 @@ func save_current_graph() -> bool:
 		return true
 	inspector.finish_rename()
 	_commit_move()
+	if graph_resource.resource_path.is_empty() and not document.path.is_empty():
+		var current := ResourceLoader.get_cached_ref(document.path)
+		if current is EdgarGraphResource:
+			_resource = current
 	return document.save(graph_resource)
 
 

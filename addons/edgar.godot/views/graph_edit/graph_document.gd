@@ -20,6 +20,8 @@ const DEFAULTS := {
 }
 
 var history := UndoRedo.new()
+# Reimport can strip the old resource's path before the editor switches instances.
+var path: String
 var data: Dictionary:
 	get:
 		return _state.data
@@ -32,7 +34,7 @@ func _init(resource: Resource) -> void:
 	history.max_steps = 100
 	_saved = _read(resource)
 	_state.data = _saved
-	var path := resource.resource_path
+	path = resource.resource_path
 	if path.ends_with(".edgar-graph") and FileAccess.file_exists(path):
 		# Edit in file order, even when Godot loaded a sorted .tres dictionary.
 		var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -64,9 +66,10 @@ func matches(resource: Resource) -> bool:
 
 
 func save(resource: Resource) -> bool:
+	if not resource.resource_path.is_empty():
+		path = resource.resource_path
 	if is_same(data, _saved) or data == _saved:
 		return true
-	var path := resource.resource_path
 	if not path.is_empty():
 		if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
 			push_warning("Edgar: cannot save missing graph " + path)

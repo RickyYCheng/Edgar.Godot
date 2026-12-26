@@ -416,3 +416,31 @@ func test_close_all_releases_sessions_without_opening_intermediate_files() -> vo
 	editor.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(first.resource_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(second.resource_path))
+
+
+func test_reimport_keeps_unsaved_changes_and_undo_with_or_without_reselecting() -> void:
+	for reselect in [true, false]:
+		var view: GraphView = GRAPH.instantiate()
+		Vest.get_tree().root.add_child(view)
+		var first := _graph_file()
+		var path := first.resource_path
+		view.graph_resource = first
+		view.document.add_room(Vector2.ZERO)
+		var replacement := Importer.import_external(path)
+		replacement.take_over_path(path)
+		expect(first.resource_path.is_empty())
+		if reselect:
+			view.graph_resource = replacement
+		expect_equal(view.document.data.nodes.size(), 1)
+		expect(view.save_current_graph())
+		expect(view.graph_resource == replacement)
+		expect_equal(replacement.get_meta("nodes").size(), 1)
+		expect_equal(Importer.import_external(path).get_meta("nodes").size(), 1)
+		view.graph_resource = _level()
+		view.graph_resource = replacement
+		view.undo()
+		expect_empty(view.document.data.nodes)
+		expect(view.save_current_graph())
+		expect_empty(Importer.import_external(path).get_meta("nodes"))
+		view.free()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
