@@ -339,7 +339,10 @@ func _set_active(active: bool) -> void:
 		_cancel_unload()
 		if not is_loaded() and _mount_content() and not layout.is_empty():
 			render()
-	elif is_loaded():
+	elif not is_loaded():
+		if not _owned_layers.is_empty():
+			_release_payload()
+	else:
 		if unload_delay <= 0.0:
 			_release_payload()
 		elif not _waiting:
@@ -381,7 +384,20 @@ func _cancel_unload() -> void:
 
 
 func is_loaded() -> bool:
-	return is_instance_valid(_payload) and _payload.get_parent() == self and not _payload.is_queued_for_deletion()
+	if not is_instance_valid(_payload) or _payload.get_parent() != self or _payload.is_queued_for_deletion():
+		return false
+	for layer in _owned_layers:
+		if not is_instance_valid(layer) or layer.is_queued_for_deletion() \
+				or (layer != _payload and not _payload.is_ancestor_of(layer)):
+			return false
+	return true
+
+
+# Reparenting a layer within this payload also exits the tree. Wait until
+# the move finishes before releasing the rest of an incomplete payload.
+func _check_layers() -> void:
+	if _transition == _Transition.IDLE and payload and not is_loaded():
+		unload_content()
 
 
 ## Explicit paths select a subset. Without metadata, discover nested layers.
@@ -408,16 +424,15 @@ func collect_layers(root: Node) -> Array[TileMapLayer]:
 
 func load_content() -> bool:
 	_cancel_unload()
-	var success := _mount_content()
-	if success and stream_mode == StreamMode.MANUAL:
-		_set_manual_hits(Interest.MANUAL)
-	return success
+	return _mount_content(true)
 
 
-func _mount_content() -> bool:
+func _mount_content(manual := false) -> bool:
 	if _transition != _Transition.IDLE or _exiting or is_queued_for_deletion():
 		return false
 	if is_loaded():
+		if manual and stream_mode == StreamMode.MANUAL:
+			_set_manual_hits(Interest.MANUAL)
 		return true
 	_unmount_content()
 	# A release listener can immediately mount a replacement.
@@ -434,6 +449,9 @@ func _mount_content() -> bool:
 	if not error.is_empty():
 		return _fail(error)
 	_failed = false
+	# A listener may refresh interest immediately or supply a newer sample.
+	if manual and stream_mode == StreamMode.MANUAL:
+		_set_manual_hits(Interest.MANUAL)
 	content_loaded.emit(payload)
 	return is_loaded()
 
@@ -463,6 +481,9 @@ func _attach_payload() -> String:
 		return "Payload or selected layers were removed during initialization."
 	_payload = instance
 	_owned_layers.assign(layers)
+	for layer in _owned_layers:
+		if layer != instance:
+			layer.tree_exited.connect(_check_layers, CONNECT_DEFERRED)
 	tile_map_layers = tile_map_layers.filter(is_instance_valid)
 	tile_map_layers.append_array(_owned_layers)
 	return ""
@@ -510,7 +531,10 @@ func _unmount_content() -> void:
 		return
 	_transition = _Transition.RELEASING
 	var instance := payload
-	if instance and instance.get_parent() == self:
+	for layer in _owned_layers:
+		if is_instance_valid(layer) and layer.tree_exited.is_connected(_check_layers):
+			layer.tree_exited.disconnect(_check_layers)
+	if is_loaded():
 		content_unloading.emit(instance)
 	_payload = null
 	# A listener can take or free the scene. Erasing a freed object by value

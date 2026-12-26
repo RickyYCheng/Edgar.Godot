@@ -812,3 +812,101 @@ func test_manual_hits_match_world_geometry_through_reflections_and_skew() -> voi
 			chunk.refresh_for_positions([Vector2.INF, point], [Rect2(), viewport])
 			expect_equal(samples.back(), expected, "sample %d, mounted %d" % [i, round_index])
 	chunk.free()
+
+
+func test_manual_load_is_visible_to_a_refresh_from_content_loaded() -> void:
+	var chunk := _chunk()
+	var decisions := []
+	chunk.content_loaded.connect(func(_instance):
+		decisions.append(chunk.wants_content())
+		chunk.refresh_streaming()
+	)
+	expect(chunk.load_content())
+	expect_equal(decisions, [true])
+	expect(chunk.is_loaded())
+	chunk.free()
+
+
+func test_an_observer_update_during_content_loaded_supersedes_manual_interest() -> void:
+	var chunk := _chunk()
+	chunk.unload_delay = 60
+	chunk.unload_clock = Chunk.UnloadClock.MANUAL
+	chunk.content_loaded.connect(func(_instance): chunk.refresh_for_positions([]))
+	expect(chunk.load_content())
+	expect(chunk.unload_pending)
+	chunk.refresh_streaming()
+	expect(chunk.unload_pending)
+	chunk.advance_unload(60)
+	expect_not(chunk.is_loaded())
+	chunk.free()
+
+
+func test_a_transferred_layer_is_never_cleared_by_the_previous_chunk() -> void:
+	var chunk := _chunk()
+	chunk.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+	expect(chunk.load_content())
+	var floor_layer := chunk.tile_map_layers[0]
+	floor_layer.reparent(Vest.get_tree().root)
+	var cleared := []
+	chunk.clear_tiles.connect(func(_host, layer): cleared.append(layer))
+	expect_not(chunk.is_loaded())
+	expect(chunk.generate_and_render())
+	expect_not(floor_layer in cleared)
+	expect_not(floor_layer in chunk.tile_map_layers)
+	expect_equal(chunk.tile_map_layers.size(), 1)
+	chunk.free()
+	expect(is_instance_valid(floor_layer))
+	floor_layer.free()
+
+
+func test_deleting_a_nested_layer_releases_the_invalid_payload_once() -> void:
+	var chunk := _chunk()
+	var events := []
+	chunk.content_unloading.connect(func(_payload): events.append("save"))
+	chunk.content_unloaded.connect(func(): events.append("released"))
+	expect(chunk.load_content())
+	chunk.tile_map_layers[0].free()
+	await Vest.get_tree().process_frame
+	expect_equal(events, ["released"])
+	expect_not(chunk.is_loaded())
+	expect_empty(chunk.tile_map_layers)
+	expect_equal(chunk.payload, null)
+	expect(chunk.load_content())
+	expect_equal(chunk.tile_map_layers.size(), 1)
+	chunk.unload_content()
+	expect_equal(events, ["released", "save", "released"])
+	chunk.free()
+
+
+func test_reorganizing_layers_inside_the_payload_keeps_the_same_room() -> void:
+	var chunk := _chunk()
+	var releases := []
+	chunk.content_unloaded.connect(func(): releases.append(true))
+	expect(chunk.load_content())
+	var root := chunk.payload
+	var floor_layer := chunk.tile_map_layers[0]
+	floor_layer.reparent(root)
+	await Vest.get_tree().process_frame
+	expect(chunk.is_loaded())
+	expect_equal(chunk.payload, root)
+	expect_equal(chunk.tile_map_layers, [floor_layer])
+	expect_empty(releases)
+	chunk.free()
+
+
+func test_a_deferred_layer_exit_cannot_remove_an_immediate_replacement() -> void:
+	var chunk := _chunk()
+	var events := []
+	chunk.content_unloaded.connect(func(): events.append("released"))
+	chunk.content_loaded.connect(func(_payload): events.append("loaded"))
+	expect(chunk.load_content())
+	var floor_layer := chunk.tile_map_layers[0]
+	floor_layer.reparent(Vest.get_tree().root)
+	expect(chunk.load_content())
+	var replacement := chunk.payload
+	await Vest.get_tree().process_frame
+	expect_equal(events, ["loaded", "released", "loaded"])
+	expect_equal(chunk.payload, replacement)
+	expect(chunk.is_loaded())
+	floor_layer.free()
+	chunk.free()
