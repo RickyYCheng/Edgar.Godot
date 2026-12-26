@@ -44,8 +44,14 @@ static func load_room_cached(template: String, cache: Dictionary) -> Node:
 	return room
 
 
-static func _metadata(template: String, key: StringName) -> Variant:
+static func has_room_metadata(template: String) -> bool:
 	var scene := _scene(template)
+	return _metadata(scene, &"metadata/lnk") is Dictionary \
+		and _metadata(scene, &"metadata/anchor") != null \
+		and _metadata(scene, &"metadata/tile_size") != null
+
+
+static func _metadata(scene: PackedScene, key: StringName) -> Variant:
 	var state := scene.get_state() if scene else null
 	# An inherited scene only stores its overrides. Look up each key
 	# independently so an anchor override can reuse the base geometry.
@@ -58,11 +64,11 @@ static func _metadata(template: String, key: StringName) -> Variant:
 
 
 static func get_anchor(template: String) -> Vector2:
-	var anchor: Variant = _metadata(template, &"metadata/anchor")
+	var anchor: Variant = _metadata(_scene(template), &"metadata/anchor")
 	return Vector2(anchor) if anchor is Vector2 or anchor is Vector2i else Vector2.ZERO
 
 
 static func get_lnk(template: String) -> Dictionary:
-	var link: Variant = _metadata(template, &"metadata/lnk")
+	var link: Variant = _metadata(_scene(template), &"metadata/lnk")
 	# The scene cache owns the original nested arrays.
 	return link.duplicate(true) if link is Dictionary else {}

@@ -6,6 +6,7 @@ extends VBoxContainer
 
 signal layers_changed(layers: Array, names: Array, deleted: int)
 
+const SceneTemplate := preload("../proxy/scene_template.gd")
 const LayerSection := preload("layer_section.gd")
 const SECTION_SCENE := preload("layer_section.tscn")
 
@@ -15,11 +16,13 @@ const SECTION_SCENE := preload("layer_section.tscn")
 
 var _layers: Array = []
 var _names: Array = []
-var _current_layer_index: int = -1
+var _picker_layer := -1
+var _picker_file := -1
 
 
 func _ready() -> void:
 	layer_file_dialog.file_selected.connect(_on_layer_file_selected)
+	layer_file_dialog.canceled.connect(_reset_picker)
 	layers_vbox.add_theme_constant_override("separation", 6)
 	add_layer_button.icon = get_theme_icon("Add", "EditorIcons")
 	add_layer_button.tooltip_text = "Add layer"
@@ -27,10 +30,16 @@ func _ready() -> void:
 
 
 func refresh(layers: Array = [], names: Array = []) -> void:
-	if layers == _layers and names == _names:
-		return
+	# A file choice belongs to the rows that opened it, even when the
+	# next graph happens to have identical layers.
+	if _picker_layer >= 0 and (not is_same(layers, _layers) or not is_same(names, _names)):
+		_reset_picker()
+		layer_file_dialog.hide()
+	var unchanged := layers == _layers and names == _names
 	_layers = layers
 	_names = names
+	if unchanged:
+		return
 	for child in layers_vbox.get_children():
 		layers_vbox.remove_child(child)
 		child.queue_free()
@@ -46,83 +55,58 @@ func refresh(layers: Array = [], names: Array = []) -> void:
 		section.delete_pressed.connect(_on_delete_pressed)
 
 
+func _reset_picker() -> void:
+	_picker_layer = -1
+	_picker_file = -1
+
+
 func _on_add_pressed(layer_index: int) -> void:
-	_current_layer_index = layer_index
-	layer_file_dialog.remove_meta("replace_index")
+	if layer_index < 0 or layer_index >= _names.size():
+		return
+	_picker_layer = layer_index
+	_picker_file = -1
 	layer_file_dialog.popup_centered()
 
 
+func _has_file(layer: int, file: int) -> bool:
+	return layer >= 0 and layer < _layers.size() and file >= 0 and file < _layers[layer].size()
+
+
 func _on_browse_pressed(layer_index: int, file_index: int) -> void:
-	_current_layer_index = layer_index
-	layer_file_dialog.set_meta("replace_index", file_index)
+	if not _has_file(layer_index, file_index):
+		return
+	_picker_layer = layer_index
+	_picker_file = file_index
 	layer_file_dialog.popup_centered()
 
 
 func _on_remove_pressed(layer_index: int, file_index: int) -> void:
+	if not _has_file(layer_index, file_index):
+		return
 	var layers := _copy_layers()
-	if layer_index >= layers.size():
-		return
-	var files: Array = layers[layer_index]
-	if file_index >= files.size():
-		return
-	files.remove_at(file_index)
-	layers[layer_index] = files
+	layers[layer_index].remove_at(file_index)
 	layers_changed.emit(layers, _names, -1)
 
 
 func _on_layer_file_selected(path: String) -> void:
-	if path.get_extension() in ["tscn", "scn"]:
-		if not _validate_edgar_room_scene(path):
-			return
-
-	var layers := _copy_layers()
-	if _current_layer_index < 0 or _current_layer_index >= layers.size():
+	var layer := _picker_layer
+	var file := _picker_file
+	_reset_picker()
+	if path.is_empty() or layer < 0 or layer >= _names.size():
 		return
-	var replace_index: int = layer_file_dialog.get_meta("replace_index", -1)
-	layer_file_dialog.remove_meta("replace_index")
-	if replace_index >= 0:
-		if replace_index < layers[_current_layer_index].size():
-			layers[_current_layer_index][replace_index] = path
+	if file >= 0 and not _has_file(layer, file):
+		return
+	if layer < _layers.size() and path in _layers[layer]:
+		return
+	if path.get_extension() in ["tscn", "scn"] and not SceneTemplate.has_room_metadata(path):
+		push_warning("Edgar: missing room metadata (lnk, anchor or tile_size) in " + path)
+		return
+	var layers := _copy_layers()
+	if file >= 0:
+		layers[layer][file] = path
 	else:
-		var files: Array = layers[_current_layer_index]
-		if not path in files:
-			files.append(path)
-		layers[_current_layer_index] = files
+		layers[layer].append(path)
 	layers_changed.emit(layers, _names, -1)
-
-
-## Validates that a .tscn/.scn scene conforms to the Edgar room convention:
-## the root node must have "lnk", "anchor", and "tile_size" metadata.
-func _validate_edgar_room_scene(path: String) -> bool:
-	var scene: PackedScene = load(path)
-	if scene == null:
-		push_warning("Edgar: Failed to load scene: " + path)
-		return false
-
-	var state := scene.get_state()
-	if state.get_node_count() == 0:
-		push_warning("Edgar: Scene has no nodes: " + path)
-		return false
-
-	# Check root node (index 0) for required metadata
-	var has_lnk := false
-	var has_anchor := false
-	var has_tile_size := false
-	for i in range(state.get_node_property_count(0)):
-		var prop_name: String = state.get_node_property_name(0, i)
-		match prop_name:
-			"metadata/lnk":
-				has_lnk = true
-			"metadata/anchor":
-				has_anchor = true
-			"metadata/tile_size":
-				has_tile_size = true
-
-	if not (has_lnk and has_anchor and has_tile_size):
-		push_warning("Edgar: Scene does not conform to Edgar room convention (missing lnk/anchor/tile_size metadata): " + path)
-		return false
-
-	return true
 
 
 func _on_add_layer() -> void:

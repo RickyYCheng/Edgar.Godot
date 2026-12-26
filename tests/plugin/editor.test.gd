@@ -7,6 +7,12 @@ const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view
 const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/graph_node_view.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
 const ROOM := preload("res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn")
+const LayersPanel := preload("res://addons/edgar.godot/views/layers_panel.gd")
+const ROOM_VIEW := preload("res://addons/edgar.godot/views/graph_edit/graph_node_view.tscn")
+const MAIN := preload("res://addons/edgar.godot/views/main_view.tscn")
+const SHAFT := "res://examples/scene_rooms/shaft.tscn"
+const GALLERY := "res://examples/scene_rooms/gallery.tscn"
+const INHERITED := "res://tests/plugin/fixtures/inherited_shaft.tscn"
 const Palette := preload("res://addons/edgar.godot/colors.gd")
 
 
@@ -222,3 +228,75 @@ func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 	expect_empty(registered)
 	expect_equal(load("uid://nmm371y0kjra"), EdgarFogOfWar2D)
 	expect_equal(load("uid://cjess7w71ko5d"), EdgarLoadableRenderer2D)
+
+
+func test_unmounted_editor_can_be_discarded_without_orphaning_controls() -> void:
+	var before := Node.get_orphan_node_ids().size()
+	MAIN.instantiate().free()
+	ROOM_VIEW.instantiate().free()
+	expect_equal(Node.get_orphan_node_ids().size(), before)
+
+
+func _layer_editor() -> LayersPanel:
+	var main := MAIN.instantiate()
+	var panel := main.find_child("LayersPanel") as LayersPanel
+	panel.get_parent().remove_child(panel)
+	main.free()
+	var viewport := SubViewport.new()
+	viewport.gui_embed_subwindows = true
+	viewport.size = Vector2i(1280, 800)
+	Vest.get_tree().root.add_child(viewport)
+	viewport.add_child(panel)
+	return panel
+
+
+func test_layer_template_crud_accepts_inherited_rooms_and_preserves_input() -> void:
+	var panel := _layer_editor()
+	var layers := [[SHAFT, GALLERY]]
+	panel.refresh(layers, ["Ground"])
+	var updates := []
+	panel.layers_changed.connect(func(files, names, _removed):
+		updates.append(files)
+		panel.refresh(files, names)
+	)
+	var dialog := panel.layer_file_dialog
+	panel._on_add_pressed(0)
+	dialog.file_selected.emit(INHERITED)
+	expect_equal(updates, [[[SHAFT, GALLERY, INHERITED]]])
+	expect_equal(layers, [[SHAFT, GALLERY]])
+	expect_equal(panel.layers_vbox.get_child(0).files_vbox.get_child_count(), 3)
+	panel._on_remove_pressed(0, 1)
+	expect_equal(panel._layers, [[SHAFT, INHERITED]])
+	panel._on_browse_pressed(0, 0)
+	dialog.file_selected.emit(GALLERY)
+	expect_equal(panel._layers, [[GALLERY, INHERITED]])
+	expect_equal(layers, [[SHAFT, GALLERY]])
+	panel.get_viewport().free()
+
+
+func test_layer_picker_ignores_duplicates_and_obsolete_rows() -> void:
+	var panel := _layer_editor()
+	var updates := []
+	panel.layers_changed.connect(func(files, _names, _removed): updates.append(files))
+	panel.refresh([[GALLERY, SHAFT]], ["Ground"])
+	var dialog := panel.layer_file_dialog
+	panel._on_browse_pressed(0, 0)
+	dialog.file_selected.emit(SHAFT)
+	panel._on_add_pressed(0)
+	dialog.file_selected.emit(GALLERY)
+	panel._on_remove_pressed(-1, 0)
+	panel._on_remove_pressed(0, -1)
+	expect_empty(updates)
+	panel._on_browse_pressed(0, 1)
+	panel.refresh([[GALLERY, SHAFT]], ["Ground"])
+	dialog.file_selected.emit(INHERITED)
+	expect_empty(updates)
+	panel._on_browse_pressed(0, 1)
+	panel.refresh([[GALLERY, INHERITED]], ["Upper"])
+	dialog.file_selected.emit(SHAFT)
+	expect_empty(updates)
+	panel._on_add_pressed(0)
+	dialog.canceled.emit()
+	dialog.file_selected.emit(SHAFT)
+	expect_empty(updates)
+	panel.get_viewport().free()

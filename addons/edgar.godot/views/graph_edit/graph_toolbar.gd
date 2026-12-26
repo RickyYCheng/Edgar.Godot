@@ -9,25 +9,27 @@ signal focus_toggled(enabled: bool)
 const GraphView := preload("graph_view.gd")
 
 var _view: GraphView
-var _undo := Button.new()
-var _redo := Button.new()
-var _add_room := Button.new()
-var _fit := Button.new()
-var _corridors := MenuButton.new()
-var _focus := Button.new()
+var _undo: Button
+var _redo: Button
+var _add_room: Button
+var _fit: Button
+var _corridors: MenuButton
+var _focus: Button
 
 
 func setup(view: GraphView) -> void:
 	_view = view
 	add_child(VSeparator.new())
-	_add(_undo, "Undo", view.undo)
-	_add(_redo, "Redo", view.redo)
-	_add(_add_room, "Add room", view.add_at_center)
+	_undo = _add("Undo", view.undo)
+	_redo = _add("Redo", view.redo)
+	_add_room = _add("Add room", view.add_at_center)
+	_corridors = MenuButton.new()
 	_corridors.text = "Corridors"
 	_corridors.about_to_popup.connect(_build_menu)
 	_corridors.get_popup().index_pressed.connect(_choose_corridor)
 	add_child(_corridors)
-	_add(_fit, "Fit", view.frame_graph)
+	_fit = _add("Fit", view.frame_graph)
+	_focus = Button.new()
 	_focus.toggle_mode = true
 	_focus.toggled.connect(focus_toggled.emit)
 	_focus.flat = true
@@ -38,11 +40,13 @@ func setup(view: GraphView) -> void:
 	view.canvas_changed.connect(_refresh)
 
 
-func _add(button: Button, label: String, action: Callable) -> void:
+func _add(label: String, action: Callable) -> Button:
+	var button := Button.new()
 	button.text = label
 	button.flat = true
 	button.pressed.connect(action)
 	add_child(button)
+	return button
 
 
 func _icons() -> void:

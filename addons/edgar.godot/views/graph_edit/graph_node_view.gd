@@ -10,9 +10,9 @@ signal collapse_requested(key: String)
 @onready var layer_icon: TextureRect = $Layer/Icon
 
 var key: String
-var collapse := Button.new()
-var type_icon := TextureRect.new()
-var pivot_marker := TextureRect.new()
+@onready var collapse := Button.new()
+@onready var type_icon := TextureRect.new()
+@onready var pivot_marker := TextureRect.new()
 var _corridor := false
 
 
