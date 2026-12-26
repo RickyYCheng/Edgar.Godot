@@ -28,6 +28,7 @@ var data: Dictionary:
 
 var _state := State.new()
 var _saved: Dictionary
+var _source_text := ""
 
 
 func _init(resource: Resource) -> void:
@@ -37,7 +38,8 @@ func _init(resource: Resource) -> void:
 	path = resource.resource_path
 	if path.ends_with(".edgar-graph") and FileAccess.file_exists(path):
 		# Edit in file order, even when Godot loaded a sorted .tres dictionary.
-		var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		_source_text = FileAccess.get_file_as_string(path)
+		var source: Variant = JSON.parse_string(_source_text)
 		if source is Dictionary and source.get("nodes") is Dictionary:
 			_saved.nodes = _ordered_nodes(source.nodes)
 
@@ -65,28 +67,15 @@ func matches(resource: Resource) -> bool:
 	return _saved == _read(resource)
 
 
-func save(resource: Resource) -> bool:
+func save(resource: Resource) -> String:
 	if not resource.resource_path.is_empty():
 		path = resource.resource_path
 	if is_same(data, _saved) or data == _saved:
-		return true
+		return ""
 	if not path.is_empty():
-		if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
-			push_warning("Edgar: cannot save missing graph " + path)
-			return false
-		# Preserve unknown extension fields and defaults that were omitted.
-		var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if not source is Dictionary or not source.get("nodes") is Dictionary:
-			push_error("Edgar: could not read " + path)
-			return false
-		for field in data:
-			if data[field] != _saved[field]:
-				source[field] = data[field]
-		var file := FileAccess.open(path, FileAccess.WRITE)
-		if not file or not file.store_string(JSON.stringify(source, "\t", false) + "\n"):
-			push_error("Edgar: could not save " + path)
-			return false
-		file.close()
+		var issue := _write_file()
+		if not issue.is_empty():
+			return issue
 	_saved = data
 	var snapshot := data.duplicate(true)
 	if not path.is_empty():
@@ -94,6 +83,40 @@ func save(resource: Resource) -> bool:
 	for field in snapshot:
 		resource.set_meta(field, snapshot[field])
 	resource.emit_changed()
+	return ""
+
+
+func _write_file() -> String:
+	if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
+		return "Cannot save missing graph " + path
+	var text := FileAccess.get_file_as_string(path)
+	var source: Variant = JSON.parse_string(text)
+	if not source is Dictionary or not source.get("nodes") is Dictionary:
+		return "Could not read " + path
+	# A local rename combined with an external edge edit can leave dangling
+	# references. Preserve unrelated extension fields and ignore formatting.
+	if text != _source_text and not _same_graph(source):
+		return "%s changed on disk. Undo the local edits or restore the original file before saving." % path
+	for field in data:
+		if data[field] != _saved[field]:
+			source[field] = data[field]
+	var encoded := JSON.stringify(source, "\t", false) + "\n"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file or not file.store_string(encoded):
+		return "Could not save " + path
+	file.close()
+	_source_text = encoded
+	return ""
+
+
+func _same_graph(current: Dictionary) -> bool:
+	var previous: Variant = JSON.parse_string(_source_text)
+	if not previous is Dictionary:
+		return false
+	for key in DEFAULTS:
+		if previous.has(key) != current.has(key) or typeof(previous.get(key)) != typeof(current.get(key)) \
+				or previous.get(key) != current.get(key):
+			return false
 	return true
 
 

@@ -129,11 +129,17 @@ func save_current_graph() -> bool:
 		return true
 	inspector.finish_rename()
 	_commit_move()
-	if graph_resource.resource_path.is_empty() and not document.path.is_empty():
+	var target := graph_resource
+	if target.resource_path.is_empty() and not document.path.is_empty():
 		var current := ResourceLoader.get_cached_ref(document.path)
 		if current is EdgarGraphResource:
-			_resource = current
-	return document.save(graph_resource)
+			target = current
+	var issue := document.save(target)
+	if not issue.is_empty():
+		push_warning("Edgar: " + issue)
+		return false
+	_resource = target
+	return true
 
 
 func _on_document_changed() -> void:

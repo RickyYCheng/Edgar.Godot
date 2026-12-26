@@ -257,6 +257,7 @@ func _on_filesystem_changed() -> void:
 			elif index >= 0:
 				open_files[index] = path
 			_active_path = path
+			graph_view.document.path = path
 			_refresh_files_list()
 	_close_files(open_files.filter(func(path): return not FileAccess.file_exists(path)))
 

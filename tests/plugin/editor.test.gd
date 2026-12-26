@@ -351,6 +351,9 @@ func test_moving_an_open_file_preserves_selection_and_undo_after_switching() -> 
 	editor._on_filesystem_changed()
 	expect_equal(editor.open_files, [first.resource_path, moved])
 	expect_equal(editor.item_list.get_selected_items(), PackedInt32Array([1]))
+	# A move can trigger an import before the user switches files.
+	second = Importer.import_external(moved)
+	second.take_over_path(moved)
 	editor.open_resource(first)
 	expect_equal(Importer.import_external(moved).get_meta("nodes").size(), 1)
 	editor.open_resource(second)
@@ -444,3 +447,51 @@ func test_reimport_keeps_unsaved_changes_and_undo_with_or_without_reselecting() 
 		expect_empty(Importer.import_external(path).get_meta("nodes"))
 		view.free()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_save_preserves_external_metadata_and_refuses_mixed_graph_revisions() -> void:
+	var view: GraphView = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(view)
+	var graph := _graph_file()
+	var path := graph.resource_path
+	view.graph_resource = graph
+	var doc := view.document
+	var from := doc.add_room(Vector2.ZERO)
+	var to := doc.add_room(Vector2(510, 60))
+	expect(view.save_current_graph())
+	doc.rename(from, "Entry")
+	var external: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	external.edges.append({"from_node": from, "to_node": to})
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	var changed := JSON.stringify(external)
+	file.store_string(changed)
+	file.close()
+	expect(not doc.save(graph).is_empty())
+	expect_equal(FileAccess.get_file_as_string(path), changed)
+	expect(doc.data.nodes.has("Entry"))
+	expect(graph.get_meta("nodes").has(from))
+	external.edges.clear()
+	external.extra = "from another tool"
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(external))
+	file.close()
+	expect(view.save_current_graph())
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	expect_equal(saved.extra, "from another tool")
+	expect(saved.nodes.has("Entry"))
+	expect(Importer._valid_structure(saved))
+	view.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_reselecting_an_updated_resource_reopens_a_clean_document() -> void:
+	var view: GraphView = GRAPH.instantiate()
+	Vest.get_tree().root.add_child(view)
+	var graph := _level()
+	view.graph_resource = graph
+	var nodes: Dictionary = graph.get_meta("nodes")
+	nodes["New"] = {"edgar_layer": 0, "is_corridor_room": false}
+	view.graph_resource = graph
+	expect(view.graph_nodes.has("New"))
+	expect_not(view.document.history.has_undo())
+	view.free()
