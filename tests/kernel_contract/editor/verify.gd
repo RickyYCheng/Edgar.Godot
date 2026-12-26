@@ -52,7 +52,9 @@ static func _generate(renderer: EdgarRenderer2D, direct: EdgarGodotGenerator, re
 			return false
 		renderer.seed = value
 		renderer.anchor_offset = Vector2.INF
-		button.call()
+		var accepted: Variant = button.call()
+		if not is_same(accepted, renderer.layout):
+			return false
 		if renderer.layout.get("rooms", []).size() != 3 or not renderer.anchor_offset.is_finite():
 			return false
 		for room: Dictionary in expected.rooms:

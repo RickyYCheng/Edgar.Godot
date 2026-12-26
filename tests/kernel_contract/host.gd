@@ -51,15 +51,15 @@ func _renderer(level: EdgarGraphResource) -> void:
 	renderer.level = level
 	_check(renderer.generator != null and renderer.generator.get_backend() == &"gdscript", "Renderer binding")
 	renderer.anchor_offset = Vector2.INF
-	renderer.generate_layout()
-	var layout := renderer.layout
+	var layout := renderer.generate_layout()
+	_check(is_same(layout, renderer.layout), "Renderer returns the accepted layout")
 	_check(layout.get("rooms", []).size() == 2, "Renderer received two rooms")
 	if not layout.is_empty():
 		for room in layout.rooms:
 			_check(room.template == SCENE and room.edgar_layer == 0 and room.is_pivot == (room.room == "B")
 					and room.doors.size() == 1, "scene template, adjacency and room metadata")
 		_check(renderer.anchor_offset.is_finite(), "pivot anchor calculated")
-		renderer.render()
+		_check(renderer.render(), "explicit painting succeeded")
 		var cells := tiles.get_used_cells()
 		_check(not cells.is_empty() and post_processed == 1, "tile data and post-process signal")
 		print("Headless scene: %d rooms, %d used cells, anchor %s" % [

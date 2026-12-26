@@ -43,7 +43,8 @@ static func _exercise(renderer: EdgarRenderer2D, level: EdgarGraphResource, id: 
 	var button: Callable = renderer.get("_generate_layout_btn")
 	_expect(button.is_valid() and button.get_method() == &"generate_layout", "inspector generation button")
 	var original := renderer.generator
-	button.call()
+	var generated: Variant = button.call()
+	_expect(is_same(generated, renderer.layout), "inspector returns accepted layout " + id)
 	var first := renderer.layout.duplicate(true)
 	_expect(first.get("rooms", []).size() == 2, "real generation " + id)
 	var direct := EdgarGodotGenerator.from_resource(level, id)
@@ -81,8 +82,8 @@ static func _round_trip(renderer: EdgarRenderer2D, id: StringName, first: Dictio
 	_expect(restored.get_script() == renderer.get_script() and restored.layout == first
 			and restored.seed == 123 and _bound(restored, id), "scene round trip " + id)
 	var saved_layout := restored.layout
-	restored.generate_layout()
-	_expect(not is_same(saved_layout, restored.layout) and restored.layout == first, "scene replay " + id)
+	var replay := restored.generate_layout()
+	_expect(is_same(replay, restored.layout) and not is_same(saved_layout, replay) and replay == first, "scene replay " + id)
 	restored.free()
 
 
@@ -97,7 +98,7 @@ static func _recovery(level: EdgarGraphResource, id: StringName) -> void:
 	renderer.tile_map_layers.append(tiles)
 	renderer.generate_layout()
 	_expect(tiles.get_used_cells().is_empty(), "generation does not render")
-	renderer.render()
+	_expect(renderer.render(), "explicit render succeeded")
 	var cells := tiles.get_used_cells()
 	_expect(not cells.is_empty(), "explicit render populated tiles")
 	var layout := renderer.layout.duplicate(true)
@@ -106,7 +107,7 @@ static func _recovery(level: EdgarGraphResource, id: StringName) -> void:
 	var broken := level.duplicate(true) as EdgarGraphResource
 	broken.set_meta("layers", [])
 	renderer.level = broken
-	renderer.generate_layout()
+	_expect(renderer.generate_layout().is_empty(), "failed request returns an empty result")
 	_expect(renderer.generator == null and old != null and old.get_backend() == id, "no stale generator")
 	_expect(not layout.is_empty() and renderer.layout == layout and renderer.anchor_offset == anchor
 			and tiles.get_used_cells() == cells, "failed generation preserves layout, anchor and tiles")
