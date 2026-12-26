@@ -36,14 +36,20 @@ const DEFAULT_COLORS := preload("../colors.tres")
 		refresh()
 @export var padding := 8.0:
 	set(value):
-		padding = maxf(0, value)
+		if not is_finite(value) or padding == maxf(0.0, value):
+			return
+		padding = maxf(0.0, value)
 		_fit()
 @export_range(0.1, 10.0) var zoom := 1.0:
 	set(value):
+		if not is_finite(value) or zoom == clampf(value, 0.1, 10.0):
+			return
 		zoom = clampf(value, 0.1, 10.0)
 		_fit()
 @export var pan := Vector2.ZERO:
 	set(value):
+		if not value.is_finite() or pan == value:
+			return
 		pan = value
 		_fit()
 @export_group("Palette")
@@ -74,6 +80,7 @@ var marker := Vector2.INF:
 var _rooms: Array[Dictionary] = []
 var _bounds := Rect2()
 var _projection := Transform2D.IDENTITY
+var _tracking := false
 
 
 func _ready() -> void:
@@ -90,20 +97,25 @@ func _marker_changed() -> void:
 
 func _update_tracking() -> void:
 	var tracking := not Engine.is_editor_hint() and is_instance_valid(target) and is_instance_valid(source_layer)
-	if is_processing() and not tracking:
-		marker = Vector2.INF
+	var lost := _tracking and not tracking
+	_tracking = tracking
 	set_process(tracking)
+	if lost:
+		marker = Vector2.INF
 
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(target) or not is_instance_valid(source_layer):
-		marker = Vector2.INF
-		set_process(false)
+		_update_tracking()
 		return
 	if not source_layer.tile_set or not target.is_inside_tree() or not source_layer.is_inside_tree():
 		marker = Vector2.INF
 		return
-	var local := source_layer.to_local(target.global_position)
+	var frame := source_layer.global_transform
+	if not frame.is_finite() or frame.determinant() == 0 or not target.global_position.is_finite():
+		marker = Vector2.INF
+		return
+	var local := frame.affine_inverse() * target.global_position
 	if source_layer.tile_set.tile_shape == TileSet.TILE_SHAPE_SQUARE:
 		marker = local / Vector2(source_layer.tile_set.tile_size)
 	else:
@@ -117,42 +129,74 @@ func refresh() -> void:
 func _read_layout(layout: Dictionary) -> void:
 	_rooms.clear()
 	_bounds = Rect2()
-	for room in layout.get("rooms", []):
-		if int(room.get("edgar_layer", 0)) in excluded_layers:
-			continue
+	if layout.get("rooms") is Array and is_instance_valid(renderer):
 		var offset := Vector2(renderer.cell_offset())
-		var polygon := Transform2D(0, Vector2(room.position) + offset) * PackedVector2Array(room.outline)
-		if polygon.size() < 3:
-			continue
-		if _rooms.is_empty():
-			_bounds.position = polygon[0]
-		for point in polygon:
-			_bounds = _bounds.expand(point)
-		var doors: Array[Vector2] = []
-		for door in room.get("doors", []):
-			var line: Dictionary = door.door_line
-			doors.append(Vector2(line.from).lerp(line.to, 0.5) + Vector2(room.position) + offset)
-		_rooms.append({"room": room, "polygon": polygon, "doors": doors})
+		for room in layout.rooms:
+			if room is Dictionary:
+				_read_room(room, offset)
 	_fit()
 
 
+static func _point(value: Variant) -> bool:
+	return value is Vector2i or (value is Vector2 and value.is_finite())
+
+
+# A layout can be edited in the Inspector between generation and rendering.
+func _read_room(room: Dictionary, offset: Vector2) -> void:
+	var layer: Variant = room.get("edgar_layer", 0)
+	if typeof(layer) not in [TYPE_INT, TYPE_FLOAT] or int(layer) in excluded_layers:
+		return
+	var points: Variant = room.get("outline")
+	if not (points is Array or points is PackedVector2Array) or points.size() < 3 or not _point(room.get("position")):
+		return
+	var origin := Vector2(room.position) + offset
+	var polygon := PackedVector2Array()
+	for point in points:
+		if not _point(point):
+			return
+		polygon.append(Vector2(point) + origin)
+	if _rooms.is_empty():
+		_bounds.position = polygon[0]
+	for point in polygon:
+		_bounds = _bounds.expand(point)
+	var doors: Array[Vector2] = []
+	if room.get("doors") is Array:
+		for door in room.doors:
+			if not door is Dictionary or not door.get("door_line") is Dictionary:
+				continue
+			var line: Dictionary = door.door_line
+			if _point(line.get("from")) and _point(line.get("to")):
+				doors.append(Vector2(line.from).lerp(line.to, 0.5) + origin)
+	_rooms.append({"room": room, "polygon": polygon, "doors": doors})
+
+
 func _fit() -> void:
-	_projection = Transform2D.IDENTITY
-	if _bounds.has_area():
-		var ratio := (size - Vector2.ONE * padding * 2).max(Vector2.ONE) / _bounds.size
-		var factor := minf(ratio.x, ratio.y) * zoom
-		_projection = _projection.scaled(Vector2.ONE * factor)
-		_projection.origin = size * 0.5 - (_bounds.get_center() + pan) * factor
+	_projection = _calculate_projection()
 	queue_redraw()
 	projection_changed.emit()
 
 
+func _calculate_projection() -> Transform2D:
+	if not _bounds.has_area():
+		return Transform2D.IDENTITY
+	var ratio := (size - Vector2.ONE * padding * 2).max(Vector2.ONE) / _bounds.size
+	var factor := minf(ratio.x, ratio.y) * zoom
+	var result := Transform2D.IDENTITY.scaled(Vector2.ONE * factor)
+	result.origin = size * 0.5 - (_bounds.get_center() + pan) * factor
+	return result
+
+
+func _current_projection() -> Transform2D:
+	# A detached Control does not emit resized when its size is assigned.
+	return _projection if is_inside_tree() else _calculate_projection()
+
+
 func project(cell: Vector2) -> Vector2:
-	return _projection * cell
+	return _current_projection() * cell
 
 
 func unproject(pixel: Vector2) -> Vector2:
-	return _projection.affine_inverse() * pixel
+	return _current_projection().affine_inverse() * pixel
 
 
 func _gui_input(event: InputEvent) -> void:
