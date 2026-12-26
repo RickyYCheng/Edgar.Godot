@@ -39,6 +39,29 @@ func test_bitmask_round_trip_and_bad_save() -> void:
 	expect_equal(grid.state_at(Vector2i(6, 4)), State.HIDDEN)
 
 
+func test_memory_strokes_and_exact_region_restores_have_distinct_visibility_rules() -> void:
+	var grid := EdgarFogGrid.new(Vector2i(11, 3))
+	var area := Rect2i(2, 1, 5, 2)
+	var eye := Vector2i(3, 1)
+	grid.paint_circle(eye)
+	grid.paint_rows(1, [2, 4, 6, 7], State.EXPLORED)
+	expect_equal(grid.state_at(eye), State.VISIBLE)
+	var memory := grid.read_region(area)
+	var sight := grid.read_region(area, true)
+	expect_equal(memory.size(), EdgarFogGrid.mask_bytes(area.size))
+	expect_equal(memory, PackedByteArray([3, 2, 0, 0]))
+	expect_equal(sight, PackedByteArray([2, 0, 0, 0]))
+	grid.reset(true)
+	expect(grid.restore_region(area, memory))
+	expect_equal(grid.state_at(eye), State.EXPLORED)
+	expect_equal(grid.state_at(Vector2i(5, 1)), State.HIDDEN)
+	expect_equal(grid.state_at(Vector2i(7, 1)), State.VISIBLE)
+	expect(grid.restore_region(area, memory, sight))
+	expect_equal(grid.state_at(eye), State.VISIBLE)
+	expect(grid.set_cells({eye: State.EXPLORED}))
+	expect_equal(grid.state_at(eye), State.EXPLORED)
+
+
 func test_brush_clipping_and_noop_notifications() -> void:
 	var grid := EdgarFogGrid.new(Vector2i(3, 3))
 	var dirty: Array[Rect2i] = []

@@ -238,7 +238,8 @@ func _contains_region(area: Rect2i) -> bool:
 		and area.size.x <= _size.x - area.position.x and area.size.y <= _size.y - area.position.y
 
 
-## Return a tightly packed, independent copy even for non-byte-aligned rows.
+## Copy exploration or current visibility in row-major order. Rows share bytes.
+## Only the end of the mask is padded, to mask_bytes(area.size).
 func read_region(area: Rect2i, visibility := false) -> PackedByteArray:
 	var result := PackedByteArray()
 	if not _contains_region(area):
@@ -268,6 +269,8 @@ func valid_region(area: Rect2i, explored: PackedByteArray, visible := PackedByte
 	return true
 
 
+## Pass read_region(area) and optionally read_region(area, true) from the source.
+## Omitting the second mask clears current visibility inside the restored area.
 func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedByteArray()) -> bool:
 	if not valid_region(area, explored, visible):
 		return false
@@ -481,7 +484,8 @@ func paint_circle(center: Vector2i, radius := 0, reveal := true) -> void:
 
 
 ## An inclusive start and exclusive end for each consecutive row, clipped to
-## this field. Custom brushes can submit a shape with a single notification.
+## this field. EXPLORED adds memory while preserving any current visibility.
+## Use set_cells() for absolute states, including dimming visible cells.
 func paint_rows(first_y: int, spans: PackedInt32Array, state := State.VISIBLE) -> void:
 	if (spans.size() & 1) or state < State.HIDDEN or state > State.VISIBLE:
 		return
