@@ -83,11 +83,16 @@ var _projection := Transform2D.IDENTITY
 var _tracking := false
 
 
+func _enter_tree() -> void:
+	# A reused map may have been resized while detached, without a signal.
+	if not resized.is_connected(_fit):
+		resized.connect(_fit)
+	refresh()
+
+
 func _ready() -> void:
 	clip_contents = true
 	_update_tracking()
-	resized.connect(_fit)
-	refresh()
 
 
 ## Override when the marker has its own overlay and the map can stay cached.

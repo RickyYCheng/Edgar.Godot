@@ -14,3 +14,7 @@ door_color = Color(0, 0, 0, 0)
 [node name="Legend" type="Node2D" parent="."]
 
 [node name="Pins" type="Node2D" parent="."]
+
+[connection signal="projection_changed" from="." to="." method="_fit_veil"]
+[connection signal="draw" from="Legend" to="." method="_draw_legend"]
+[connection signal="draw" from="Pins" to="." method="_draw_pins"]

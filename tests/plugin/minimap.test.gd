@@ -29,6 +29,52 @@ func test_projection_is_independent_of_assignment_order_before_ready() -> void:
 	renderer.free()
 
 
+func test_returning_to_the_tree_refits_the_current_size_and_tracks_resizes_once() -> void:
+	var renderer := _renderer()
+	var map := EdgarMinimap2D.new()
+	map.size = Vector2(240, 120)
+	map.renderer = renderer
+	var root := Vest.get_tree().root
+	root.add_child(map)
+	var center := Vector2(7, 5)
+	for reset in [false, true]:
+		root.remove_child(map)
+		map.size += Vector2(40, 20)
+		if reset:
+			map.request_ready()
+		root.add_child(map)
+		expect_equal(map.project(center), map.size * 0.5)
+	var notifications := []
+	map.projection_changed.connect(func(): notifications.append(true))
+	map.size = Vector2(320, 180)
+	expect_equal(notifications.size(), 1)
+	expect_equal(map.project(center), map.size * 0.5)
+	map.free()
+	renderer.free()
+
+
+func test_reusing_the_example_map_keeps_its_fog_overlay_aligned() -> void:
+	var renderer := _renderer()
+	var map := preload("res://examples/shared/dungeon/plan.tscn").instantiate()
+	var veil := EdgarFogOfWar2D.new()
+	veil.name = "Veil"
+	map.add_child(veil)
+	map.renderer = renderer
+	var root := Vest.get_tree().root
+	root.add_child(map)
+	var origin := Vector2i(3, 3)
+	map.bind_sight(EdgarFogGrid.new(Vector2i(8, 4)), origin)
+	var before := veil.position
+	root.remove_child(map)
+	map.size *= 1.5
+	map.request_ready()
+	root.add_child(map)
+	expect_not_equal(veil.position, before)
+	expect_equal(veil.position, map.project(origin))
+	map.free()
+	renderer.free()
+
+
 func test_manual_marker_survives_entering_the_tree_without_a_tracking_pair() -> void:
 	var map := EdgarMinimap2D.new()
 	var layer := TileMapLayer.new()

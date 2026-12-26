@@ -30,9 +30,6 @@ func _ready() -> void:
 	super()
 	if veil:
 		veil.fog_color = PAPER
-		projection_changed.connect(_fit_veil)
-	legend.draw.connect(_draw_legend)
-	pins.draw.connect(_draw_pins)
 
 
 func bind_sight(field: EdgarFogGrid, origin: Vector2i) -> void:
