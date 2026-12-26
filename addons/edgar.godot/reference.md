@@ -21,13 +21,13 @@ if generator:
 For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to `edgar_layer` and `is_corridor_room`. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.
-- `EdgarRenderer2D.generate_layout()` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the return value before painting. The previous layout can still be available.
-- `render()` paints the current layout and returns a Boolean. `generate_and_render()` and `await renderer.generate_and_render_async()` combine both steps. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
+- `EdgarRenderer2D.generate_layout() -> Dictionary` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the result before painting. `renderer.layout` may still hold the previous layout.
+- `render() -> bool` paints the current layout. `generate_and_render()` and `await renderer.generate_and_render_async()` return true when both steps succeed. Overrides must match the return types. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
 - A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Use Boolean filter dictionaries keyed by room name (`room_inclusions`), integer layer index (`edgar_layer_inclusions`) or `Vector4i(source, atlas_x, atlas_y, alternative)` (`tile_inclusions`). The corresponding `*_exceptions` apply when the inclusion dictionary is empty.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
 - `EdgarLayoutGrid.from_layout(renderer.layout, renderer.cell_offset())` indexes floor cells and paired doors. Use `room_at(cell)`, `can_step(a, b)` or `path(start, goal, blocked)`. The optional blocker receives one cell.
 - `grid.rooms_within_hops(["Entry"], 1)` returns room names and hop counts. Connections work both ways. A corridor and the next room count as one hop. Pass multiple starting rooms for a team, or a third argument `blocked(door)` that returns true to skip a direction.
-- `EdgarMinimap2D` fits the renderer's rooms. Assign **Target** and **Source Layer** for tracking. Use `cell_pressed`, `project()`, `unproject()` and `draw_room()` for interaction and styling.
+- `EdgarMinimap2D` refreshes on `layout_generated`. Call `refresh()` after editing a layout by hand. Assign **Target** and **Source Layer** for tracking, or set `marker` in cell coordinates (`Vector2.INF` hides it). Use `cell_pressed`, `project()`, `unproject()` and `draw_room()` for interaction and styling.
 
 ### Frame budgets
 
@@ -69,7 +69,7 @@ chunk.interest_policy = func(room, hits):
     return hits != 0 or room == current_quest_room
 ```
 
-Restore local state in `content_loaded(payload)`. Save it in `content_unloading(payload)` while the payload and its layers are still attached. `content_unloaded` signals cleanup, including external removal that bypasses the save hook.
+`load_content()` mounts the payload without painting. `render()` mounts it if needed and paints the current layout. Handle `load_failed(reason)` for mounting errors. Restore state in `content_loaded(payload)` and save in `content_unloading(payload)` while the layers are attached. `content_unloaded` signals cleanup, including external removal that bypasses the save hook.
 
 [The Belfry](../../examples/physics_streaming/the_belfry.tscn) uses [separate loaders](../../examples/physics_streaming/streamed_room.tscn) for scenery and collision. The player requests both. Beetles request only collision. Both sides of a door stay solid while a body crosses. Press **F** to follow a beetle or **M** for the overview. The camera has no effect on loading.
 
@@ -105,7 +105,7 @@ With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/cl
 
 ## Fog
 
-Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing the observer clears current sight and keeps exploration. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
 
 For multiple observers leave **Observer** empty. Use one synchronous pass per turn so the minimap and delta sender see the whole team together.
 
@@ -134,7 +134,7 @@ brush.paint_stroke(previous, current, radius, EdgarFogGrid.State.EXPLORED)
 brush.paint_circle(current, radius)
 ```
 
-Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Query `field` for exact gameplay decisions. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
+Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Use `field` for gameplay and saves. `display_field` is the read-only projection and can change when you adjust the partition. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
 
 ## Saves and multiplayer
 
@@ -142,7 +142,7 @@ Assign the same field to a world view and minimap. **Partition Size** groups sou
 
 For a map-only feed, keep `var map := EdgarFogPartition.new(field, Vector2i(4, 3))` alive and sync `map.field`. An optional third argument is a reducer `(source, rect) -> EdgarFogGrid.State` for mixed blocks. A client that already receives the full field can project it locally.
 
-Use one **EdgarFogSync** per shared field. Bind the publisher and readers with the same map generation ID. Route bytes only to members of that team over a reliable ordered channel.
+Use one **EdgarFogSync** per shared field. Bind the publisher and readers to grids of the same size. Use a new generation ID on both sides when replacing a map or changing its resolution. `bind_field(null)` releases the grid and discards queued packets. Send packets only to team members over a reliable ordered channel.
 
 ```gdscript
 publisher.bind_field(team_field, generation)
