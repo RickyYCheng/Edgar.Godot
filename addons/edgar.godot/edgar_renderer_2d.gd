@@ -310,7 +310,7 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 			if not is_instance_valid(child) or child.get_parent() != template or child.is_queued_for_deletion():
 				continue
 			if child is TileMapLayer and child.name == target.source_name:
-				_copy_tiles(child, layer, job.placement, job.operation, target.included, target.excluded)
+				_copy_tiles(child, target, job)
 			elif child.name == &"markers":
 				if not _emit_markers(child, target, job.placement, job.pixels):
 					return false
@@ -371,29 +371,27 @@ func _release_translations(all := false) -> void:
 
 ## Override for dynamic culling. Metadata inclusion lists take precedence.
 func accepts_room(layer: TileMapLayer, room: Dictionary) -> bool:
-	return _allowed(room.room, layer.get_meta("room_inclusions", {}), layer.get_meta("room_exceptions", {})) \
-		and _allowed(int(room.get("edgar_layer", 0)), layer.get_meta("edgar_layer_inclusions", {}), layer.get_meta("edgar_layer_exceptions", {}))
+	return RenderPlan.matches_room(layer, room)
 
 
-func _allowed(key: Variant, included: Dictionary, excluded: Dictionary) -> bool:
-	return bool(included.get(key, false)) if not included.is_empty() else not excluded.get(key, false)
-
-
-func _copy_tiles(source: TileMapLayer, layer: TileMapLayer, placement: EdgarRoomTransform2D,
-		operation: int, included: Dictionary, excluded: Dictionary) -> void:
+func _copy_tiles(source: TileMapLayer, target: RenderPlan.Target, job: RenderPlan.Room) -> void:
 	# One source layer, one transformation. Per-cell TileData overrides keep
 	# their own entry, and edits between rooms are visible on the next copy.
 	var swaps: Dictionary[TileData, Vector4i] = {}
-	var filtered := not included.is_empty() or not excluded.is_empty()
+	var layer := target.layer
+	var placement := job.placement
+	var selection := target.selected_tiles
+	var filtered := not selection.is_empty()
+	var include_only := target.include_only
 	for cell in source.get_used_cells():
 		var atlas := source.get_cell_atlas_coords(cell)
 		var tile := Vector4i(source.get_cell_source_id(cell), atlas.x, atlas.y, source.get_cell_alternative_tile(cell))
-		if filtered and not _allowed(tile, included, excluded):
+		if filtered and bool(selection.get(tile, false)) != include_only:
 			continue
 		var data := source.get_cell_tile_data(cell)
 		if data:
 			if not swaps.has(data):
-				swaps[data] = _get_swap_data(data, operation)
+				swaps[data] = _get_swap_data(data, job.operation)
 			var swap := swaps[data]
 			if swap.x >= 0:
 				tile = swap

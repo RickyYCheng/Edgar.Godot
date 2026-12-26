@@ -169,6 +169,30 @@ func test_invalid_filter_on_a_later_layer_stops_before_clearing_any_tiles() -> v
 	host.free()
 
 
+func test_room_selection_is_safe_to_query_before_preparing_a_render() -> void:
+	var renderer := EdgarRenderer2D.new()
+	var layer := TileMapLayer.new()
+	var room := {"room": "Vault", "edgar_layer": 1.0}
+	expect(renderer.accepts_room(layer, room))
+	expect_not(renderer.accepts_room(null, room))
+	expect_not(renderer.accepts_room(layer, {}))
+	for index in [-1, [], INF, NAN, 0.5]:
+		expect_not(renderer.accepts_room(layer, {"room": "Vault", "edgar_layer": index}))
+	for filter in ["Vault", ["Vault"], {"Vault": "yes"}, {"Vault": 2}]:
+		layer.set_meta("room_inclusions", filter)
+		expect_not(renderer.accepts_room(layer, room))
+	layer.set_meta("room_inclusions", {&"Vault": 1})
+	expect(renderer.accepts_room(layer, {"room": &"Vault"}))
+	layer.set_meta("room_exceptions", {"Vault": true})
+	expect(renderer.accepts_room(layer, room))
+	layer.set_meta("edgar_layer_exceptions", {1: "no"})
+	expect_not(renderer.accepts_room(layer, room))
+	layer.set_meta("edgar_layer_exceptions", {1: 0})
+	expect(renderer.accepts_room(layer, room))
+	layer.free()
+	renderer.free()
+
+
 func test_invalid_filter_entries_and_room_indices_preserve_the_previous_frame() -> void:
 	var host := _host()
 	expect(host.generate_and_render())
@@ -258,25 +282,46 @@ func test_inclusions_win_and_duplicate_layers_only_render_once() -> void:
 	host.free()
 
 
+class SwapRenderer extends EdgarRenderer2D:
+	const OUTLINE := [Vector2i.ZERO, Vector2i(12, 0), Vector2i(12, 1), Vector2i(0, 1)]
+
+	func _load_room(_template: String, _proxy: GDScript = null) -> Node:
+		var room := Node2D.new()
+		room.set_meta("lnk", {"boundary": OUTLINE})
+		var source := TileMapLayer.new()
+		source.name = "Floor"
+		source.tile_set = TILES
+		room.add_child(source)
+		for x in 12:
+			source.set_cell(Vector2i(x, 0), 0, Vector2i(3 + x % 2, 0))
+		return room
+
+
 func test_repeated_tile_swaps_are_local_to_each_operation_and_respect_source_filters() -> void:
-	var host := _host()
-	var output := host.tile_map_layers[0]
-	var source := TileMapLayer.new()
-	source.tile_set = TILES
-	for x in 12:
-		source.set_cell(Vector2i(x, 0), 0, Vector2i(3 + x % 2, 0))
-	var rect := Rect2i(0, 0, 12, 1)
+	var host := SwapRenderer.new()
+	var output := TileMapLayer.new()
+	output.name = "Floor"
+	output.tile_set = TILES
+	host.add_child(output)
+	host.tile_map_layers = [output]
+	var room := {"room": "Hall", "template": "memory", "position": Vector2i.ZERO,
+			"outline": SwapRenderer.OUTLINE}
+	host.layout = {"rooms": [room]}
 	for op in [4, 0, 4]:
-		output.clear()
-		var placement := EdgarRoomTransform2D.new(rect, rect, op)
-		var included := {Vector4i(0, 3, 0, 0): true} if op == 0 else {}
-		host._copy_tiles(source, output, placement, op, included, {})
+		room.transformation = op
+		output.set_meta("tile_inclusions", {Vector4i(0, 3, 0, 0): true} if op == 0 else {})
+		expect(host.render())
 		for x in 12:
 			var expected := Vector2i(4 - x % 2, 0)
 			if op == 0:
 				expected = Vector2i(3, 0) if x % 2 == 0 else Vector2i(-1, -1)
 			expect_equal(output.get_cell_atlas_coords(Vector2i(x, 0)), expected)
-	source.free()
+	room.transformation = 0
+	output.set_meta("tile_exceptions", {Vector4i(0, 3, 0, 0): 1, Vector4i(0, 4, 0, 0): false})
+	expect(host.render())
+	expect_equal(output.get_used_cells().size(), 6)
+	for cell in output.get_used_cells():
+		expect_equal(output.get_cell_atlas_coords(cell), Vector2i(4, 0))
 	host.free()
 
 

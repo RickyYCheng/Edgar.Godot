@@ -25,8 +25,8 @@ class Target:
 	var layer: TileMapLayer
 	var rooms: Array[Room] = []
 	var source_name: String
-	var included: Dictionary
-	var excluded: Dictionary
+	var selected_tiles: Dictionary
+	var include_only: bool
 	var _parent: Node
 	var _in_tree: bool
 
@@ -35,8 +35,9 @@ class Target:
 		# Clearing and room callbacks can change the layer's metadata. Use the
 		# validated selection for this pass and pick up edits on the next one.
 		source_name = layer.get_meta("tiled_layer", layer.name)
-		included = layer.get_meta("tile_inclusions", {}).duplicate()
-		excluded = layer.get_meta("tile_exceptions", {}).duplicate()
+		var included: Dictionary = layer.get_meta("tile_inclusions", {})
+		include_only = not included.is_empty()
+		selected_tiles = included.duplicate() if include_only else layer.get_meta("tile_exceptions", {}).duplicate()
 		_parent = layer.get_parent()
 		_in_tree = layer.is_inside_tree()
 
@@ -123,20 +124,47 @@ static func _filter_issue(filter: Variant, key_type: int) -> String:
 			TYPE_VECTOR4I:
 				if not key is Vector4i:
 					return "expects Vector4i tile keys"
-		var flag: Variant = filter[key]
-		if not flag is bool and not ((flag is int or flag is float) and (flag == 0 or flag == 1)):
+		if not _valid_flag(filter[key]):
 			return "expects Boolean values"
 	return ""
+
+
+static func _valid_flag(value: Variant) -> bool:
+	return value is bool or ((value is int or value is float) and (value == 0 or value == 1))
+
+
+static func _valid_layer(value: Variant) -> bool:
+	return (value is int or value is float) and value >= 0 and value <= Vector2i.MAX.x and value == int(value)
+
+
+# A public query can run without a prepared plan. Check only the requested
+# entries here so filtering N rooms does not rescan an N-entry dictionary.
+static func matches_room(layer: TileMapLayer, room: Dictionary) -> bool:
+	if not is_instance_valid(layer) or layer.is_queued_for_deletion():
+		return false
+	var id: Variant = room.get("room")
+	var index: Variant = room.get("edgar_layer", 0)
+	if not (id is String or id is StringName) or id.is_empty() or not _valid_layer(index):
+		return false
+	return _matches(id, layer.get_meta("room_inclusions", {}), layer.get_meta("room_exceptions", {})) \
+			and _matches(int(index), layer.get_meta("edgar_layer_inclusions", {}), layer.get_meta("edgar_layer_exceptions", {}))
+
+
+static func _matches(key: Variant, included: Variant, excluded: Variant) -> bool:
+	if not included is Dictionary or not excluded is Dictionary:
+		return false
+	var include_only: bool = not included.is_empty()
+	var flag: Variant = included.get(key, false) if include_only else excluded.get(key, false)
+	return _valid_flag(flag) and bool(flag) == include_only
 
 
 static func _valid_room(room: Variant) -> bool:
 	if not room is Dictionary:
 		return false
-	var layer: Variant = room.get("edgar_layer", 0)
 	return room.get("room") is String and not room.room.is_empty() \
 			and room.get("template") is String and not room.template.is_empty() \
 			and room.get("transformation") is int and room.transformation >= 0 and room.transformation < 8 \
-			and (layer is int or layer is float) and layer >= 0 and layer <= Vector2i.MAX.x and layer == int(layer) \
+			and _valid_layer(room.get("edgar_layer", 0)) \
 			and EdgarRoomTransform2D.is_grid_point(room.get("position")) \
 			and not EdgarRoomTransform2D.outline(room.get("outline")).is_empty()
 
