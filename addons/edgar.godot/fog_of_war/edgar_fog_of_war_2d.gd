@@ -129,7 +129,10 @@ var brush: EdgarFogBrush:
 
 ## Read-only view data. Use field for edits, visibility and saves.
 var display_field: EdgarFogGrid:
-	get: return _partition.field if _partition else field
+	get:
+		# Accessing field for the first time also creates the partition.
+		var source := field
+		return _partition.field if _partition else source
 
 var grid_cols: int:
 	get: return ceili(float(width) / tile_size)
@@ -274,10 +277,11 @@ func _apply_filter() -> void:
 func _bind(value: EdgarFogGrid) -> void:
 	if _mask:
 		_mask.changed.disconnect(_on_changed)
-	_field = value
-	_brush = null
+	if value != _field:
+		_field = value
+		_brush = null
 	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
-	_mask = FogMask.acquire(display_field)
+	_mask = FogMask.acquire(_partition.field if _partition else value)
 	_mask.changed.connect(_on_changed)
 
 

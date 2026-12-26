@@ -274,3 +274,36 @@ func test_full_size_edits_keep_the_minimap_texture_until_reset() -> void:
 	expect_equal(map.grid_cols, 11)
 	expect_equal(map.grid_rows, 7)
 	map.free()
+
+
+func test_first_display_field_read_can_bind_a_coarse_publisher() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.tile_size = 4
+	view.width = 33
+	view.height = 23
+	view.partition_size = Vector2i(4, 3)
+	var sender := EdgarFogSync.new()
+	sender.bind_field(view.display_field, 16)
+	expect_equal(sender.field.size, Vector2i(3, 2))
+	expect_equal(sender.field, view.display_field)
+	expect_not_equal(sender.field, view.field)
+	view.field.paint_circle(Vector2i(8, 5))
+	expect_equal(sender.field.state_at(Vector2i(2, 1)), State.VISIBLE)
+	sender.free()
+	view.free()
+
+
+func test_changing_the_display_partition_preserves_the_gameplay_brush() -> void:
+	var view := EdgarFogOfWar2D.new()
+	var brush := view.brush
+	brush.coverage = EdgarFogBrush.Coverage.CENTER
+	var source := view.field
+	for span in [Vector2i(3, 2), Vector2i(5, 1), Vector2i.ONE]:
+		view.partition_size = span
+		expect_equal(view.field, source)
+		expect_equal(view.brush, brush)
+		expect_equal(view.brush.coverage, EdgarFogBrush.Coverage.CENTER)
+	view.field = EdgarFogGrid.new(source.size)
+	expect_not_equal(view.brush, brush)
+	expect_equal(view.brush.field, view.field)
+	view.free()
