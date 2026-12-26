@@ -12,6 +12,20 @@ var edges: Array[Dictionary] = []
 
 
 func _init(nodes: Dictionary, source: Array, expanded: Dictionary) -> void:
+	corridors = collapsible_paths(nodes, source)
+	for key in corridors:
+		if not expanded.has(key):
+			folded[key] = _orient(corridors[key], nodes[key])
+
+	for edge in source:
+		if not folded.has(edge.from_node) and not folded.has(edge.to_node):
+			edges.append(_orient(edge, edge))
+	edges.append_array(folded.values())
+
+
+# Recheck the same topology when applying a previously displayed command.
+static func collapsible_paths(nodes: Dictionary, source: Array) -> Dictionary[String, Dictionary]:
+	var paths: Dictionary[String, Dictionary] = {}
 	var incident := {}
 	var occupied := {}
 	for key in nodes:
@@ -51,14 +65,8 @@ func _init(nodes: Dictionary, source: Array, expanded: Dictionary) -> void:
 		if occupied.has(pair):
 			continue
 		var path: Dictionary = candidates[pair]
-		corridors[path.via] = path
-		if not expanded.has(path.via):
-			folded[path.via] = _orient(path, nodes[path.via])
-
-	for edge in source:
-		if not folded.has(edge.from_node) and not folded.has(edge.to_node):
-			edges.append(_orient(edge, edge))
-	edges.append_array(folded.values())
+		paths[path.via] = path
+	return paths
 
 
 # The saved editor preference applies to the drawing only. A folded path

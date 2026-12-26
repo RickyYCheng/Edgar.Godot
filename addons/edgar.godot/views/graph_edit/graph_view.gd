@@ -100,8 +100,7 @@ func _close_graph() -> bool:
 	document = null
 	projection = null
 	_displayed = {}
-	_actions.hide()
-	_actions.clear()
+	_reset_actions()
 	inspector.inspect("", {})
 	graph_edit.clear_connections()
 	handles.display({}, {}, {})
@@ -127,6 +126,7 @@ func save_current_graph() -> bool:
 
 
 func _on_document_changed() -> void:
+	_reset_actions()
 	_sync_canvas()
 	settings_changed.emit()
 
@@ -409,7 +409,14 @@ func _action(icon: StringName, label: String, action: Callable) -> void:
 	_actions.set_item_metadata(-1, action)
 
 
+func _reset_actions() -> void:
+	_actions.hide()
+	_actions.clear()
+
+
 func _on_action(index: int) -> void:
+	if index < 0 or index >= _actions.item_count:
+		return
 	var action: Callable = _actions.get_item_metadata(index)
 	if action.is_valid():
 		action.call()

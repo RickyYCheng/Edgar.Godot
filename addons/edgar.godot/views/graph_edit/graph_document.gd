@@ -11,6 +11,7 @@ class State:
 	var data: Dictionary
 
 
+const CorridorProjection := preload("corridor_projection.gd")
 const DEFAULTS := {
 	"nodes": {}, "edges": [], "layers": [], "layer_names": [],
 	"minimum_room_distance": 0,
@@ -168,8 +169,10 @@ func move_rooms(positions: Dictionary) -> void:
 	var nodes: Dictionary = data.nodes.duplicate()
 	for key in positions:
 		var pos: Vector2 = positions[key]
-		if nodes.has(key) and pos != position_of(key):
-			nodes[key] = nodes[key].merged({"position_offset": {"x": pos.x, "y": pos.y}}, true)
+		if nodes.has(key) and pos.is_finite() and pos != position_of(key):
+			var offset: Dictionary = nodes[key].get("position_offset", {})
+			offset = offset.merged({"x": pos.x, "y": pos.y}, true)
+			nodes[key] = nodes[key].merged({"position_offset": offset}, true)
 	_commit("Move rooms", {"nodes": nodes})
 
 
@@ -284,6 +287,9 @@ func insert_corridor(a: String, b: String, pos: Vector2) -> String:
 
 
 func replace_corridor(path: Dictionary) -> void:
+	var current := CorridorProjection.collapsible_paths(data.nodes, data.edges)
+	if current.get(path.get("via", "")) != path:
+		return
 	var nodes: Dictionary = data.nodes.duplicate()
 	var edges := []
 	var replaced := false

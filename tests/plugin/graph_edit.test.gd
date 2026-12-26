@@ -443,6 +443,34 @@ func test_drag_connection_insert_and_replace_corridor_from_context_menu() -> voi
 		expect_empty(view.document.data.edges)
 
 
+func test_stale_corridor_commands_cannot_delete_a_room_or_new_connections() -> void:
+	var view := _open(_level())
+	await _wait()
+	var doc := view.document
+	var path: Dictionary = view.projection.corridors.H
+	view._on_handle_popup("H", Vector2(150, 100))
+	expect(view._actions.visible)
+	doc.set_property("H", "is_corridor_room", false)
+	expect_not(view._actions.visible)
+	expect_equal(view._actions.item_count, 0)
+	var previous := doc.data.duplicate(true)
+	doc.replace_corridor(path)
+	expect_equal(doc.data, previous)
+	view.undo()
+	expect(view.projection.folded.has("H"))
+	var third := doc.add_room(Vector2(540, 420))
+	doc.connect_rooms("H", third)
+	previous = doc.data.duplicate(true)
+	doc.replace_corridor(path)
+	expect_equal(doc.data, previous)
+	view.undo()
+	expect(view.projection.folded.has("H"))
+	doc.connect_rooms("A", "B")
+	previous = doc.data.duplicate(true)
+	doc.replace_corridor(path)
+	expect_equal(doc.data, previous)
+
+
 func test_room_identifiers_survive_node_path_sanitizing_and_name_collisions() -> void:
 	var view := _open(_level())
 	view.document.rename("A", "Room/A")
@@ -462,6 +490,7 @@ func test_room_identifiers_survive_node_path_sanitizing_and_name_collisions() ->
 func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> void:
 	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(VAULT))
 	original.extra = "custom data"
+	original.nodes.Entry.position_offset.custom = "snap group"
 	original.nodes["Hall 1"].note = "metadata"
 	original.edges[0].custom = "connection"
 	var source := JSON.stringify(original, "\t", false)
@@ -488,6 +517,7 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 	expect_equal(stored.nodes.keys(), original.nodes.keys())
 	expect_equal(stored.edges, original.edges)
 	expect_equal(stored.extra, "custom data")
+	expect_equal(stored.nodes.Entry.position_offset.get("custom"), "snap group")
 	expect(stored.nodes["Hall 3"].get("editor_flipped", false) != original.nodes["Hall 3"].get("editor_flipped", false))
 	expect_equal(stored.nodes["Hall 1"], original.nodes["Hall 1"])
 	var live := EdgarGodotGenerator.from_resource(level)
