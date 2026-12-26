@@ -96,6 +96,24 @@ func test_incomplete_tiled_sources_do_not_produce_links() -> void:
 		expect_empty(Processor.parse_transformations(bad))
 
 
+func test_invalid_tiled_field_types_fail_without_script_errors() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CHOIR))
+	var group: Dictionary = data.layers.filter(func(layer): return layer.name == "lnk")[0]
+	var boundary: Dictionary = group.objects.filter(func(o): return o.name == "Boundary")[0]
+	var orientation: Variant = data.get("orientation")
+	data.orientation = 0
+	expect_empty(Metadata.from_map(data))
+	data.orientation = orientation
+	group.name = []
+	expect_empty(Metadata.from_map(data))
+	group.name = "lnk"
+	boundary.name = false
+	expect_empty(Metadata.from_map(data))
+	boundary.name = "Boundary"
+	group.properties = [{"name": 1, "value": "ignored"}]
+	expect_not(Metadata.from_map(data).is_empty())
+
+
 func test_incomplete_import_nodes_are_left_for_the_renderer_to_report() -> void:
 	var base := Node2D.new()
 	var layer := TileMapLayer.new()
@@ -107,8 +125,11 @@ func test_incomplete_import_nodes_are_left_for_the_renderer_to_report() -> void:
 	base.add_child(link)
 	expect_equal(processor._post_process(base), base)
 	var boundary := Node2D.new()
-	boundary.name = "Boundary"
+	boundary.set_meta("lnk", false)
 	link.add_child(boundary)
+	expect_equal(processor._post_process(base), base)
+	boundary.remove_meta("lnk")
+	boundary.name = "Boundary"
 	expect_equal(processor._post_process(base), base)
 	expect_not(base.has_meta("lnk"))
 	expect(base.has_node("lnk"))

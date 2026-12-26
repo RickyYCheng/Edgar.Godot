@@ -26,6 +26,8 @@ static func from_layout(layout: Dictionary, offset := Vector2i.ZERO) -> EdgarLay
 	for room in layout.rooms:
 		if not room is Dictionary or not room.get("room") is String or not room.get("doors", []) is Array:
 			return null
+		if not room.get("is_corridor", false) is bool:
+			return null
 		var id: String = room.room
 		if id.is_empty() or grid.rooms.has(id):
 			return null
@@ -64,8 +66,9 @@ static func room_cells(room: Dictionary, offset := Vector2i.ZERO) -> Array[Vecto
 
 
 func _add_door(room: Dictionary, door: Dictionary, offset: Vector2i) -> bool:
-	if door.get("from_room") != room.room or not door.get("to_room") is String \
-			or door.to_room == room.room or not rooms.has(door.to_room):
+	if not door.get("from_room") is String or door.from_room != room.room:
+		return false
+	if not door.get("to_room") is String or door.to_room == room.room or not rooms.has(door.to_room):
 		return false
 	if not door.get("door_line") is Dictionary \
 			or not EdgarRoomTransform2D.is_grid_point(door.door_line.get("from")) \

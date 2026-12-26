@@ -24,7 +24,7 @@ static func from_map(data: Dictionary) -> Dictionary:
 		return {}
 	var lnk: Dictionary = {}
 	for layer in data.layers:
-		if layer is Dictionary and layer.get("name") == "lnk":
+		if layer is Dictionary and layer.get("name") is String and layer.name == "lnk":
 			lnk = layer
 			break
 	if not lnk.get("objects") is Array:
@@ -37,7 +37,10 @@ static func from_map(data: Dictionary) -> Dictionary:
 	# the anchor includes the layer offset. Polygon and door cells are local.
 	var offset := _position(lnk) + _vector(lnk.get("offsetx", 0), lnk.get("offsety", 0))
 	var projection := Transform2D.IDENTITY
-	if data.get("orientation") == "isometric":
+	var orientation: Variant = data.get("orientation", "")
+	if not orientation is String:
+		return {}
+	if orientation == "isometric":
 		var height: Variant = data.get("height", 0)
 		if not (height is float or height is int):
 			return {}
@@ -51,10 +54,13 @@ static func from_map(data: Dictionary) -> Dictionary:
 	for object in lnk.objects:
 		if not object is Dictionary:
 			return {}
+		var label: Variant = object.get("name", "")
+		if not label is String:
+			return {}
 		var role := _property(object, "lnk")
-		if object.get("name") == "Anchor" or role == "anchor":
+		if label == "Anchor" or role == "anchor":
 			anchor = (offset + projection * _position(object)) / tile
-		elif object.get("name") == "Boundary" or role == "boundary":
+		elif label == "Boundary" or role == "boundary":
 			boundary = _points(object, "polygon", projection, tile)
 			if boundary.size() < 4:
 				return {}
@@ -101,6 +107,6 @@ static func _position(object: Dictionary) -> Vector2:
 static func _property(object: Dictionary, key: String) -> String:
 	if object.get("properties") is Array:
 		for entry in object.properties:
-			if entry is Dictionary and entry.get("name") == key:
+			if entry is Dictionary and entry.get("name") is String and entry.name == key:
 				return str(entry.get("value", ""))
 	return ""

@@ -163,5 +163,6 @@ func test_incomplete_or_non_grid_rooms_do_not_create_partial_paths() -> void:
 	for invalid in [null, 42, {}, {"room": "B"}, {"room": "B", "position": Vector2.ZERO}]:
 		expect_equal(EdgarLayoutGrid.from_layout({"rooms": [valid, invalid]}), null)
 	for change in [{"doors": [null]}, {"doors": [{}]}, {"doors": "B"},
+			{"doors": [{"from_room": 1, "to_room": "B"}]}, {"is_corridor": "false"},
 			{"position": Vector2.INF}, {"position": Vector2(0.1, 0)}, {"outline": [null, 1, 2, 3]}]:
 		expect_equal(EdgarLayoutGrid.from_layout({"rooms": [valid.merged(change, true)]}), null)

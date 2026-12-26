@@ -26,6 +26,8 @@ func _post_process(base_node: Node2D) -> Node2D:
 	var anchor := Vector2.ZERO
 	for node in lnk.get_children():
 		var role: Variant = node.get_meta("lnk", "")
+		if not (role is String or role is StringName):
+			return base_node
 		if node.name == &"Anchor" or role == "anchor":
 			if node is Node2D:
 				anchor = node.global_position / tile_size
