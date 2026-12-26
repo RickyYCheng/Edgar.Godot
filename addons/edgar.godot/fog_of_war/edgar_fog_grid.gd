@@ -185,6 +185,8 @@ func fill(state: State) -> void:
 	_sight.clear()
 	_explored.fill(0 if state == State.HIDDEN else 255)
 	_visible.fill(255 if state == State.VISIBLE else 0)
+	if state != State.HIDDEN:
+		_clear_padding()
 	_notify_reset()
 
 
@@ -280,6 +282,7 @@ func restore_region(area: Rect2i, explored: PackedByteArray, visible := PackedBy
 			_visible.fill(0)
 		else:
 			_visible = visible.duplicate()
+		_clear_padding()
 		_reindex()
 		_notify_reset()
 		return true
@@ -371,13 +374,33 @@ static func _copy_rows(source: PackedByteArray, width: int, from: Vector2i,
 	return modified
 
 
+# Incremental edits never touch unused bits. Keep fills and old saves in
+# the same representation so a byte comparison also compares cell state.
+func _clear_padding() -> void:
+	var used := (_size.x * _size.y) & 31
+	if used == 0:
+		return
+	var offset := _explored.size() - 4
+	var mask := (1 << used) - 1
+	_explored.encode_u32(offset, _explored.decode_u32(offset) & mask)
+	_visible.encode_u32(offset, _visible.decode_u32(offset) & mask)
+
+
 func _reindex() -> void:
 	_coverage.clear()
 	_sight.clear()
 	_base = State.HIDDEN
-	if _explored.count(255) > _explored.size() / 2:
+	var bits := _size.x * _size.y
+	var full_bytes := _explored.count(255)
+	var all_explored := full_bytes == (bits >> 3) \
+			and ((bits & 7) == 0 or _explored[full_bytes] == (1 << (bits & 7)) - 1)
+	if all_explored and _visible == _explored:
+		_base = State.VISIBLE
+		return
+	if all_explored or full_bytes > _explored.size() / 2:
 		_base = State.VISIBLE if _visible.count(255) > _visible.size() / 2 else State.EXPLORED
-	_index_mask(_explored, 0 if _base == State.HIDDEN else 255, _coverage)
+	if not all_explored:
+		_index_mask(_explored, 0 if _base == State.HIDDEN else 255, _coverage)
 	if _base == State.VISIBLE:
 		_index_mask(_visible, 255, _coverage)
 	elif _visible == _explored:

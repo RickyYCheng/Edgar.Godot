@@ -53,6 +53,40 @@ func test_non_aligned_partial_rows_preserve_neighbors() -> void:
 	expect_not(field.restore_region(Rect2i(2, 1, 2, 2), PackedByteArray([1, 0, 0, 0]), PackedByteArray([3, 0, 0, 0])))
 
 
+func test_unused_mask_bits_never_turn_an_unchanged_reset_into_a_full_transfer() -> void:
+	for size in [Vector2i.ONE, Vector2i(8, 3), Vector2i(16, 2), Vector2i(65, 65)]:
+		var field := EdgarFogGrid.new(size)
+		var sender := EdgarFogSync.new()
+		sender.codec.compress = false
+		sender.timing = EdgarFogSync.Timing.MANUAL
+		sender.bind_field(field)
+		var rows := PackedInt32Array()
+		for y in size.y:
+			rows.append_array([0, size.x])
+		field.paint_rows(0, rows)
+		var canonical := field.snapshot()
+		expect(sender.flush() > 0)
+		field.reset(true)
+		expect_equal(field.snapshot(), canonical)
+		expect_equal(sender.flush(), 0)
+		# Older full reveals set every padding bit. They represent the same map.
+		var legacy := canonical.duplicate()
+		legacy.fill(255)
+		expect(field.restore(legacy))
+		expect_equal(field.uniform_state, State.VISIBLE)
+		expect_equal(field.snapshot(), canonical)
+		expect_equal(sender.flush(), 0)
+		expect_equal(sender.revision, 1)
+		expect_equal(legacy.count(255), legacy.size())
+		field.begin_visibility_pass()
+		expect(sender.flush() > 0)
+		expect(field.restore(legacy, false))
+		expect_equal(field.uniform_state, State.EXPLORED)
+		expect_equal(sender.flush(), 0)
+		expect(sender.flush(true) > 0)
+		sender.free()
+
+
 func test_codec_save_choices_and_current_visibility_lifetime() -> void:
 	var codec := EdgarFogCodec.new()
 	for dense in [false, true]:
