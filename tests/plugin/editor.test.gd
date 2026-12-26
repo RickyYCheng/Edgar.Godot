@@ -324,3 +324,95 @@ func test_layer_picker_ignores_duplicates_and_obsolete_rows() -> void:
 	dialog.file_selected.emit(SHAFT)
 	expect_empty(updates)
 	panel.get_viewport().free()
+
+
+func _graph_file() -> EdgarGraphResource:
+	var path := "user://session-%d-%d.edgar-graph" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify({"nodes": {}, "edges": [], "layers": []}))
+	file.close()
+	var graph := Importer.import_external(path)
+	graph.take_over_path(path)
+	return graph
+
+
+func test_moving_an_open_file_preserves_selection_and_undo_after_switching() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var first := _graph_file()
+	var second := _graph_file()
+	editor.open_resource(first)
+	editor.open_resource(second)
+	editor.graph_view.document.add_room(Vector2(12, 8))
+	var path := second.resource_path
+	var moved := path.get_basename() + "-moved.edgar-graph"
+	expect_equal(DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(moved)), OK)
+	second.take_over_path(moved)
+	editor._on_filesystem_changed()
+	expect_equal(editor.open_files, [first.resource_path, moved])
+	expect_equal(editor.item_list.get_selected_items(), PackedInt32Array([1]))
+	editor.open_resource(first)
+	expect_equal(Importer.import_external(moved).get_meta("nodes").size(), 1)
+	editor.open_resource(second)
+	editor.graph_view.undo()
+	expect_empty(editor.graph_view.document.data.nodes)
+	editor.close_file(moved)
+	expect_empty(Importer.import_external(moved).get_meta("nodes"))
+	expect(editor.graph_view.graph_resource == first)
+	editor.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(first.resource_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(moved))
+
+
+func test_deleted_files_are_pruned_before_loading_the_next_graph() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var keep := _graph_file()
+	var current := _graph_file()
+	var next := _graph_file()
+	for graph in [keep, current, next, current]:
+		editor.open_resource(graph)
+	editor.graph_view.document.add_room(Vector2.ZERO)
+	var deleted := current.resource_path
+	for graph in [current, next]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(graph.resource_path))
+		graph.resource_path = ""
+	editor._on_filesystem_changed()
+	expect(editor.graph_view.graph_resource == keep)
+	expect_equal(editor.open_files, [keep.resource_path])
+	expect_false(FileAccess.file_exists(deleted))
+	expect_empty(current.get_meta("nodes"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keep.resource_path))
+	editor._on_filesystem_changed()
+	expect_empty(editor.open_files)
+	expect(editor.graph_view.document == null)
+	expect(editor.banner.visible)
+	editor.free()
+
+
+func test_close_all_releases_sessions_without_opening_intermediate_files() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var first := _graph_file()
+	var second := _graph_file()
+	editor.open_resource(second)
+	editor.open_resource(first)
+	editor.open_resource(second)
+	var changes := []
+	second.changed.connect(func(): changes.append(true))
+	editor.graph_view.document.add_room(Vector2.ZERO)
+	var opened := []
+	editor.graph_view.canvas_changed.connect(func():
+		if editor.graph_view.graph_resource == first:
+			opened.append(true)
+	)
+	editor._on_files_popup_menu_id_pressed(1)
+	expect_equal(changes, [true])
+	expect_empty(opened)
+	expect_empty(editor.open_files)
+	expect_equal(Importer.import_external(second.resource_path).get_meta("nodes").size(), 1)
+	editor.open_resource(second)
+	expect_not(editor.graph_view.document.history.has_undo())
+	editor.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(first.resource_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(second.resource_path))

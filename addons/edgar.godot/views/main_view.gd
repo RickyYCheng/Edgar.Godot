@@ -49,6 +49,7 @@ enum OpenAction { FILE = 100, QUICK }
 
 # Open files tracking
 var open_files: Array[String] = []
+var _active_path := ""
 var _quick_paths: PackedStringArray = []
 var _applying_theme := false
 
@@ -68,7 +69,8 @@ func _ready() -> void:
 	repeat_default_option.item_selected.connect(_on_repeat_default_changed)
 	repeat_override_option.item_selected.connect(_on_repeat_override_changed)
 	property_collapse_button.pressed.connect(_on_property_collapse_toggle)
-	EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
+	if Engine.is_editor_hint():
+		EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
 
 
 func _notification(what: int) -> void:
@@ -120,11 +122,14 @@ func _apply_theme() -> void:
 
 
 func open_resource(resource: Resource) -> void:
+	if not resource or not resource.has_meta("is_edgar_graph"):
+		return
 	graph_view.graph_resource = resource
 	if graph_view.graph_resource != resource:
 		return
-	if not resource.resource_path in open_files:
-		open_files.append(resource.resource_path)
+	_active_path = resource.resource_path
+	if _active_path not in open_files:
+		open_files.append(_active_path)
 	_refresh_settings()
 	_refresh_files_list()
 	_update_visibility()
@@ -161,7 +166,7 @@ func _refresh_files_list() -> void:
 		var index := item_list.add_item(path.get_file(), GRAPH_ICON)
 		item_list.set_item_metadata(index, path)
 		item_list.set_item_tooltip(index, path)
-		if graph_view.graph_resource and path == graph_view.graph_resource.resource_path:
+		if path == _active_path:
 			item_list.select(index)
 
 
@@ -198,73 +203,75 @@ func _on_property_collapse_toggle() -> void:
 
 func save_all() -> void:
 	# Inactive graphs have already been saved when switching files.
-	if graph_view.graph_resource:
-		graph_view.save_current_graph()
-	# After saving all, refresh
+	graph_view.save_current_graph()
 	_refresh_files_list()
 
 
 func close_file(path: String) -> void:
-	if not path in open_files:
+	_close_files([path])
+
+
+func _close_files(paths: Array[String]) -> void:
+	if paths.is_empty():
 		return
-	var index := open_files.find(path)
-
-	var file_deleted := not FileAccess.file_exists(path)
-
-	# Godot may clear resource_path when a file is deleted externally,
-	# so we also treat a resource with an empty path as "current" during deletion.
-	var is_current := false
-	if graph_view.graph_resource != null:
-		var current_path := graph_view.graph_resource.resource_path
-		if current_path == path:
-			is_current = true
-		elif current_path.is_empty() and file_deleted:
-			is_current = true
-
-	if is_current and not file_deleted and not graph_view.save_current_graph():
+	var closing_current := _active_path in paths
+	if closing_current and not graph_view.close_graph(FileAccess.file_exists(_active_path)):
 		return
-	open_files.erase(path)
-	graph_view.forget_graph(path)
-	if file_deleted:
-		graph_view.set_skip_save(true)
-
-	# Switch if this was the current file, or if the file was deleted externally
-	# and graph_resource is already null (Godot may clear it before filesystem_changed)
-	if is_current or (file_deleted and graph_view.graph_resource == null):
-		if open_files.size() > 0:
-			var next_index := mini(index, open_files.size() - 1)
-			var next_path: String = open_files[next_index]
-			var resource := load(next_path)
-			if resource and resource.has_meta("is_edgar_graph"):
-				open_resource(resource)
+	# Prune the whole batch before selecting a replacement. Never open a
+	# deleted file or a tab that is about to close.
+	var index := 0
+	var remaining: Array[String] = []
+	for path in open_files:
+		if path == _active_path:
+			index = remaining.size()
+		if path in paths:
+			graph_view.forget_graph(path)
 		else:
-			graph_view.graph_resource = null
-			layers_panel.refresh()
-
-	if file_deleted:
-		graph_view.set_skip_save(false)
-
+			remaining.append(path)
+	open_files = remaining
+	if closing_current:
+		_active_path = ""
+		while not open_files.is_empty():
+			index = mini(index, open_files.size() - 1)
+			var next := open_files[index]
+			var resource := _load_graph(next)
+			if resource:
+				open_resource(resource)
+				return
+			open_files.remove_at(index)
+			graph_view.forget_graph(next)
+		layers_panel.refresh()
 	_refresh_files_list()
 	_update_visibility()
 
 
 func _on_filesystem_changed() -> void:
-	var paths_to_close: Array[String] = []
-	for path: String in open_files:
-		if not FileAccess.file_exists(path):
-			paths_to_close.append(path)
-
-	for path: String in paths_to_close:
-		close_file(path)
-
-	# Fallback: if current resource was invalidated and we still have open files, open the first one
-	if graph_view.graph_resource == null and open_files.size() > 0:
-		var next_path: String = open_files[0]
-		var resource := load(next_path)
-		if resource and resource.has_meta("is_edgar_graph"):
-			open_resource(resource)
+	# Godot may update resource_path on a move, or clear it on deletion.
+	# Keep the last known path until the file list has been reconciled.
+	if graph_view.graph_resource:
+		var path := graph_view.graph_resource.resource_path
+		if path != _active_path and not path.is_empty() and FileAccess.file_exists(path):
+			var index := open_files.find(_active_path)
+			if path in open_files:
+				open_files.erase(_active_path)
+			elif index >= 0:
+				open_files[index] = path
+			_active_path = path
 			_refresh_files_list()
-			_update_visibility()
+	_close_files(open_files.filter(func(path): return not FileAccess.file_exists(path)))
+
+
+func _load_graph(path: String) -> Resource:
+	if not FileAccess.file_exists(path):
+		return null
+	var resource := load(path)
+	return resource if resource and resource.has_meta("is_edgar_graph") else null
+
+
+func _edit_graph(path: String) -> void:
+	var resource := _load_graph(path)
+	if resource:
+		EditorInterface.edit_resource(resource)
 
 
 func _create_empty_file(path: String) -> void:
@@ -282,9 +289,7 @@ func _create_empty_file(path: String) -> void:
 	file.close()
 	EditorInterface.get_resource_filesystem().scan()
 	await EditorInterface.get_resource_filesystem().filesystem_changed
-	var resource := load(path)
-	if resource and resource.has_meta("is_edgar_graph"):
-		EditorInterface.edit_resource(resource)
+	_edit_graph(path)
 
 
 #region Title bar
@@ -312,13 +317,11 @@ func _on_open_menu_id_pressed(id: int) -> void:
 			quick_open_dialog.popup_centered()
 
 
-
 func _build_open_menu() -> void:
 	var menu := open_button.get_popup()
 	menu.clear()
 	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Open...", OpenAction.FILE)
 	menu.add_icon_item(get_theme_icon("Load", "EditorIcons"), "Quick Open...", OpenAction.QUICK)
-
 
 
 func _build_quick_open() -> void:
@@ -357,17 +360,15 @@ func _on_quick_open_confirmed() -> void:
 	var selected := quick_open_list.get_selected_items()
 	if selected.size() > 0:
 		var path: String = quick_open_list.get_item_metadata(selected[0])
-		var resource := load(path)
-		if resource and resource.has_meta("is_edgar_graph"):
-			EditorInterface.edit_resource(resource)
+		_edit_graph(path)
 
 
 func _on_quick_open_item_activated(index: int) -> void:
+	if index < 0 or index >= quick_open_list.item_count:
+		return
 	var path: String = quick_open_list.get_item_metadata(index)
 	quick_open_dialog.hide()
-	var resource := load(path)
-	if resource and resource.has_meta("is_edgar_graph"):
-		EditorInterface.edit_resource(resource)
+	_edit_graph(path)
 
 
 #endregion
@@ -408,9 +409,7 @@ func _on_new_dialog_file_selected(path: String) -> void:
 
 
 func _on_open_dialog_file_selected(path: String) -> void:
-	var resource := load(path)
-	if resource and resource.has_meta("is_edgar_graph"):
-		EditorInterface.edit_resource(resource)
+	_edit_graph(path)
 
 
 #endregion
@@ -426,9 +425,7 @@ func _on_files_list_item_clicked(index: int, _at_position: Vector2, mouse_button
 	var path: String = item_list.get_item_metadata(index)
 
 	if mouse_button == MOUSE_BUTTON_LEFT or mouse_button == MOUSE_BUTTON_RIGHT:
-		var resource := load(path)
-		if resource and resource.has_meta("is_edgar_graph"):
-			EditorInterface.edit_resource(resource)
+		_edit_graph(path)
 
 	if mouse_button == MOUSE_BUTTON_RIGHT:
 		files_popup_menu.position = get_viewport().get_mouse_position()
@@ -441,9 +438,7 @@ func _on_files_list_item_clicked(index: int, _at_position: Vector2, mouse_button
 func _on_files_list_item_activated(index: int) -> void:
 	if index >= 0 and index < item_list.item_count:
 		var path: String = item_list.get_item_metadata(index)
-		var resource := load(path)
-		if resource and resource.has_meta("is_edgar_graph"):
-			EditorInterface.edit_resource(resource)
+		_edit_graph(path)
 
 
 func _on_filter_edit_text_changed(_new_text: String) -> void:
@@ -459,20 +454,15 @@ func _on_filter_edit_text_changed(_new_text: String) -> void:
 func _on_files_popup_menu_id_pressed(id: int) -> void:
 	if graph_view.graph_resource == null:
 		return
-	var current_path: String = graph_view.graph_resource.resource_path
+	var current_path := _active_path
 
 	match id:
 		0:  # Close
 			close_file(current_path)
 		1:  # Close All
-			var paths := open_files.duplicate()
-			for path: String in paths:
-				close_file(path)
+			_close_files(open_files)
 		2:  # Close Others
-			var paths := open_files.duplicate()
-			for path: String in paths:
-				if path != current_path:
-					close_file(path)
+			_close_files(open_files.filter(func(path): return path != current_path))
 		3:  # Copy Path
 			DisplayServer.clipboard_set(current_path)
 		4:  # Show in FileSystem

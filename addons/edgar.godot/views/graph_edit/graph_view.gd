@@ -24,19 +24,20 @@ var graph_nodes: Dictionary[String, GraphNodeView] = {}
 var document: GraphDocument
 var projection: CorridorProjection
 var graph_resource: Resource:
+	get: return _resource
 	set(value):
 		if graph_resource == value:
 			return
-		if is_node_ready() and not _close_graph():
+		if is_node_ready() and not close_graph():
 			return
-		graph_resource = value
+		_resource = value
 		if is_node_ready():
 			_open_graph()
 
+var _resource: Resource
 var _displayed := {}
 var _sessions := {}
 var _expanded := {}
-var _skip_save := false
 var _needs_frame := false
 var _selection_pending := false
 
@@ -79,8 +80,7 @@ func _open_graph() -> void:
 	else:
 		document = GraphDocument.new(graph_resource)
 		_expanded = {}
-		if not path.is_empty():
-			_sessions[path] = {"document": document, "expanded": _expanded}
+	_sessions.erase(path)
 	document.history.version_changed.connect(_on_document_changed)
 	_sync_canvas()
 	_needs_frame = not graph_nodes.is_empty()
@@ -91,11 +91,18 @@ func _open_graph() -> void:
 		graph_edit.scroll_offset = Vector2.ZERO
 
 
-func _close_graph() -> bool:
+func close_graph(save_changes := true) -> bool:
 	if not document:
+		_resource = null
 		return true
-	if not _skip_save and not save_current_graph():
+	if save_changes and not save_current_graph():
 		return false
+	# Only inactive tabs need a cached session. A moved resource now has its new path.
+	var path := graph_resource.resource_path
+	if save_changes and not path.is_empty():
+		_sessions[path] = {"document": document, "expanded": _expanded}
+	_resource = null
+	visible = false
 	document.history.version_changed.disconnect(_on_document_changed)
 	document = null
 	projection = null
@@ -111,10 +118,6 @@ func _close_graph() -> bool:
 
 func forget_graph(path: String) -> void:
 	_sessions.erase(path)
-
-
-func set_skip_save(value: bool) -> void:
-	_skip_save = value
 
 
 func save_current_graph() -> bool:
