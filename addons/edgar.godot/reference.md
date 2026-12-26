@@ -105,7 +105,7 @@ With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/cl
 
 ## Fog
 
-Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing the observer clears current sight and keeps exploration. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing an observer or its view dims its last pass. Later updates from other sources are preserved. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
 
 For multiple observers leave **Observer** empty. Use one synchronous pass per turn so the minimap and delta sender see the whole team together.
 

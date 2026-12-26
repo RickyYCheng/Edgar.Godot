@@ -193,6 +193,86 @@ func test_clearing_an_observer_only_dims_a_pass_owned_by_this_view() -> void:
 	view.free()
 
 
+func test_suspending_an_automatic_view_dims_its_last_sight_and_resumes_at_the_same_position() -> void:
+	var root := Vest.get_tree().root
+	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+		var view := EdgarFogOfWar2D.new()
+		view.centered = false
+		view.observer_mode = mode
+		var actor := Node2D.new()
+		actor.position = Vector2(12, 12)
+		view.add_child(actor)
+		view.observer = actor
+		root.add_child(view)
+		view.refresh_observer()
+		var field := view.field
+		var map := EdgarFogOfWar2D.new()
+		map.field = field
+		root.add_child(map)
+		root.remove_child(map)
+		expect_equal(field.state_at(Vector2i.ZERO), State.VISIBLE)
+		root.remove_child(view)
+		expect_equal(field.state_at(Vector2i.ZERO), State.EXPLORED)
+		root.add_child(view)
+		view._process(0.0)
+		expect_equal(field.state_at(Vector2i.ZERO), State.VISIBLE)
+		view.free()
+		expect_equal(field.state_at(Vector2i.ZERO), State.EXPLORED)
+		map.free()
+
+
+func test_retiring_an_observer_cannot_dim_a_newer_snapshot_or_team_pass() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.vision_radius = 0
+	var actor := Node2D.new()
+	actor.position = Vector2(12, 12)
+	view.add_child(actor)
+	Vest.get_tree().root.add_child(view)
+	var field := view.field
+	var team := EdgarFogGrid.new(field.size)
+	team.paint_circle(Vector2i.RIGHT)
+	for update in [
+		func(): expect(field.restore(team.snapshot())),
+		func():
+			field.begin_visibility_pass()
+			field.paint_circle(Vector2i.RIGHT),
+		func(): expect(field.set_cells({Vector2i.RIGHT: State.VISIBLE})),
+	]:
+		view.observer = actor
+		view.refresh_observer()
+		expect_equal(field.state_at(Vector2i.ZERO), State.VISIBLE)
+		update.call()
+		view.observer = null
+		expect_equal(field.state_at(Vector2i.RIGHT), State.VISIBLE)
+	view.free()
+
+
+func test_moving_the_automatic_observer_to_another_field_retires_only_the_old_sight() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.vision_radius = 0
+	var actor := Node2D.new()
+	actor.position = Vector2(12, 12)
+	view.add_child(actor)
+	view.observer = actor
+	Vest.get_tree().root.add_child(view)
+	view.refresh_observer()
+	var original := view.field
+	var other := EdgarFogGrid.new(original.size)
+	other.paint_circle(Vector2i.RIGHT)
+	view.partition_size = Vector2i(3, 2)
+	expect_equal(original.state_at(Vector2i.ZERO), State.VISIBLE)
+	view.field = other
+	expect_equal(original.state_at(Vector2i.ZERO), State.EXPLORED)
+	expect_equal(other.state_at(Vector2i.RIGHT), State.VISIBLE)
+	# A listener can replace the sight during the observer's own notification.
+	other.changed.connect(func(_area): other.paint_circle(Vector2i.DOWN), CONNECT_ONE_SHOT)
+	view.refresh_observer()
+	view.free()
+	expect_equal(other.state_at(Vector2i.DOWN), State.VISIBLE)
+
+
 func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.centered = false

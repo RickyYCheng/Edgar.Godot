@@ -42,6 +42,9 @@ var uniform_state: int:
 
 var _size := Vector2i.ZERO
 var _reset_revision := 0
+# A pass can be superseded by edits inside a batch or from a listener.
+# Count the writes themselves, independently of notification and wire revisions.
+var _edit_revision := 0
 var _explored := PackedByteArray()
 var _visible := PackedByteArray()
 var _base := State.HIDDEN
@@ -71,7 +74,8 @@ func batch_update(update: Callable) -> void:
 	_batch_areas.clear()
 	if reset:
 		areas.assign([Rect2i(Vector2i.ZERO, _size)])
-	_emit_regions(areas)
+	if not areas.is_empty():
+		_emit_regions(areas)
 
 
 ## Changing dimensions clears both masks. Reapplying the same size preserves them.
@@ -230,7 +234,7 @@ func set_cells(edits: Dictionary[Vector2i, State]) -> bool:
 	var areas := dirty.values()
 	for area in areas:
 		merge_region(_coverage, area)
-	_emit_regions(areas)
+	_record_changes(areas)
 	return true
 
 
@@ -309,17 +313,21 @@ func _restore_regions(changes: Array[Dictionary]) -> void:
 		if _base != State.VISIBLE and not change.visible.is_empty():
 			merge_region(_sight, area)
 		merge_region(dirty, area)
-	_emit_regions(dirty.values())
+	_record_changes(dirty.values())
+
+
+func _record_changes(areas: Array[Rect2i]) -> void:
+	if areas.is_empty():
+		return
+	_edit_revision += 1
+	if not updating:
+		_emit_regions(areas)
+	elif _batch_generation == _reset_revision:
+		for area in areas:
+			merge_region(_batch_areas, area)
 
 
 func _emit_regions(areas: Array[Rect2i]) -> void:
-	if areas.is_empty():
-		return
-	if updating:
-		if _batch_generation == _reset_revision:
-			for area in areas:
-				merge_region(_batch_areas, area)
-		return
 	var generation := _reset_revision
 	if _regions_committed.has_connections():
 		areas.make_read_only()
@@ -444,7 +452,7 @@ func begin_visibility_pass() -> void:
 	var previous := _sight.values()
 	_sight.clear()
 	_clear_visibility(previous)
-	_emit_regions(previous)
+	_record_changes(previous)
 
 
 func _clear_visibility(previous: Array[Rect2i]) -> void:
@@ -579,14 +587,14 @@ func paint_polygon(points: PackedVector2Array, reveal := true) -> void:
 
 func _notify_reset() -> void:
 	_reset_revision += 1
-	_emit_regions([Rect2i(Vector2i.ZERO, _size)])
+	_record_changes([Rect2i(Vector2i.ZERO, _size)])
 
 
 func _notify(bounds: Rect2i, reveal: bool) -> void:
 	merge_region(_coverage, bounds)
 	if reveal and _base != State.VISIBLE:
 		merge_region(_sight, bounds)
-	_emit_regions([bounds])
+	_record_changes([bounds])
 
 
 ## Keep distant observers separate and bound memory by the number of regions.

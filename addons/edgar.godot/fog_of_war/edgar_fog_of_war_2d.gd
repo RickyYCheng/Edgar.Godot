@@ -148,7 +148,7 @@ var grid: PackedByteArray:
 	get: return field.snapshot()
 	set(value): field.restore(value)
 
-var _owns_pass := false
+var _observer_revision := -1
 var _last_cell := Vector2i.MAX
 var _last_point := Vector2.INF
 var _brush: EdgarFogBrush
@@ -164,6 +164,10 @@ func _ready() -> void:
 	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
 	_apply_filter()
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	_end_observer_pass()
 
 
 func _process(delta: float) -> void:
@@ -229,14 +233,20 @@ func _forget_observer() -> void:
 	_last_point = Vector2.INF
 
 
+# A team update or a restore can take over this same field, even from a
+# listener during the last pass. Release only sight that still belongs to us.
+func _take_observer_pass() -> EdgarFogGrid:
+	var owned := dim_explored and _field != null and _observer_revision == _field._edit_revision
+	_observer_revision = -1
+	return _field if owned else null
+
+
 func _end_observer_pass() -> void:
 	_forget_observer()
 	_samples.clear()
-	if not _owns_pass:
-		return
-	_owns_pass = false
-	if dim_explored:
-		_field.begin_visibility_pass()
+	var previous := _take_observer_pass()
+	if previous:
+		previous.begin_visibility_pass()
 
 
 func _reveal_radius(point: Vector2, moving: bool) -> void:
@@ -246,7 +256,6 @@ func _reveal_radius(point: Vector2, moving: bool) -> void:
 
 
 func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
-	_owns_pass = dim_explored
 	if dim_explored:
 		grid.begin_visibility_pass()
 	if sweep:
@@ -255,16 +264,17 @@ func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
 	if not sweep or dim_explored:
 		brush.paint_circle(point, brush_radius)
 	_last_point = point
+	_observer_revision = grid._edit_revision if dim_explored else -1
 
 
 func _paint_sight(grid: EdgarFogGrid) -> void:
-	_owns_pass = dim_explored
 	if dim_explored:
 		grid.begin_visibility_pass()
 	if _with_walls:
 		grid.reveal_sight(_last_cell, vision_radius, _sample_wall)
 	else:
 		unfog(_last_cell, vision_radius)
+	_observer_revision = grid._edit_revision if dim_explored else -1
 
 
 func _sample_wall(cell: Vector2i) -> bool:
@@ -304,15 +314,19 @@ func _apply_filter() -> void:
 
 
 func _bind(value: EdgarFogGrid) -> void:
+	var previous: EdgarFogGrid
 	if _mask:
 		_mask.changed.disconnect(_on_changed)
 	if value != _field:
-		_owns_pass = false
+		previous = _take_observer_pass()
 		_field = value
 		_brush = null
 	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
 	_mask = FogMask.acquire(_partition.field if _partition else value)
 	_mask.changed.connect(_on_changed)
+	# Complete the switch before notifying listeners on the old field.
+	if previous:
+		previous.begin_visibility_pass()
 
 
 func _resize() -> void:
