@@ -4,8 +4,9 @@
 using Edgar.Generators.Common;
 using Godot;
 
-[Tool, GlobalClass]
-public partial class EdgarManagedKernel : RefCounted
+namespace Edgar.Kernel;
+
+internal static class EdgarManagedKernel
 {
     internal static RoomTemplateRepeatMode? FromInt(int? value)
         => value switch

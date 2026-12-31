@@ -9,8 +9,10 @@ using Godot;
 using Godot.Collections;
 using Templates = System.Collections.Generic.List<Edgar.Generators.Grid2D.RoomTemplateGrid2D>;
 
-[Tool, GlobalClass]
-public partial class EdgarManagedGenerator : RefCounted
+namespace Edgar.Kernel;
+
+[Tool]
+internal partial class EdgarManagedGenerator : RefCounted
 {
     private const int IterationLimit = 12000;
 

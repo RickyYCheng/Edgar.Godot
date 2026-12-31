@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: 2026 RickyYCheng
+// SPDX-License-Identifier: MIT
+
+using Edgar.Generators.Common;
+using Godot;
+using Adapter = Edgar.Kernel.EdgarManagedGenerator;
+using Kernel = Edgar.Kernel.EdgarManagedKernel;
+
+// The consuming project is free to declare these names in its own assembly.
+internal sealed class EdgarManagedGenerator {}
+internal static class EdgarManagedKernel {}
+internal sealed class GodotRandom {}
+
+internal partial class ManagedChecks : SceneTree
+{
+    public override void _Initialize()
+    {
+        int checks = 0, failures = 0;
+        void Check(bool ok, string label)
+        {
+            checks++;
+            if (ok)
+                return;
+            failures++;
+            GD.PrintErr("FAIL: ", label);
+        }
+
+        Check(typeof(Adapter).IsNotPublic && typeof(Kernel).IsNotPublic, "private adapter types");
+        Check(!typeof(GodotObject).IsAssignableFrom(typeof(Kernel)), "no engine registration for static helpers");
+        var script = GD.Load<Script>("res://addons/edgar.godot/kernel/internal/EdgarManagedGenerator.cs");
+        Check(script is CSharpScript && script.CanInstantiate() && script.IsTool(), "loadable C# tool script");
+        Check(script != null && script.GetGlobalName().IsEmpty, "no global script class");
+        Check(Kernel.FromInt(-1) == null && Kernel.FromInt(null) == null, "inherited repeat mode");
+        Check(Kernel.FromInt(0) == RoomTemplateRepeatMode.AllowRepeat, "allow repeat");
+        Check(Kernel.FromInt(1) == RoomTemplateRepeatMode.NoImmediate, "no immediate repeat");
+        Check(Kernel.FromInt(2) == RoomTemplateRepeatMode.NoRepeat, "no repeat");
+        var rejected = false;
+        try { Kernel.FromInt(3); }
+        catch (System.ArgumentOutOfRangeException) { rejected = true; }
+        Check(rejected, "unknown repeat mode");
+
+        GD.Print($"Managed kernel: {checks} checks, {failures} failures");
+        Quit(failures == 0 ? 0 : 1);
+    }
+}

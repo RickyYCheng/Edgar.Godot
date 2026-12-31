@@ -7,11 +7,14 @@ extends SceneTree
 
 const PLUGIN := "addons/edgar.godot"
 const KERNEL := PLUGIN + "/kernel/"
+const BINDING := KERNEL + "internal/edgar_binding.gd"
 const BRIDGE := KERNEL + "internal/edgar_gdscript_generator.gd"
 const CHECKS := "tests/kernel_contract/"
 const STARTUP := "tests/integration/startup"
 const EDITOR := "addons/edgar_editor_contract"
-const MODES := ["minimal", "plugin", "gdscript", "empty", "absent", "incompatible", "recording"]
+const BACKENDS := "tests/integration/kernel_backends/"
+const MODES := ["minimal", "plugin", "gdscript", "empty", "absent", "incompatible", "recording",
+		"missing_managed", "missing_native", "names"]
 
 var _runs := 0
 var _failures := 0
@@ -22,7 +25,11 @@ func _initialize() -> void:
 	if modes.is_empty():
 		modes = PackedStringArray(MODES)
 	for mode in modes:
-		if mode not in MODES:
+		if mode == "managed" and not ClassDB.class_exists(&"CSharpScript"):
+			printerr("Run the managed kernel checks with Godot .NET.")
+			quit(2)
+			return
+		if mode not in MODES and mode != "managed":
 			printerr("Unknown installation: ", mode)
 			quit(2)
 			return
@@ -40,7 +47,19 @@ func _test_installation(mode: String) -> void:
 		printerr("Could not prepare ", mode)
 		return
 	var path := host.get_current_dir()
-	if not _run(path, ["--import"], "DONE"):
+	if mode == "managed" and not _build_managed(path):
+		_failures += 1
+		return
+	# Keep the import process independent of the editor's configured language.
+	if not _run(path, ["--import", "--language", "en"], "DONE"):
+		return
+	if mode in ["managed", "names"]:
+		if mode == "managed":
+			_run(path, ["--script", "res://ManagedChecks.cs", "--quit-after", "600"],
+					"Managed kernel: [1-9][0-9]* checks, 0 failures")
+		var id := "managed" if mode == "managed" else "gdscript"
+		_run(path, ["--script", "res://" + BACKENDS + "run.gd", "--quit-after", "3000", "--", id],
+				"Kernel: %s layouts=[1-9][0-9]* checks=[1-9][0-9]* failures=0" % id, true)
 		return
 	if mode == "minimal":
 		_run(path, ["res://" + STARTUP + "/main.tscn", "--quit-after", "600"], "Startup graph PASS")
@@ -68,12 +87,14 @@ func _prepare(path: String, mode: String) -> bool:
 		config += '\n[editor_plugins]\n\nenabled=PackedStringArray("res://%s/plugin.cfg")\n' % PLUGIN
 	elif mode == "plugin":
 		config += '\n[editor_plugins]\n\nenabled=PackedStringArray("res://%s/plugin.cfg", "res://%s/plugin.cfg")\n' % [PLUGIN, EDITOR]
-	var project := FileAccess.open(path.path_join("project.godot"), FileAccess.WRITE)
-	if not project or not project.store_string(config):
+	elif mode == "managed":
+		config += '\n[dotnet]\n\nproject/assembly_name="edgar.godot"\n'
+	if not _write(path.path_join("project.godot"), config):
 		return false
-	project.close()
 	if mode == "minimal":
 		return _copy(path, PLUGIN) and _copy(path, STARTUP)
+	if mode in ["managed", "names"]:
+		return _prepare_kernel(path, mode)
 	for file in ["room.tscn", "inherited_room.tscn", "recording_proxy.gd", "game.gd", "run.gd"]:
 		if not _copy(path, CHECKS + file, file):
 			return false
@@ -82,9 +103,13 @@ func _prepare(path: String, mode: String) -> bool:
 	if mode == "plugin":
 		return _copy(path, PLUGIN) and _copy(path, "examples") and _copy(path, CHECKS + "editor", EDITOR) \
 			and _copy(path, CHECKS + "host.gd", "host.gd")
-	for script in ["edgar_godot.gd", "edgar_godot_generator.gd", "internal/edgar_binding.gd", "internal/scene_metadata.gd"]:
-		if not _copy(path, KERNEL + script):
-			return false
+	if not _copy_kernel_api(path):
+		return false
+	if mode.begins_with("missing_"):
+		# A binding with no installed implementation must parse and reject generation.
+		return _copy(path, BACKENDS + mode.trim_prefix("missing_") + ".gd.in", BINDING)
+	if not _copy(path, BINDING):
+		return false
 	match mode:
 		"gdscript":
 			return _copy(path, BRIDGE) and _copy(path, KERNEL + "edgar.gdscript")
@@ -97,7 +122,50 @@ func _prepare(path: String, mode: String) -> bool:
 	return mode == "empty"
 
 
-func _copy(host: String, source: String, destination := "") -> bool:
+func _copy_kernel_api(path: String) -> bool:
+	for script in ["edgar_godot.gd", "edgar_godot_generator.gd",
+			"internal/generator_factory.gd", "internal/scene_metadata.gd"]:
+		if not _copy(path, KERNEL + script):
+			return false
+	return true
+
+
+func _prepare_kernel(path: String, mode: String) -> bool:
+	# A consumer's class_name can take precedence over an unqualified type annotation.
+	for name in ["GraphBasedGeneratorGrid2D", "RoomDescriptionGrid2D", "PolygonGrid2D", "DoorLineGrid2D",
+			"Choice", "Placement", "Result", "Type", "EdgarManagedGenerator", "EdgarManagedKernel"]:
+		if not _write(path.path_join(name + ".gd"), "class_name %s\nextends RefCounted\n" % name):
+			return false
+	if not _copy(path, CHECKS + "game.gd") or not _copy(path, BACKENDS.trim_suffix("/")):
+		return false
+	if mode == "names":
+		return _copy(path, KERNEL.trim_suffix("/"))
+	return _copy_kernel_api(path) and _copy(path, "edgar.godot.csproj") \
+			and _copy(path, KERNEL + "internal/EdgarManagedGenerator.cs") \
+			and _copy(path, KERNEL + "internal/EdgarManagedKernel.cs") \
+			and _copy(path, KERNEL + "edgar.aot", "", true) \
+			and _copy(path, BACKENDS + "managed.gd.in", BINDING) \
+			and _copy(path, BACKENDS + "ManagedChecks.cs.in", "ManagedChecks.cs")
+
+
+func _build_managed(path: String) -> bool:
+	# This installation test uses the local SDK and cached packages only.
+	if not _write(path.path_join("NuGet.Config"), "<configuration><packageSources><clear /></packageSources></configuration>"):
+		return false
+	var output := []
+	var args := PackedStringArray(["build", path.path_join("edgar.godot.csproj"), "--nologo", "-p:NuGetAudit=false"])
+	if OS.execute("dotnet", args, output, true, false) != 0:
+		printerr("Managed build failed. Check the local SDK and package cache.\n", "\n".join(output))
+		return false
+	return true
+
+
+func _write(path: String, contents: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	return file != null and file.store_string(contents)
+
+
+func _copy(host: String, source: String, destination := "", include_managed := false) -> bool:
 	if destination.is_empty():
 		destination = source
 	var src := "res://" + source
@@ -107,9 +175,9 @@ func _copy(host: String, source: String, destination := "") -> bool:
 		if not folder or DirAccess.make_dir_recursive_absolute(dst) != OK:
 			return false
 		for name in folder.get_directories() + folder.get_files():
-			if name == "edgar.aot" or name.ends_with(".cs") or name.ends_with(".cs.uid"):
+			if not include_managed and (name == "edgar.aot" or name.ends_with(".cs") or name.ends_with(".cs.uid")):
 				continue
-			if folder.is_link(name) or not _copy(host, source.path_join(name), destination.path_join(name)):
+			if folder.is_link(name) or not _copy(host, source.path_join(name), destination.path_join(name), include_managed):
 				return false
 		return true
 	return DirAccess.make_dir_recursive_absolute(dst.get_base_dir()) == OK and DirAccess.copy_absolute(src, dst) == OK

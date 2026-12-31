@@ -13,11 +13,15 @@ var failures := 0
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or args[0] not in ["empty", "absent", "incompatible", "recording"]:
+	if args.size() != 1 or args[0] not in ["empty", "absent", "incompatible", "recording", "missing_managed", "missing_native"]:
 		quit(2)
 		return
 	var recording := args[0] == "recording"
-	_check(ResourceLoader.exists(RECORDER) == (args[0] != "empty"), "consumer setup")
+	var optional := args[0].begins_with("missing_")
+	_check(EdgarGodot.Binding.ID == (StringName(args[0].trim_prefix("missing_")) if optional else &"gdscript"), "installed binding")
+	_check(ResourceLoader.exists(RECORDER) == (not optional and args[0] != "empty"), "consumer setup")
+	if optional:
+		_check(not EdgarGodot.Binding.factory().is_valid(), "unavailable optional backend")
 	if args[0] == "absent":
 		_check(not DirAccess.dir_exists_absolute("res://addons/edgar.godot/kernel/edgar.gdscript"),
 				"adapter installed without the GDScript kernel")

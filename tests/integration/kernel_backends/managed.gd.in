@@ -1,10 +1,12 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
 extends RefCounted
 
 const ID := &"managed"
+const Factory := preload("generator_factory.gd")
 
 
 static func factory() -> Callable:
-	if EdgarGodot._script("res://addons/edgar.godot/kernel/internal/EdgarManagedKernel.cs") == null:
-		return Callable()
-	return EdgarGodot._script_factory("res://addons/edgar.godot/kernel/internal/EdgarManagedGenerator.cs")
+	return Factory.from_script("res://addons/edgar.godot/kernel/internal/EdgarManagedGenerator.cs")

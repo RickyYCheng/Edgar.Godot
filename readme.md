@@ -34,7 +34,9 @@ In **multiplayer**, each player can load a different part of the level. [Check w
 
 Get Edgar.Godot from the Godot Asset Library ([GDScript](https://godotengine.org/asset-library/asset/5675) or [C#](https://godotengine.org/asset-library/asset/3770)), the [Godot Asset Store](https://store.godotengine.org/) or the [latest release](https://github.com/RickyYCheng/Edgar.Godot/releases/latest). Install one edition.
 
-The GDScript edition runs in standard Godot. For C#, build the project in Godot .NET first. Enable **Edgar.Godot** in **Project Settings → Plugins**. The optional [C++ kernel](https://github.com/RickyYCheng/Edgar.GDExtension) builds separately.
+The GDScript edition runs in standard Godot. For C#, build the project in Godot .NET first. The optional [C++ kernel](https://github.com/RickyYCheng/Edgar.GDExtension) builds separately. After importing the project, enable **Edgar.Godot** in **Project Settings → Plugins**.
+
+A source checkout uses GDScript by default. To use C# from source, keep the managed sources in the plugin and replace the contents of [edgar_binding.gd](addons/edgar.godot/kernel/internal/edgar_binding.gd) with [managed.gd.in](tests/integration/kernel_backends/managed.gd.in). Keep the binding’s UID, build with dotnet and reopen the project. Both editions use the same generator API.
 
 ## Upgrading existing graphs
 
@@ -112,7 +114,9 @@ godot --headless --script res://tests/gdscript/run.gd
 godot --headless --script res://tests/standalone.gd
 ```
 
-The first two test runners cover the plugin and the solver. The standalone runner installs the GDScript edition in temporary projects and checks editor writes, restarts, runtime generation and incomplete installations. Append `-- minimal` to check scene startup with only Edgar and a two-room graph, or `-- plugin` to run the editor and example checks. All subprocesses reuse the current Godot executable and run headlessly.
+The first two test runners cover the plugin and the solver. The standalone runner installs the GDScript edition in temporary projects and checks editor writes, restarts, runtime generation and incomplete installations. Append `-- minimal` to check scene startup with only Edgar and a two-room graph, or `-- plugin` to run the editor and example checks. All Godot subprocesses reuse the current executable and run headlessly.
+
+To test the C# kernel from a source checkout, run `godot --headless --script res://tests/standalone.gd -- managed` with the .NET editor executable, a local dotnet SDK and cached NuGet packages. It builds an isolated C# installation and runs the managed and shared kernel checks without changing your project’s binding. Use `-- names` to test GDScript in a host that declares its own classes with names used inside the solver.
 
 `tests/visual/preview.gd` is a separate, opt-in capture tool for an isolated graphical session. It requires an existing output directory and accepts zero-based example indices. The standard runners never start a graphical session.
 

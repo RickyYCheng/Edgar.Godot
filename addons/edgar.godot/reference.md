@@ -40,6 +40,8 @@ if generator:
     var layout := generator.generate_layout_with_seed_injection(42)
 ```
 
+`generator.get_backend()` returns the installed kernel ID (`&"gdscript"`, `&"managed"` or `&"native"`). The optional final `backend` argument to `cons()` and `from_resource()` checks the installation. A mismatch or an unavailable kernel returns `null` and reports an error. The binding stays fixed for the installation.
+
 For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to their properties. Each room defaults to `edgar_layer = 0` and `is_corridor_room = false`, matching the graph editor. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.

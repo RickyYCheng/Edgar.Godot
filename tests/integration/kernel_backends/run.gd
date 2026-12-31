@@ -3,7 +3,7 @@ extends "../../kernel_contract/game.gd"
 
 const LayoutCheck := preload("layout_check.gd")
 const EDGES := [{"from_node": "A", "to_node": "H"}, {"from_node": "H", "to_node": "B"}]
-const KERNEL := "res://addons/edgar.godot/kernel/internal/"
+const KERNEL := "res://addons/edgar.godot/kernel/"
 const SCRIPTS := {"managed": "EdgarManagedGenerator.cs", "gdscript": "edgar_gdscript_generator.gd"}
 var bindings := {}
 var layouts := 0
@@ -17,6 +17,7 @@ func _initialize() -> void:
 		return
 	var id := args[0]
 	_check(EdgarGodot.Binding.ID == StringName(id), "active binding")
+	_check_registration()
 	_check(EdgarGodot.Binding.factory().is_valid(), "registered generator factory")
 	var nodes := NODES.duplicate(true)
 	nodes.H = {"edgar_layer": 1, "is_corridor_room": 1}
@@ -25,12 +26,16 @@ func _initialize() -> void:
 	var room := _link(4)
 	var layers := [{"amber": room, "blue": room}, {"passage": _link(2)}]
 	var primary := EdgarGodotGenerator.cons(nodes, EDGES, layers)
-	var peer := EdgarGodotGenerator.cons(nodes, EDGES, layers, 0, 2, -1, id)
+	# Replay the explicit graph with the editor defaults omitted on one room.
+	var implicit := nodes.duplicate(true)
+	implicit.A = {}
+	var peer := EdgarGodotGenerator.cons(implicit, EDGES, layers, 0, 2, -1, id)
 	var relaxed := EdgarGodotGenerator.cons(nodes, EDGES, layers, 0, 2, 0)
 	_register([primary, peer, relaxed], id)
 	if failures == 0:
 		primary.inject_seed(0xffffffff)
 		var first := _draw(primary)
+		print("Expected errors: requests for the two inactive backends")
 		for other in ["gdscript", "managed", "native"]:
 			if other != id:
 				_check(EdgarGodotGenerator.cons(nodes, EDGES, layers, 0, -1, -1, other) == null,
@@ -50,6 +55,15 @@ func _initialize() -> void:
 	quit(0 if failures == 0 else 1)
 
 
+func _check_registration() -> void:
+	var public := {&"EdgarGodot": "edgar_godot.gd", &"EdgarGodotGenerator": "edgar_godot_generator.gd"}
+	for entry in ProjectSettings.get_global_class_list():
+		if String(entry.path).begins_with(KERNEL):
+			_check(entry.path == KERNEL + public.get(entry["class"], ""), "kernel registration: " + entry.path)
+			public.erase(entry["class"])
+	_check(public.is_empty(), "all public kernel scripts registered")
+
+
 func _link(width: int) -> Dictionary:
 	return {"boundary": [Vector2i.ZERO, Vector2i(width, 0), Vector2i(width, 3), Vector2i(0, 3)],
 			"doors": [[Vector2(0, 1), Vector2(0, 2)], [Vector2(width, 1), Vector2(width, 2)]]}
@@ -58,7 +72,7 @@ func _link(width: int) -> Dictionary:
 func _matches(impl: RefCounted, id: String) -> bool:
 	if id == "native":
 		return impl.get_class() == &"EdgarNativeGenerator"
-	return impl.get_script() != null and impl.get_script().resource_path == KERNEL + SCRIPTS[id]
+	return impl.get_script() != null and impl.get_script().resource_path == KERNEL + "internal/" + SCRIPTS[id]
 
 
 func _register(group: Array, backend: String) -> void:
