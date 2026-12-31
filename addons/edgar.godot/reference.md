@@ -179,7 +179,21 @@ brush.paint_stroke(previous, current, radius, EdgarFogGrid.State.EXPLORED)
 brush.paint_circle(current, radius)
 ```
 
-Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Use `field` for gameplay and saves. `display_field` is the read-only projection and can change when you adjust the partition. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
+### World and minimap
+
+Use one field for one exploration history. Put the observer on the world view and leave the minimap's **Observer** empty. If sight must outlive both views, keep the field in game logic and update it there. Removing a view with an automatic observer retires its current visibility pass when **Dim Explored** is enabled.
+
+```gdscript
+func share_sight(world: EdgarFogOfWar2D, minimap: EdgarFogOfWar2D) -> void:
+    minimap.observer = null
+    minimap.field = world.field
+    minimap.tile_size = 2
+    minimap.partition_size = Vector2i(2, 2)
+```
+
+An assigned grid determines the cell count. Change **Tile Size** to scale its display. **Width** and **Height** can clip the final column and row. Use `field.resize()` to change the shared grid dimensions or assign `null` to return to a local grid. A detached view releases its display cache and keeps the field. Reentry picks up changes made while detached.
+
+**Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Use `field` for gameplay and saves. `display_field` is the read-only projection and can change when you adjust the partition. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
 
 ## Fog data and saves
 

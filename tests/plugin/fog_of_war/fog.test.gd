@@ -482,3 +482,69 @@ func test_automatic_sight_never_publishes_a_pass_without_its_observer() -> void:
 		view._process(0)
 		expect_equal(states, [[State.EXPLORED, State.VISIBLE]])
 		view.free()
+
+
+func test_display_settings_cannot_replace_a_grid_assigned_by_the_game() -> void:
+	var field := EdgarFogGrid.new(Vector2i(16, 10))
+	var world := EdgarFogOfWar2D.new()
+	var map := EdgarFogOfWar2D.new()
+	world.field = field
+	map.field = field
+	var root := Vest.get_tree().root
+	root.add_child(world)
+	root.add_child(map)
+	var last := Vector2i(15, 9)
+	world.unfog(last)
+	map.tile_size = 2
+	map.partition_size = Vector2i(2, 2)
+	expect_equal(map.field, field)
+	expect_equal(map.display_field.size, Vector2i(8, 5))
+	expect_equal(map.display_field.state_at(last / 2), State.VISIBLE)
+	expect_equal(map.fog_rect().size, Vector2(32, 20))
+	# A partial edge is valid. A different cell count requires a different grid.
+	map.width = 31
+	map.height = 50
+	expect_equal(map.fog_rect().size, Vector2(31, 20))
+	expect_equal(map.field, field)
+	expect_equal(world.field.size, Vector2i(16, 10))
+	expect_equal(map.global_to_grid(map.grid_to_global(last)), last)
+	root.remove_child(map)
+	expect_equal(field.regions_changed.get_connections().size(), 1)
+	expect_equal(field.state_at(last), State.VISIBLE)
+	field.begin_visibility_pass()
+	root.add_child(map)
+	expect_equal(map.display_field.state_at(last / 2), State.EXPLORED)
+	map.field = null
+	expect_equal(field.regions_changed.get_connections().size(), 1)
+	map.width = 4
+	expect_equal(map.field.size, Vector2i(2, 10))
+	expect_equal(world.field.state_at(last), State.EXPLORED)
+	map.free()
+	world.free()
+	expect_not(field.regions_changed.has_connections())
+
+
+func test_last_view_releases_shared_mask_and_rebinds_after_detached_edits() -> void:
+	var grid := EdgarFogGrid.new(Vector2i(12, 8))
+	var world := EdgarFogOfWar2D.new()
+	var map := EdgarFogOfWar2D.new()
+	world.field = grid
+	map.field = grid
+	var root := Vest.get_tree().root
+	root.add_child(world)
+	root.add_child(map)
+	var cache: WeakRef = weakref(world._mask)
+	expect_equal(map._mask, cache.get_ref())
+	root.remove_child(map)
+	expect_equal(cache.get_ref().changed.get_connections().size(), 1)
+	root.remove_child(world)
+	expect_equal(cache.get_ref(), null)
+	grid.resize(Vector2i(6, 4))
+	grid.paint_circle(Vector2i(5, 3))
+	root.add_child(map)
+	expect_equal(map.fog_rect().size, Vector2(6, 4) * map.tile_size)
+	expect_equal(map.display_field.state_at(Vector2i(5, 3)), State.VISIBLE)
+	expect_equal(grid.regions_changed.get_connections().size(), 1)
+	map.free()
+	world.free()
+	expect_not(grid.regions_changed.has_connections())

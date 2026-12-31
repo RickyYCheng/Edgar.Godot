@@ -486,3 +486,36 @@ func _watching(view: EdgarFogOfWar2D, layer: TileMapLayer) -> bool:
 		if listener.get_object() == view:
 			return true
 	return false
+
+
+class _GameFog extends EdgarFogOfWar2D:
+	func _init() -> void: pass
+	func _enter_tree() -> void: pass
+	func _ready() -> void: pass
+	func _exit_tree() -> void: pass
+	func _notification(_what: int) -> void: pass
+
+
+func test_game_callbacks_do_not_skip_fog_subscriptions_or_retain_the_view_cache() -> void:
+	var root := Vest.get_tree().root
+	var walls := TileMapLayer.new()
+	var view := _GameFog.new()
+	var grid := EdgarFogGrid.new(Vector2i(11, 8))
+	view.field = grid
+	view.blocker_layer = walls
+	for cycle in 3:
+		view.partition_size = Vector2i.ONE * (cycle + 1)
+		root.add_child(view)
+		expect_not(view.is_processing())
+		expect(_watching(view, walls))
+		expect_equal(view.reveal_config.changed.get_connections().size(), 1)
+		expect_equal(grid.regions_changed.get_connections().size(), 1)
+		grid.paint_circle(Vector2i(cycle, 0))
+		root.remove_child(view)
+		expect_not(_watching(view, walls))
+		expect_not(view.reveal_config.changed.has_connections())
+		expect_not(grid.regions_changed.has_connections())
+		expect_equal(view.field, grid)
+		expect_equal(grid.state_at(Vector2i(cycle, 0)), State.VISIBLE)
+	view.free()
+	walls.free()

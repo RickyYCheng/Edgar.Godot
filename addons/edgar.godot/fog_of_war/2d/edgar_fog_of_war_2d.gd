@@ -17,7 +17,7 @@ var _extent := Vector2i(1152, 648)
 @export_range(1, 16384) var tile_size := 24:
 	set(value):
 		tile_size = clampi(value, 1, 16384)
-		_extent = _extent.mini(tile_size * 16384)
+		_extent = _field.size * tile_size if _external_field else _extent.mini(tile_size * 16384)
 		_resize()
 @export_range(1, 16384, 1, "or_greater") var width: int:
 	get: return _extent.x
@@ -118,17 +118,19 @@ var blocker_query: Callable:
 		_apply_filter()
 		queue_redraw()
 
+## Assign one grid to multiple views. Its cell count takes precedence over
+## the pixel extent. Clear the reference to create a local grid on next use.
 var field: EdgarFogGrid:
 	get:
 		if not _field:
 			_bind(EdgarFogGrid.new(Vector2i(grid_cols, grid_rows)))
 		return _field
 	set(value):
-		if value == null or value == _field:
+		if value == _field:
 			return
-		_bind(value)
+		_external_field = value != null
 		_forget_observer()
-		_match_size()
+		_bind(value)
 		queue_redraw()
 
 ## Paint using local pixel coordinates, even when no tile grid exists.
@@ -142,9 +144,12 @@ var brush: EdgarFogBrush:
 ## Read-only view data. Use field for edits, visibility and saves.
 var display_field: EdgarFogGrid:
 	get:
-		# Accessing field for the first time also creates the partition.
 		var source := field
-		return _partition.field if _partition else source
+		if partition_size == Vector2i.ONE:
+			return source
+		if not _partition:
+			_partition = EdgarFogPartition.shared(source, partition_size)
+		return _partition.field
 
 var grid_cols: int:
 	get: return ceili(float(width) / tile_size)
@@ -155,21 +160,22 @@ var grid: PackedByteArray:
 	get: return field.snapshot()
 	set(value): field.restore(value)
 
-var _mounted := false
+# A new view supports off-tree editing. On removal keep only gameplay data.
+var _detached := false
+var _mounted: bool:
+	get: return is_inside_tree() and not _detached
+var _mask_binding := _SignalBinding.new()
 var _config_binding := _SignalBinding.new()
 var _wall_binding := _SignalBinding.new()
 var _observer_revision := -1
 var _rule_generation := 0
 var _reveal: EdgarFogReveal2D
-var _uses_blockers := false
+var _uses_blockers := reveal_config.uses_blockers()
 var _brush: EdgarFogBrush
 var _field: EdgarFogGrid
+var _external_field := false
 var _partition: EdgarFogPartition
 var _mask: FogMask
-
-
-func _init() -> void:
-	_reveal_changed()
 
 
 func _watch_config(enabled: bool) -> void:
@@ -212,25 +218,26 @@ func _update_processing() -> void:
 	set_process(_mounted and not Engine.is_editor_hint() and reveal_config != null and is_instance_valid(observer))
 
 
-func _enter_tree() -> void:
-	_mounted = true
-	_watch_config(true)
-	_reveal_changed()
-	_apply_filter()
-	queue_redraw()
-
-
-func _ready() -> void:
-	# Godot enables processing automatically before the first ready notification.
-	_update_processing()
-
-
-func _exit_tree() -> void:
-	_mounted = false
-	_watch_config(false)
-	_watch_walls(false)
-	set_process(false)
-	_end_observer_pass()
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			_detached = false
+			if _field:
+				_match_size()
+				_watch_mask()
+			_watch_config(true)
+			_reveal_changed()
+			_apply_filter()
+			queue_redraw()
+		NOTIFICATION_READY:
+			_update_processing()
+		NOTIFICATION_EXIT_TREE, NOTIFICATION_PREDELETE:
+			_detached = true
+			_watch_config(false)
+			_watch_walls(false)
+			set_process(false)
+			_release_display()
+			_end_observer_pass()
 
 
 func _process(delta: float) -> void:
@@ -370,36 +377,55 @@ func _apply_filter() -> void:
 
 func _bind(value: EdgarFogGrid) -> void:
 	var previous: EdgarFogGrid
-	if _mask:
-		_mask.changed.disconnect(_on_changed)
+	_release_display()
 	if value != _field:
 		previous = _take_observer_pass()
 		_field = value
 		_brush = null
-	_partition = EdgarFogPartition.shared(value, partition_size) if partition_size != Vector2i.ONE else null
-	_mask = FogMask.acquire(_partition.field if _partition else value)
-	_mask.changed.connect(_on_changed)
+	if _field:
+		_match_size()
+		if not _detached:
+			_watch_mask()
 	# Complete the switch before notifying listeners on the old field.
 	if previous:
 		previous.begin_visibility_pass()
 
 
+func _watch_mask() -> void:
+	if not _mask:
+		_mask = FogMask.acquire(display_field)
+		_mask_binding.watch(_mask.changed, _on_changed)
+
+
+func _release_display() -> void:
+	_mask_binding.clear()
+	_mask = null
+	_partition = null
+
+
 func _resize() -> void:
 	_forget_observer()
-	# A view that changes resolution must not erase another view's exploration.
-	var dimensions := Vector2i(grid_cols, grid_rows)
-	if _field and _field.size != dimensions:
-		_bind(EdgarFogGrid.new(dimensions))
+	if _external_field:
+		_match_size()
+	elif _field and _field.size != Vector2i(grid_cols, grid_rows):
+		_bind(EdgarFogGrid.new(Vector2i(grid_cols, grid_rows)))
 	queue_redraw()
 
 
 func _match_size() -> void:
-	if _field.size != Vector2i(grid_cols, grid_rows):
-		_extent = _field.size * tile_size
-		_forget_observer()
+	# Preserve an intentionally clipped last cell on either axis.
+	if _field.size == Vector2i(grid_cols, grid_rows):
+		return
+	if _field.size.x != grid_cols:
+		_extent.x = _field.size.x * tile_size
+	if _field.size.y != grid_rows:
+		_extent.y = _field.size.y * tile_size
+	_forget_observer()
 
 
-func _on_changed(layout_changed: bool) -> void:
+func _on_changed(layout_changed: bool, binding: int) -> void:
+	if binding != _mask_binding.revision:
+		return
 	if layout_changed:
 		_match_size()
 		queue_redraw()
@@ -446,7 +472,8 @@ func _region_rect(area: Rect2, cells: Rect2i) -> Rect2:
 
 ## Explicit flush for callers that need a texture before the next draw.
 func update_shader_grid_data() -> void:
-	if _mask:
+	if _field:
+		_watch_mask()
 		_mask.flush()
 
 
