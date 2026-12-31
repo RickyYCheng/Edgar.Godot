@@ -4,6 +4,7 @@
 extends VestTest
 
 const GraphFile := preload("res://addons/edgar.godot/graph/internal/graph_file.gd")
+const Upgrade := preload("res://addons/edgar.godot/editor/internal/migrate_graphs.gd")
 const VAULT := preload("res://examples/shared/dungeon/vault.edgar-graph")
 const ROOM := "res://examples/scene_rooms/shaft.tscn"
 const OTHER_ROOM := "res://examples/scene_rooms/gallery.tscn"
@@ -16,7 +17,7 @@ func before_case(_case_def: VestDefs.Case) -> void:
 
 
 func after_case(_case_def: VestDefs.Case) -> void:
-	for file in [_path, _path + ".uid"]:
+	for file in [_path, _path + ".uid", _path + ".import"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
@@ -135,7 +136,9 @@ func test_format_boundary_rejects_external_paths_script_references_and_nested_co
 		expect_not(loader._recognize_path(path, &"Resource"), path)
 		expect_not(saver._recognize_path(graph, path), path)
 	expect_equal(loader._load(_path, "user://file.edgar-graph", false, 0), ERR_UNAUTHORIZED)
-	for template in ["user://outside.tmj", "res://../foreign.tscn", "res://x.gd", "res://x.cs",
+	var script_uid := ResourceUID.path_to_uid(EdgarGraphResource.resource_path)
+	expect(script_uid.begins_with("uid://"))
+	for template in [script_uid, "res://x.GD", "user://outside.tmj", "res://../foreign.tscn", "res://x.gd", "res://x.cs",
 			"res://nested.edgar-graph", "res://a\\..\\x.tmj", "uid://", "http://remote.tmj"]:
 		expect_not(GraphFile.is_valid(_source().merged({"layers": [[template]]}, true)), template)
 	for data in [{"nodes": {}}, {"edges": [null]}, {"layer_names": [null]}, {"layers": [[42]]},
@@ -183,3 +186,44 @@ func test_draft_defaults_and_kernel_markers_do_not_treat_false_as_a_graph() -> v
 		unrelated.set_meta("is_edgar_graph", value)
 		expect_not(EdgarGodotGenerator.resource_valid(unrelated))
 	expect(EdgarGodotGenerator.resource_valid(graph))
+
+
+func _old_sidecar(uid: String, source: String, importer := "Edgar Graph Importer") -> void:
+	var config := ConfigFile.new()
+	config.set_value("remap", "uid", uid)
+	config.set_value("remap", "importer", importer)
+	config.set_value("deps", "source_file", source)
+	expect_equal(config.save(_path + ".import"), OK)
+
+
+func test_upgrade_preserves_json_and_can_finish_an_interrupted_sidecar_change() -> void:
+	var uid := ResourceUID.id_to_text(ResourceUID.create_id())
+	expect_equal(GraphFile.write(_path, _source()), OK)
+	var text := FileAccess.get_file_as_string(_path)
+	for attempt in 2:
+		_old_sidecar(uid, _path)
+		expect_equal(Upgrade._upgrade(_path), OK)
+		expect_equal(FileAccess.get_file_as_string(_path + ".uid").strip_edges(), uid)
+		expect_equal(FileAccess.get_file_as_string(_path), text)
+		expect_false(FileAccess.file_exists(_path + ".import"))
+
+
+func test_upgrade_never_replaces_an_unrelated_sidecar_or_reassigns_a_uid() -> void:
+	var uid := ResourceUID.id_to_text(ResourceUID.create_id())
+	expect_equal(GraphFile.write(_path, _source()), OK)
+	_old_sidecar(uid, _path, "Other Importer")
+	expect_equal(Upgrade._upgrade(_path), ERR_FILE_UNRECOGNIZED)
+	_old_sidecar(uid, VAULT.resource_path)
+	expect_equal(Upgrade._upgrade(_path), ERR_FILE_UNRECOGNIZED)
+	_old_sidecar(ResourceUID.path_to_uid(VAULT.resource_path), _path)
+	expect_equal(Upgrade._upgrade(_path), ERR_ALREADY_IN_USE)
+	expect_false(FileAccess.file_exists(_path + ".uid"))
+	_old_sidecar(uid, _path)
+	var old := FileAccess.get_file_as_string(_path + ".import")
+	var file := FileAccess.open(_path + ".uid", FileAccess.WRITE)
+	var other := ResourceUID.id_to_text(ResourceUID.create_id())
+	file.store_line(other)
+	file.close()
+	expect_equal(Upgrade._upgrade(_path), ERR_ALREADY_EXISTS)
+	expect_equal(FileAccess.get_file_as_string(_path + ".uid").strip_edges(), other)
+	expect_equal(FileAccess.get_file_as_string(_path + ".import"), old)

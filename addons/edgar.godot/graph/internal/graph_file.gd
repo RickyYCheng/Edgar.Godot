@@ -27,9 +27,14 @@ static func _template_reference(value: Variant) -> bool:
 		return false
 	if value.begins_with("uid://"):
 		var id := ResourceUID.text_to_id(value)
-		return id != ResourceUID.INVALID_ID and ResourceUID.id_to_text(id) == value
+		if id == ResourceUID.INVALID_ID or ResourceUID.id_to_text(id) != value:
+			return false
+		# The first scan can see the graph before its templates are indexed.
+		if not ResourceUID.has_id(id):
+			return true
+		value = ResourceUID.get_id_path(id)
 	# The project may supply a proxy for other template formats.
-	return _project_file(value) and value.get_extension() not in ["gd", "gdc", "cs", "gdextension", EXTENSION]
+	return _project_file(value) and value.get_extension().to_lower() not in ["gd", "gdc", "cs", "gdextension", EXTENSION]
 
 
 static func read(path: String) -> Dictionary:

@@ -134,7 +134,7 @@ func _recording() -> bool:
 
 
 func _numeric_inputs(recorder: Variant, generator: EdgarGodotGenerator) -> void:
-	# Match the importer's JSON.parse() -> metadata path. No editor plugin is required.
+	# Standalone callers can supply JSON values through plain Resource metadata.
 	var json := JSON.new()
 	_check(json.parse('{"nodes":{"A":{"edgar_layer":0,"is_corridor_room":1,"is_pivot":false,"repeat_mode":-1}}, "edges":[], "layers":[["res://room.tscn"]], "minimum_room_distance":3, "room_template_repeat_mode_default":2, "room_template_repeat_mode_override":0}') == OK, "JSON graph")
 	var level := Resource.new()
