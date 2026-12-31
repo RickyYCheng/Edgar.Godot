@@ -22,7 +22,7 @@ func _initialize() -> void:
 	_check(not DirAccess.dir_exists_absolute("res://addons/edgar.godot/kernel/edgar.aot"), "no C# algorithm")
 	if plugin:
 		for file: String in ["EdgarManagedKernel.cs", "EdgarManagedGenerator.cs"]:
-			var path := "res://addons/edgar.godot/kernel/" + file
+			var path := "res://addons/edgar.godot/kernel/internal/" + file
 			_check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".uid"), "excluded " + file)
 	var first := EdgarGodotGenerator.cons(NODES, [EDGE], LAYERS)
 	var second := EdgarGodotGenerator.cons(NODES, [EDGE], LAYERS, 0, 2, -1)

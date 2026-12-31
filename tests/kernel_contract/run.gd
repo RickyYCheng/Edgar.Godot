@@ -1,7 +1,7 @@
 extends SceneTree
 
 const PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
-const RECORDER := "res://addons/edgar.godot/kernel/edgar_gdscript_generator.gd"
+const RECORDER := "res://addons/edgar.godot/kernel/internal/edgar_gdscript_generator.gd"
 const POINTS := [Vector2i.ZERO, Vector2i(3, 0), Vector2i(3, 3), Vector2i(0, 3)]
 
 var nodes := {"A": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "repeat_mode": 1.0}}

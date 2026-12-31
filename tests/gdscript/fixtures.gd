@@ -1,5 +1,17 @@
 extends RefCounted
 
+const DoorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_grid_2d.gd")
+const DoorType := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_type.gd")
+const GraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/graph_based_generator_grid_2d.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+const ManualDoorModeGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/manual_door_mode_grid_2d.gd")
+const PolygonGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd")
+const PolygonGrid2DBuilder := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d_builder.gd")
+const RoomDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_description_grid_2d.gd")
+const RoomTemplateGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_template_grid_2d.gd")
+const SimpleDoorModeGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/simple_door_mode_grid_2d.gd")
+const TransformationGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/transformation_grid_2d.gd")
+
 static func door(x1: int, y1: int, x2: int, y2: int, type: int = DoorType.UNDIRECTED) -> DoorGrid2D:
 	return DoorGrid2D.new(Vector2i(x1, y1), Vector2i(x2, y2), null, type)
 

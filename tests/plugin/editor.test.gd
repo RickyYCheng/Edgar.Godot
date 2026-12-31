@@ -229,7 +229,7 @@ func test_graph_settings_reject_unsafe_values_but_allow_a_work_in_progress() -> 
 
 func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 	var public_types: Array[Script] = [
-		EdgarGraphResource, EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
+		EdgarGodot, EdgarGodotGenerator, EdgarGraphResource, EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
 		EdgarRoomTransform2D, EdgarRoomInterest, EdgarLayoutGrid,
 		EdgarDesigner2D, EdgarAnchor2D, EdgarBoundary2D, EdgarDoor2D,
 		EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogCodec, EdgarFogSync, EdgarFogOfWar2D,
@@ -238,7 +238,8 @@ func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 	for entry in ProjectSettings.get_global_class_list():
 		var path: String = entry.path
 		expect_not(path.begins_with("res://examples/"), path)
-		if path.begins_with("res://addons/edgar.godot/") and "/kernel/" not in path:
+		if path.begins_with("res://addons/edgar.godot/"):
+			expect_not("/internal/" in path, path)
 			registered[String(entry["class"])] = path
 	for type in public_types:
 		var global := String(type.get_global_name())

@@ -7,7 +7,7 @@ extends RefCounted
 
 const _PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
 const _DEFAULT_PROXY := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
-const Binding := preload("edgar_binding.gd")
+const Binding := preload("internal/edgar_binding.gd")
 const _METHODS := {
 	&"cons": 6,
 	&"inject_seed": 1,

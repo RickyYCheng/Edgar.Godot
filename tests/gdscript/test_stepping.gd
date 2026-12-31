@@ -1,5 +1,15 @@
 extends RefCounted
 
+const GraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/graph_based_generator_grid_2d.gd")
+const LayoutGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_grid_2d.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+const ManualDoorModeGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/manual_door_mode_grid_2d.gd")
+const PolygonGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd")
+const RecursiveGraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/recursive_graph_based_generator_grid_2d.gd")
+const RoomDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_description_grid_2d.gd")
+const RoomTemplateGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_template_grid_2d.gd")
+const SimulatedAnnealingEventArgs := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/solver/simulated_annealing_event_args.gd")
+
 const F := preload("fixtures.gd")
 const Oracle := preload("layout_oracle.gd")
 

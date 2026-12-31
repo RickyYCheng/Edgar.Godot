@@ -1,5 +1,12 @@
 extends RefCounted
 
+const DoorType := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_type.gd")
+const LayoutDoorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_door_grid_2d.gd")
+const LayoutGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_grid_2d.gd")
+const LayoutRoomGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_room_grid_2d.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+const TransformationGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/transformation_grid_2d.gd")
+
 ## Independent ray casting at cell centers; no polygon partition or space queries.
 static func cells(room: LayoutRoomGrid2D) -> Array[Vector2i]:
 	var occupied: Array[Vector2i] = []

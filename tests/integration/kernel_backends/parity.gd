@@ -2,7 +2,7 @@ extends SceneTree
 ## Run with the GDScript source present alongside the installed binding.
 ## --script res://tests/integration/kernel_backends/parity.gd -- 8 [graph ...]
 
-const Reference := preload("res://addons/edgar.godot/kernel/edgar_gdscript_generator.gd")
+const Reference := preload("res://addons/edgar.godot/kernel/internal/edgar_gdscript_generator.gd")
 const GRAPHS := {
 	"tree": [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5], [4, 6], [3, 7], [2, 8], [7, 9], [5, 10], [9, 11]],
 	"star": [[0, 1], [0, 2], [0, 3], [0, 4]],

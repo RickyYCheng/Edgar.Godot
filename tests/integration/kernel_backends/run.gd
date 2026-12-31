@@ -3,7 +3,7 @@ extends "../../kernel_contract/game.gd"
 
 const LayoutCheck := preload("layout_check.gd")
 const EDGES := [{"from_node": "A", "to_node": "H"}, {"from_node": "H", "to_node": "B"}]
-const KERNEL := "res://addons/edgar.godot/kernel/"
+const KERNEL := "res://addons/edgar.godot/kernel/internal/"
 const SCRIPTS := {"managed": "EdgarManagedGenerator.cs", "gdscript": "edgar_gdscript_generator.gd"}
 var bindings := {}
 var layouts := 0

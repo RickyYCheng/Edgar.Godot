@@ -1,5 +1,17 @@
 extends RefCounted
 
+const BagOfEdgesGraph := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/bag_of_edges_graph.gd")
+const BipartiteCheck := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/bipartite_check.gd")
+const BreadthFirstChainDecomposition := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/solver/breadth_first_chain_decomposition.gd")
+const EdgarChain := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/solver/chain.gd")
+const GraphAlgorithms := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/graph_algorithms.gd")
+const GraphUtils := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/graph_utils.gd")
+const HopcroftKarp := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/hopcroft_karp.gd")
+const IntGraph := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/int_graph.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+const RoomDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_description_grid_2d.gd")
+const UndirectedAdjacencyListGraph := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/undirected_adjacency_list_graph.gd")
+
 const F := preload("fixtures.gd")
 
 func _graph(size: int, edges: Array = []) -> UndirectedAdjacencyListGraph:

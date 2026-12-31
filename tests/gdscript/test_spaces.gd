@@ -1,5 +1,19 @@
 extends RefCounted
 
+const ConfigurationSpaceDirection := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/spaces/configuration_space_direction.gd")
+const ConfigurationSpaceGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/spaces/configuration_space_grid_2d.gd")
+const ConfigurationSpacesGenerator := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/spaces/configuration_spaces_generator.gd")
+const DoorLineGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_line_grid_2d.gd")
+const DoorType := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_type.gd")
+const DoorUtils := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/door_utils.gd")
+const ManualDoorModeGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/manual_door_mode_grid_2d.gd")
+const OrthogonalLineGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/orthogonal_line_grid_2d.gd")
+const PolygonGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd")
+const PolygonGrid2DBuilder := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d_builder.gd")
+const RoomTemplateGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_template_grid_2d.gd")
+const SimpleDoorModeGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/doors/simple_door_mode_grid_2d.gd")
+const TransformationGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/transformation_grid_2d.gd")
+
 const F := preload("fixtures.gd")
 const D := OrthogonalLineGrid2D.Direction
 var factory := ConfigurationSpacesGenerator.new()

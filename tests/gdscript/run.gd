@@ -1,5 +1,7 @@
 extends SceneTree
 
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+
 const Fixtures := preload("fixtures.gd")
 const Oracle := preload("layout_oracle.gd")
 

@@ -1,4 +1,8 @@
 extends "res://game.gd"
+
+const GraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/graph_based_generator_grid_2d.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+
 ## White-box adapter checks only. Reuse the Game fixture, but do not run its public suite.
 
 func _initialize() -> void:

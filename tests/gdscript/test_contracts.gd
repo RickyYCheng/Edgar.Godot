@@ -1,5 +1,21 @@
 extends RefCounted
 
+const FixedConfigurationConstraint := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/fixed_configuration_constraint.gd")
+const GraphAlgorithms := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/graph_algorithms.gd")
+const GraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/graph_based_generator_grid_2d.gd")
+const GraphUtils := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/graph_utils.gd")
+const LayoutDoorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_door_grid_2d.gd")
+const LayoutGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_grid_2d.gd")
+const LayoutRoomGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/layout_room_grid_2d.gd")
+const LevelDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/level_description_grid_2d.gd")
+const OrthogonalLineGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/orthogonal_line_grid_2d.gd")
+const PolygonGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd")
+const PolygonOverlap := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_overlap.gd")
+const RecursiveGraphBasedGeneratorGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/recursive_graph_based_generator_grid_2d.gd")
+const RoomDescriptionGrid2D := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/grid/room_description_grid_2d.gd")
+const SimulatedAnnealingEventArgs := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/solver/simulated_annealing_event_args.gd")
+const UndirectedAdjacencyListGraph := preload("res://addons/edgar.godot/kernel/edgar.gdscript/internal/graphs/undirected_adjacency_list_graph.gd")
+
 const F := preload("fixtures.gd")
 const Oracle := preload("layout_oracle.gd")
 

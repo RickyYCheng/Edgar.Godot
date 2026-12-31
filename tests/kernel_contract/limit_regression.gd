@@ -102,7 +102,7 @@ func _geometry() -> void:
 	for p in links[LIMIT].boundary:
 		pts.append(Vector2i(p))
 	pts.reverse()
-	var polygon: Variant = load("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/polygon_grid_2d.gd").new(pts)
+	var polygon: Variant = load("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd").new(pts)
 	var sides: Array = polygon.get_lines()
 	var hits := []
 	for i in sides.size():
@@ -149,7 +149,7 @@ func _case(label: String, coords: Array, valid: bool) -> void:
 	var vertices: Array[Vector2i] = []
 	for i in range(0, coords.size(), 2):
 		vertices.append(Vector2i(coords[i], coords[i + 1]))
-	var shape: Variant = load("res://addons/edgar.godot/kernel/edgar.gdscript/edgar/geometry/polygon_grid_2d.gd").new(vertices)
+	var shape: Variant = load("res://addons/edgar.godot/kernel/edgar.gdscript/internal/geometry/polygon_grid_2d.gd").new(vertices)
 	print("CASE ", label, " ", shape.error if shape.error else "valid")
 	_check(shape.error.is_empty() == valid, label)
 
