@@ -1,5 +1,5 @@
 extends SceneTree
-## Run from an isolated host copy with the real addon, graph importer and scene assets.
+## Run from an isolated host copy with the real addon, graph format and scene assets.
 
 const SCENE := "res://examples/scene_rooms/shaft.tscn"
 const TILED := "res://examples/shared/basic.tmj"
@@ -14,22 +14,22 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var imported := load("res://examples/shared/level.edgar-graph") as EdgarGraphResource
-	_check(EdgarGodotGenerator.resource_valid(imported), "plugin imported .edgar-graph")
+	_check(EdgarGodotGenerator.resource_valid(imported), "plugin loaded .edgar-graph")
 	if imported:
 		# Keep the same two-room graph while switching from Tiled to scene templates.
 		var level := imported.duplicate(true) as EdgarGraphResource
-		level.set_meta("nodes", {
+		level.nodes = {
 			"A": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "is_pivot": false},
 			"B": {"edgar_layer": 0.0, "is_corridor_room": 0.0, "is_pivot": true},
-		})
-		level.set_meta("edges", [{"from_node": "A", "to_node": "B"}])
-		level.set_meta("layers", [[TILED]])
+		}
+		level.edges = [{"from_node": "A", "to_node": "B"}]
+		level.layers = [[TILED]]
 		var gen := EdgarGodotGenerator.from_resource(level, &"gdscript")
 		_check(gen != null and gen.get_backend() == &"gdscript", "explicit Tiled graph backend")
 		var result := gen.generate_layout_with_seed_injection(42) if gen else {}
 		_check(result.get("rooms", []).size() == 2 and result.rooms[0].template == TILED,
 				"Tiled proxy and real GD kernel")
-		level.set_meta("layers", [[SCENE]])
+		level.layers = [[SCENE]]
 		_renderer(level)
 	await process_frame
 	print("GDScript host: %d checks, %d failures" % [checks, failures])

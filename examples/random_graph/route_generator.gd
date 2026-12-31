@@ -61,7 +61,7 @@ func _roll_links() -> void:
 
 
 func _graph() -> EdgarGraphResource:
-	var templates: Dictionary = VAULT.get_meta("nodes")
+	var templates: Dictionary = VAULT.nodes
 	var nodes := {}
 	var edges := []
 	for id in _points:
@@ -76,8 +76,8 @@ func _graph() -> EdgarGraphResource:
 		edges.append({"from_node": a, "to_node": hall})
 		edges.append({"from_node": hall, "to_node": b})
 	var graph := VAULT.duplicate(true) as EdgarGraphResource
-	graph.set_meta("nodes", nodes)
-	graph.set_meta("edges", edges)
+	graph.nodes = nodes
+	graph.edges = edges
 	return graph
 
 

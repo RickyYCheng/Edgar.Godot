@@ -28,18 +28,47 @@ var _neighbors: Dictionary[String, Dictionary]
 
 
 static func resource_valid(level: Resource) -> bool:
-	return level != null and level.has_meta("is_edgar_graph") and _flag(level.get_meta("is_edgar_graph"))
+	if level == null:
+		return false
+	if level.has_method(&"get_edgar_graph_data"):
+		return true
+	var marker: Variant = level.get_meta("is_edgar_graph", false)
+	return _flag(marker) and bool(marker)
+
+
+# The kernel is also usable without the editor or graph format scripts.
+# Standalone hosts can continue to supply a Resource with graph metadata.
+static func _graph_data(level: Resource) -> Dictionary:
+	if not resource_valid(level):
+		return {}
+	if level.has_method(&"get_edgar_graph_data"):
+		var data: Variant = level.call(&"get_edgar_graph_data")
+		if not data is Dictionary:
+			return {}
+		if not level.resource_path.is_empty() and data.get("nodes") is Dictionary:
+			# File graphs historically generated in sorted room order. Keep
+			# source order in the editor and insertion order for procedural graphs.
+			data = data.duplicate()
+			data.nodes = data.nodes.duplicate()
+			data.nodes.sort()
+		return data
+	var data := {}
+	for field in ["nodes", "edges", "layers", "minimum_room_distance", \
+			"room_template_repeat_mode_default", "room_template_repeat_mode_override"]:
+		if level.has_meta(field):
+			data[field] = level.get_meta(field)
+	return data
 
 
 static func from_resource(level: Resource, backend: StringName = &"") -> EdgarGodotGenerator:
-	if not resource_valid(level) or not level.has_meta("nodes") or not level.has_meta("edges") \
-			or not level.has_meta("layers") or not level.get_meta("layers") is Array:
+	var data := _graph_data(level)
+	if not data.get("nodes") is Dictionary or not data.get("edges") is Array or not data.get("layers") is Array:
 		push_error("Edgar: invalid graph resource.")
 		return null
 	var proxy := EdgarGodot.get_proxy()
 	var cache: Dictionary[String, Dictionary] = {}
 	var layers: Array[Dictionary] = []
-	for names in level.get_meta("layers"):
+	for names in data.layers:
 		if not (names is Array or names is PackedStringArray):
 			push_error("Edgar: expected a list of template names per layer.")
 			return null
@@ -55,10 +84,10 @@ static func from_resource(level: Resource, backend: StringName = &"") -> EdgarGo
 				cache[template] = link
 			layer[template] = cache[template]
 		layers.append(layer)
-	return cons(level.get_meta("nodes"), level.get_meta("edges"), layers,
-			level.get_meta("minimum_room_distance", 0),
-			level.get_meta("room_template_repeat_mode_default", -1),
-			level.get_meta("room_template_repeat_mode_override", -1), backend)
+	return cons(data.nodes, data.edges, layers,
+			data.get("minimum_room_distance", 0),
+			data.get("room_template_repeat_mode_default", -1),
+			data.get("room_template_repeat_mode_override", -1), backend)
 
 
 static func _scene_link(template: String) -> Dictionary:
@@ -262,7 +291,7 @@ static func _seed(value: Variant) -> Variant:
 	return int(value) if value <= _INT_MAX else int(value) - 0x100000000
 
 
-# Imported JSON uses floats for integers and the graph editor writes 0/1 for corridors.
+# JSON uses floats for integers and the graph editor writes 0/1 for corridors.
 static func _integer_in(value: Variant, low: int, high: int) -> bool:
 	return (value is int or (value is float and is_finite(value) and value == floorf(value))) \
 			and value >= low and value <= high

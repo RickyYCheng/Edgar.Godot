@@ -2,6 +2,24 @@
 
 Public plugin types use the `Edgar` prefix. The `2D` suffix marks canvas nodes and transforms. Layouts, fog data and room membership work independently of the scene tree. Scripts without a global class name are internal helpers.
 
+## Room graphs
+
+`EdgarGraphResource` represents a graph in memory. Create one in the editor, load a project file or construct a draft with `EdgarGraphResource.from_dictionary(data)`. A draft may have disconnected rooms or empty layers. Generation requires a connected layout and usable templates for its rooms.
+
+```gdscript
+const FLOOR: EdgarGraphResource = preload("res://floor.edgar-graph")
+
+func make_floor(seed_value: int) -> Dictionary:
+    var generator := EdgarGodotGenerator.from_resource(FLOOR)
+    return generator.generate_layout_with_seed_injection(seed_value) if generator else {}
+```
+
+- `nodes` maps room names to their properties. `edges` contains pairs of `from_node` and `to_node`. `layers` contains template references grouped by layer. `layer_names` labels the groups in the editor.
+- `minimum_room_distance` uses grid cells. `room_template_repeat_mode_default` applies to rooms without an explicit policy. `room_template_repeat_mode_override` can replace all room policies. Values are -1 (inherit), 0 (allow repeat), 1 (no immediate repeat) and 2 (no repeat).
+- `get_edgar_graph_data()` returns a dictionary whose nested containers belong to the graph. Use `.duplicate(true)` before changing a shared definition. `replace_data(data)` validates and applies a complete edit, emits one `changed` signal and returns a Boolean. After in-place edits to collections, call `emit_changed()` once.
+- Save project graphs with `ResourceSaver.save(graph, path)`. Only the graph fields and JSON extension data are stored. File order is preserved for editing. File-backed graphs generate in sorted room-name order to keep older seeded layouts reproducible.
+- Graph files belong to the project. Use `res://` template paths or scene UIDs. The loader reads data without constructing objects named in JSON. Only use trusted templates and project proxies. Generating and rendering can load project scenes and instantiate their scripts.
+
 ## Templates
 
 Godot room scenes store a grid-aligned, orthogonal boundary, door segments and an optional anchor under `lnk`. Save the scene or run **Bake Room** to update its metadata. For Tiled, put the polygon and polylines in an object layer named `lnk`. Mark them with the `lnk` property set to `boundary` or `door`. Use `anchor` for the pivot point.

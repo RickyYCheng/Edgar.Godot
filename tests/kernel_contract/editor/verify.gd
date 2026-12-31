@@ -23,11 +23,10 @@ static func check() -> bool:
 	var link: Dictionary = proxy.call(&"get_lnk", ROOM)
 	var direct := EdgarGodotGenerator.cons(NODES, EDGES, [{ROOM: link}], 0, 0, -1)
 	var level := EdgarGraphResource.new()
-	level.set_meta("is_edgar_graph", true)
-	level.set_meta("nodes", NODES)
-	level.set_meta("edges", EDGES)
-	level.set_meta("layers", [[ROOM]])
-	level.set_meta("room_template_repeat_mode_default", 0)
+	level.nodes = NODES
+	level.edges = EDGES
+	level.layers = [[ROOM]]
+	level.room_template_repeat_mode_default = 0
 	var resource := EdgarGodotGenerator.from_resource(level)
 	if not direct or not resource or direct.get_backend() != EdgarGodot.Binding.ID or resource.get_backend() != direct.get_backend():
 		return false

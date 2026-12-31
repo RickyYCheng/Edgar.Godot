@@ -3,7 +3,7 @@
 
 extends VestTest
 
-const Importer := preload("res://addons/edgar.godot/graph_importer.gd")
+const GraphFile := preload("res://addons/edgar.godot/graph/internal/graph_file.gd")
 const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view.gd")
 const GraphNodeView := preload("res://addons/edgar.godot/views/graph_edit/graph_node_view.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
@@ -17,16 +17,19 @@ const INHERITED := "res://tests/plugin/fixtures/inherited_shaft.tscn"
 const Palette := preload("res://addons/edgar.godot/colors.gd")
 
 
+func _read_graph(path: String) -> EdgarGraphResource:
+	return ResourceLoader.load(path, "EdgarGraphResource", ResourceLoader.CACHE_MODE_IGNORE) as EdgarGraphResource
+
+
 func _level() -> EdgarGraphResource:
 	var level := EdgarGraphResource.new()
-	level.set_meta("is_edgar_graph", true)
-	level.set_meta("nodes", {
+	level.nodes = {
 		"A": {"edgar_layer": 2, "is_corridor_room": 0, "is_pivot": false},
 		"B": {"edgar_layer": 1, "is_corridor_room": 0, "is_pivot": true},
-	})
-	level.set_meta("edges", [{"from_node": "A", "to_node": "B"}])
-	level.set_meta("layer_names", ["Shore", "Cave", "Tower"])
-	level.set_meta("layers", [[], [], []])
+	}
+	level.edges = [{"from_node": "A", "to_node": "B"}]
+	level.layer_names = ["Shore", "Cave", "Tower"]
+	level.layers = [[], [], []]
 	return level
 
 
@@ -89,13 +92,13 @@ func test_graph_rename_reconnect_delete_and_immediate_switch() -> void:
 	editor._on_graph_edit_connection_request(&"B", 0, &"B", 0)
 	expect_equal(editor.graph_edit.get_connection_list().size(), 1)
 	editor.graph_resource = _level()
-	expect(first.get_meta("nodes").has("Landing"))
-	expect_equal(first.get_meta("edges").size(), 1)
+	expect(first.nodes.has("Landing"))
+	expect_equal(first.edges.size(), 1)
 	expect_equal(editor.graph_nodes.size(), 2)
 	expect(editor.graph_edit.is_node_connected(&"A", 0, &"B", 0))
 	editor._on_graph_edit_delete_nodes_request([&"B"])
 	editor.save_current_graph()
-	expect_empty(editor.graph_resource.get_meta("edges"))
+	expect_empty(editor.graph_resource.edges)
 	editor.free()
 
 
@@ -161,32 +164,31 @@ func test_template_bakes_in_room_coordinates_and_generates() -> void:
 	expect_equal(room.get_meta("lnk").doors[0][0], Vector2(5, 2))
 	room.free()
 	var level := _level()
-	level.set_meta("layers", [[], [ROOM.resource_path], [ROOM.resource_path]])
+	level.layers = [[], [ROOM.resource_path], [ROOM.resource_path]]
 	var gen := EdgarGodotGenerator.from_resource(level)
 	expect(gen != null)
 	if gen:
 		expect_equal(gen.generate_layout_with_seed_injection(42).get("rooms", []).size(), 2)
 
 
-func test_graph_import_validation_and_document_round_trip() -> void:
+func test_graph_file_validation_and_document_round_trip() -> void:
 	var document := {
-		"nodes": _level().get_meta("nodes"),
+		"nodes": _level().nodes,
 		"edges": [{"from_node": "A", "to_node": "B"}],
 		"layers": [[], [], []],
 		"layer_names": ["Shore"]
 	}
-	expect(Importer._valid_structure(document))
+	expect(GraphFile.is_valid(document))
 	for change in [{"nodes": {"A": []}}, {"edges": [{"to_node": "missing"}]}, {"layers": [1]}]:
 		var broken := document.duplicate(true)
 		broken.merge(change, true)
-		expect_not(Importer._valid_structure(broken))
-	var path := "user://graph-%s.edgar-graph" % Time.get_ticks_usec()
+		expect_not(GraphFile.is_valid(broken))
+	var path := "res://.graph-%s.edgar-graph" % Time.get_ticks_usec()
 	var source := JSON.stringify(document, "\t")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(source)
 	file.close()
-	var level := Importer.import_external(path)
-	level.take_over_path(path)
+	var level := load(path) as EdgarGraphResource
 	var view: GraphView = GRAPH.instantiate()
 	Vest.get_tree().root.add_child(view)
 	view.graph_resource = level
@@ -211,25 +213,26 @@ func test_graph_settings_reject_unsafe_values_but_allow_a_work_in_progress() -> 
 		"room_template_repeat_mode_default": 2.0,
 		"minimum_room_distance": 0.0,
 	}
-	expect(Importer._valid_structure(source))
+	expect(GraphFile.is_valid(source))
 	for change in [{"minimum_room_distance": "2"}, {"minimum_room_distance": -1},
 			{"room_template_repeat_mode_default": 3}, {"room_template_repeat_mode_override": []}]:
-		expect_not(Importer._valid_structure(source.merged(change, true)))
+		expect_not(GraphFile.is_valid(source.merged(change, true)))
 	for room in [{"position_offset": {"x": INF}}, {"position_offset": {"y": NAN}},
 			{"edgar_layer": 1.5}, {"is_pivot": 2}, {"repeat_mode": -2}, {"is_corridor_room": -1},
 			{"editor_flipped": []}]:
 		source.nodes.A = room
-		expect_not(Importer._valid_structure(source))
+		expect_not(GraphFile.is_valid(source))
 	source.nodes.A = {"editor_flipped": true}
 	source.edges[0].editor_flipped = {}
-	expect_not(Importer._valid_structure(source))
+	expect_not(GraphFile.is_valid(source))
 	source.edges[0].editor_flipped = 0
-	expect(Importer._valid_structure(source))
+	expect(GraphFile.is_valid(source))
 
 
 func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 	var public_types: Array[Script] = [
-		EdgarGodot, EdgarGodotGenerator, EdgarGraphResource, EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
+		EdgarGodot, EdgarGodotGenerator, EdgarGraphResource, EdgarGraphFormatLoader, EdgarGraphFormatSaver,
+		EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
 		EdgarRoomTransform2D, EdgarRoomInterest, EdgarLayoutGrid,
 		EdgarDesigner2D, EdgarAnchor2D, EdgarBoundary2D, EdgarDoor2D,
 		EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogCodec, EdgarFogSync, EdgarFogOfWar2D,
@@ -328,12 +331,11 @@ func test_layer_picker_ignores_duplicates_and_obsolete_rows() -> void:
 
 
 func _graph_file() -> EdgarGraphResource:
-	var path := "user://session-%d-%d.edgar-graph" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := "res://.session-%d-%d.edgar-graph" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"nodes": {}, "edges": [], "layers": []}))
 	file.close()
-	var graph := Importer.import_external(path)
-	graph.take_over_path(path)
+	var graph := load(path) as EdgarGraphResource
 	return graph
 
 
@@ -352,16 +354,16 @@ func test_moving_an_open_file_preserves_selection_and_undo_after_switching() -> 
 	editor._on_filesystem_changed()
 	expect_equal(editor.open_files, [first.resource_path, moved])
 	expect_equal(editor.item_list.get_selected_items(), PackedInt32Array([1]))
-	# A move can trigger an import before the user switches files.
-	second = Importer.import_external(moved)
+	# A move can trigger a reload before the user switches files.
+	second = _read_graph(moved).duplicate(true) as EdgarGraphResource
 	second.take_over_path(moved)
 	editor.open_resource(first)
-	expect_equal(Importer.import_external(moved).get_meta("nodes").size(), 1)
+	expect_equal(_read_graph(moved).nodes.size(), 1)
 	editor.open_resource(second)
 	editor.graph_view.undo()
 	expect_empty(editor.graph_view.document.data.nodes)
 	editor.close_file(moved)
-	expect_empty(Importer.import_external(moved).get_meta("nodes"))
+	expect_empty(_read_graph(moved).nodes)
 	expect(editor.graph_view.graph_resource == first)
 	editor.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(first.resource_path))
@@ -385,7 +387,7 @@ func test_deleted_files_are_pruned_before_loading_the_next_graph() -> void:
 	expect(editor.graph_view.graph_resource == keep)
 	expect_equal(editor.open_files, [keep.resource_path])
 	expect_false(FileAccess.file_exists(deleted))
-	expect_empty(current.get_meta("nodes"))
+	expect_empty(current.nodes)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keep.resource_path))
 	editor._on_filesystem_changed()
 	expect_empty(editor.open_files)
@@ -414,7 +416,7 @@ func test_close_all_releases_sessions_without_opening_intermediate_files() -> vo
 	expect_equal(changes, [true])
 	expect_empty(opened)
 	expect_empty(editor.open_files)
-	expect_equal(Importer.import_external(second.resource_path).get_meta("nodes").size(), 1)
+	expect_equal(_read_graph(second.resource_path).nodes.size(), 1)
 	editor.open_resource(second)
 	expect_not(editor.graph_view.document.history.has_undo())
 	editor.free()
@@ -422,7 +424,7 @@ func test_close_all_releases_sessions_without_opening_intermediate_files() -> vo
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(second.resource_path))
 
 
-func test_reimport_keeps_unsaved_changes_and_undo_with_or_without_reselecting() -> void:
+func test_reloading_keeps_unsaved_changes_and_undo_with_or_without_reselecting() -> void:
 	for reselect in [true, false]:
 		var view: GraphView = GRAPH.instantiate()
 		Vest.get_tree().root.add_child(view)
@@ -430,7 +432,7 @@ func test_reimport_keeps_unsaved_changes_and_undo_with_or_without_reselecting() 
 		var path := first.resource_path
 		view.graph_resource = first
 		view.document.add_room(Vector2.ZERO)
-		var replacement := Importer.import_external(path)
+		var replacement := _read_graph(path).duplicate(true) as EdgarGraphResource
 		replacement.take_over_path(path)
 		expect(first.resource_path.is_empty())
 		if reselect:
@@ -438,14 +440,14 @@ func test_reimport_keeps_unsaved_changes_and_undo_with_or_without_reselecting() 
 		expect_equal(view.document.data.nodes.size(), 1)
 		expect(view.save_current_graph())
 		expect(view.graph_resource == replacement)
-		expect_equal(replacement.get_meta("nodes").size(), 1)
-		expect_equal(Importer.import_external(path).get_meta("nodes").size(), 1)
+		expect_equal(replacement.nodes.size(), 1)
+		expect_equal(_read_graph(path).nodes.size(), 1)
 		view.graph_resource = _level()
 		view.graph_resource = replacement
 		view.undo()
 		expect_empty(view.document.data.nodes)
 		expect(view.save_current_graph())
-		expect_empty(Importer.import_external(path).get_meta("nodes"))
+		expect_empty(_read_graph(path).nodes)
 		view.free()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -470,7 +472,7 @@ func test_save_preserves_external_metadata_and_refuses_mixed_graph_revisions() -
 	expect(not doc.save(graph).is_empty())
 	expect_equal(FileAccess.get_file_as_string(path), changed)
 	expect(doc.data.nodes.has("Entry"))
-	expect(graph.get_meta("nodes").has(from))
+	expect(graph.nodes.has(from))
 	external.edges.clear()
 	external.extra = "from another tool"
 	file = FileAccess.open(path, FileAccess.WRITE)
@@ -480,7 +482,7 @@ func test_save_preserves_external_metadata_and_refuses_mixed_graph_revisions() -
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	expect_equal(saved.extra, "from another tool")
 	expect(saved.nodes.has("Entry"))
-	expect(Importer._valid_structure(saved))
+	expect(GraphFile.is_valid(saved))
 	view.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -490,9 +492,38 @@ func test_reselecting_an_updated_resource_reopens_a_clean_document() -> void:
 	Vest.get_tree().root.add_child(view)
 	var graph := _level()
 	view.graph_resource = graph
-	var nodes: Dictionary = graph.get_meta("nodes")
+	var nodes: Dictionary = graph.nodes
 	nodes["New"] = {"edgar_layer": 0, "is_corridor_room": false}
 	view.graph_resource = graph
 	expect(view.graph_nodes.has("New"))
 	expect_not(view.document.history.has_undo())
 	view.free()
+
+
+func test_inspector_edits_preserve_unsaved_rooms_undo_and_the_live_graph() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var graph := _graph_file()
+	var path := graph.resource_path
+	editor.open_resource(graph)
+	var view: GraphView = editor.graph_view
+	var doc := view.document
+	var key := doc.add_room(Vector2.ZERO)
+	graph.minimum_room_distance = 6
+	expect_equal(doc.data.minimum_room_distance, 6)
+	expect_equal(editor.minimum_room_distance_spinbox.value, 6.0)
+	graph.minimum_room_distance = 0
+	expect_equal(doc.data.minimum_room_distance, 0)
+	graph.minimum_room_distance = 8
+	expect_equal(ResourceSaver.save(graph), OK)
+	expect(editor.graph_view.save_current_graph())
+	expect_equal(graph.nodes.size(), 1)
+	expect(graph.nodes.has(key))
+	expect_equal(_read_graph(path).minimum_room_distance, 8)
+	expect(doc.history.has_undo())
+	editor.graph_view.undo()
+	expect(editor.graph_view.save_current_graph())
+	expect_equal(_read_graph(path).minimum_room_distance, 0)
+	expect_equal(_read_graph(path).nodes.size(), 1)
+	editor.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

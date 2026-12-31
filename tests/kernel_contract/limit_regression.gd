@@ -72,7 +72,7 @@ func _renderer(graph: Resource, backend: StringName, control: Dictionary) -> voi
 	var result := renderer.layout
 	_verify(result, graph, "main")
 	for room in result.get("rooms", []):
-		var node: Dictionary = graph.get_meta("nodes")[room.room]
+		var node: Dictionary = graph.nodes[room.room]
 		_check(room.is_pivot == node.is_pivot and room.edgar_layer == node.edgar_layer, "metadata")
 		var copy: Dictionary = room.duplicate()
 		copy.erase("is_pivot")
@@ -169,9 +169,9 @@ func _negative(graph: Resource) -> void:
 		print("EXPECT rejection: ", label)
 		var mixed := layers.duplicate(true)
 		mixed[0][label] = {"boundary": cases[label], "doors": []}
-		_check(EdgarGodotGenerator.cons(graph.get_meta("nodes"), graph.get_meta("edges"),
+		_check(EdgarGodotGenerator.cons(graph.nodes, graph.edges,
 			mixed, 0, 2, -1, &"gdscript") == null, "reject entire layer: " + label)
-	var gen := EdgarGodotGenerator.cons(graph.get_meta("nodes"), graph.get_meta("edges"),
+	var gen := EdgarGodotGenerator.cons(graph.nodes, graph.edges,
 		layers, 0, 2, -1, &"gdscript")
 	_check(gen != null, "original input still accepted")
 	if gen:
@@ -198,10 +198,10 @@ func _cells(points: Array, pos: Vector2) -> Dictionary:
 
 
 func _verify(layout: Dictionary, graph: Resource, label: String) -> void:
-	var nodes: Dictionary = graph.get_meta("nodes")
+	var nodes: Dictionary = graph.nodes
 	var remaining := nodes.keys()
 	var expected := []
-	for edge in graph.get_meta("edges"):
+	for edge in graph.edges:
 		expected.append([edge.from_node, edge.to_node])
 		expected.append([edge.to_node, edge.from_node])
 	var doors := {}

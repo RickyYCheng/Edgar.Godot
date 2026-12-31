@@ -5,13 +5,15 @@
 extends EditorPlugin
 
 const Palette := preload("colors.gd")
-const GraphImporter := preload("graph_importer.gd")
+const GraphLoader := preload("graph/edgar_graph_format_loader.gd")
+const GraphSaver := preload("graph/edgar_graph_format_saver.gd")
 const MainView := preload("views/main_view.gd")
 const MAIN_VIEW_SCENE := preload("views/main_view.tscn")
 const KERNEL_PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
 const EDGAR_YATI_PROXY_PATH := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
 
-var _importer: GraphImporter
+var _bootstrap: GraphLoader
+var _saver: GraphSaver
 var _main_view: MainView
 var _main_dock
 var _room_template_2d_file_dialog: EditorFileDialog
@@ -19,8 +21,12 @@ var _room_template_2d_file_dialog: EditorFileDialog
 
 func _enter_tree() -> void:
 	Palette.register()
-	_importer = GraphImporter.new()
-	add_import_plugin(_importer)
+	# A fresh editor may not have a global class cache for the first scan.
+	if "edgar-graph" not in ResourceLoader.get_recognized_extensions_for_type("Resource"):
+		_bootstrap = GraphLoader.new()
+		ResourceLoader.add_resource_format_loader(_bootstrap)
+	_install_saver()
+	EditorInterface.get_resource_filesystem().script_classes_updated.connect(_classes_updated)
 
 	_main_view = MAIN_VIEW_SCENE.instantiate()
 	if _has_main_screen():
@@ -55,8 +61,13 @@ func _exit_tree() -> void:
 	if is_instance_valid(_main_view):
 		_main_view.save_all()
 
-	remove_import_plugin(_importer)
-	_importer = null
+	EditorInterface.get_resource_filesystem().script_classes_updated.disconnect(_classes_updated)
+	if _bootstrap != null:
+		ResourceLoader.remove_resource_format_loader(_bootstrap)
+		_bootstrap = null
+	if _saver != null:
+		ResourceSaver.remove_resource_format_saver(_saver)
+		_saver = null
 
 	remove_tool_menu_item("Create Edgar Room Template Scene 2D")
 
@@ -69,6 +80,20 @@ func _exit_tree() -> void:
 		_main_dock = null
 	elif is_instance_valid(_main_view):
 		_main_view.queue_free()
+
+
+func _classes_updated() -> void:
+	# The editor removes all script format instances after this signal.
+	_bootstrap = null
+	_saver = null
+	_install_saver.call_deferred()
+
+
+func _install_saver() -> void:
+	if _saver == null and is_inside_tree():
+		_saver = GraphSaver.new()
+		_saver.editor_priority = true
+		ResourceSaver.add_resource_format_saver(_saver, true)
 
 
 func _has_main_screen() -> bool:
@@ -93,11 +118,7 @@ func _get_plugin_icon() -> Texture2D:
 
 
 func _handles(object: Object) -> bool:
-	if not (object is Resource and object.has_meta("is_edgar_graph")):
-		return false
-
-	var path: String = object.resource_path
-	return path.ends_with(".edgar-graph")
+	return object is EdgarGraphResource and object.resource_path.ends_with(".edgar-graph")
 
 
 func _apply_changes() -> void:
@@ -106,9 +127,8 @@ func _apply_changes() -> void:
 
 
 func _edit(object: Object) -> void:
-	if object is Resource and object.has_meta("is_edgar_graph"):
-		if is_instance_valid(_main_view):
-			_main_view.open_resource(object)
+	if _handles(object) and is_instance_valid(_main_view):
+		_main_view.open_resource(object)
 
 
 func _on_create_room_template_2d() -> void:

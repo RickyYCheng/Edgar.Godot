@@ -34,7 +34,7 @@ func read(graph: Generator, model: Vault, transform_to_map: Transform2D) -> void
 	_links = graph.links
 	placement = transform_to_map
 	cards.clear()
-	var nodes: Dictionary = graph.level.get_meta("nodes")
+	var nodes: Dictionary = graph.level.nodes
 	var width := float(nodes.Vault.position_offset.x)
 	var bounds := Rect2()
 	for id in nodes:

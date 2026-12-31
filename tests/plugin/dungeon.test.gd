@@ -426,7 +426,7 @@ func test_link_rolls_and_layout_rolls_are_independent_and_replayable() -> void:
 	var game := _start(4)
 	var graph: RandomGraph = game.graph
 	var old_links: Array = graph.links.duplicate(true)
-	var source: Dictionary = RandomGraph.VAULT.get_meta("nodes").duplicate(true)
+	var source: Dictionary = RandomGraph.VAULT.nodes.duplicate(true)
 	for attempt in 5:
 		var layout_seed := graph.seed
 		_press(game, KEY_G)
@@ -452,7 +452,7 @@ func test_link_rolls_and_layout_rolls_are_independent_and_replayable() -> void:
 		expect_equal(graph.seed, next_seed)
 		expect_equal(graph.layout, solution)
 		expect_equal(graph.links, old_links)
-	expect_equal(RandomGraph.VAULT.get_meta("nodes"), source)
+	expect_equal(RandomGraph.VAULT.nodes, source)
 	game.free()
 
 

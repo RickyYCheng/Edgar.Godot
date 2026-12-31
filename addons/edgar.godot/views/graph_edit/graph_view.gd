@@ -23,7 +23,7 @@ const ROOM_SCENE := preload("graph_node_view.tscn")
 var graph_nodes: Dictionary[String, GraphNodeView] = {}
 var document: GraphDocument
 var projection: CorridorProjection
-var graph_resource: Resource:
+var graph_resource: EdgarGraphResource:
 	get: return _resource
 	set(value):
 		if not document and graph_resource == value:
@@ -39,7 +39,14 @@ var graph_resource: Resource:
 		if is_node_ready():
 			_open_graph()
 
-var _resource: Resource
+var _resource: EdgarGraphResource:
+	set(value):
+		if _resource and _resource.changed.is_connected(_on_resource_changed):
+			_resource.changed.disconnect(_on_resource_changed)
+		_resource = value
+		if _resource:
+			_resource.changed.connect(_on_resource_changed)
+
 var _displayed := {}
 var _sessions := {}
 var _expanded := {}
@@ -74,7 +81,7 @@ func _update_port_margin() -> void:
 
 
 func _open_graph() -> void:
-	visible = graph_resource != null and graph_resource.has_meta("is_edgar_graph")
+	visible = graph_resource != null
 	if not visible:
 		return
 	var path := graph_resource.resource_path
@@ -142,6 +149,11 @@ func save_current_graph() -> bool:
 	return true
 
 
+func _on_resource_changed() -> void:
+	if document:
+		document.resource_changed(_resource)
+
+
 func _on_document_changed() -> void:
 	_reset_actions()
 	_sync_canvas()
@@ -169,7 +181,7 @@ func _sync_canvas() -> void:
 		if not node:
 			changed = true
 			node = ROOM_SCENE.instantiate()
-			# Imported room IDs are data. They need not be valid Godot node paths.
+			# Room IDs are data. They need not be valid Godot node paths.
 			node.name = key.validate_node_name()
 			graph_edit.add_child(node, true)
 			node.position_offset_changed.connect(handles.request_layout)

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://examples/physics_streaming/the_belfry.gd" id="main"]
 [ext_resource type="Script" path="res://examples/shared/platformer/platform_renderer.gd" id="renderer"]
-[ext_resource type="Resource" path="res://examples/physics_streaming/belfry.edgar-graph" id="graph"]
+[ext_resource type="Resource" uid="uid://dfapbsr4svkqk" path="res://examples/physics_streaming/belfry.edgar-graph" id="graph"]
 [ext_resource type="TileSet" path="res://examples/shared/platformer/masonry.tres" id="tiles"]
 [ext_resource type="Script" path="res://examples/shared/platformer/backdrop.gd" id="sky"]
 [ext_resource type="PackedScene" path="res://examples/shared/platformer/climber.tscn" id="climber"]

@@ -5,7 +5,6 @@ extends VestTest
 
 const GraphView := preload("res://addons/edgar.godot/views/graph_edit/graph_view.gd")
 const CorridorProjection := preload("res://addons/edgar.godot/views/graph_edit/corridor_projection.gd")
-const Importer := preload("res://addons/edgar.godot/graph_importer.gd")
 const GRAPH := preload("res://addons/edgar.godot/views/graph_edit/graph_view.tscn")
 const VAULT := "res://examples/shared/dungeon/vault.edgar-graph"
 
@@ -30,8 +29,12 @@ func _edge(a: String, b: String) -> Dictionary:
 	return {"from_node": a, "to_node": b}
 
 
+func _read_graph(path: String) -> EdgarGraphResource:
+	return ResourceLoader.load(path, "EdgarGraphResource", ResourceLoader.CACHE_MODE_IGNORE) as EdgarGraphResource
+
+
 func _level() -> EdgarGraphResource:
-	return Importer._create_resource("", {
+	return EdgarGraphResource.from_dictionary({
 		"nodes": {
 			"A": {"edgar_layer": 0, "is_corridor_room": false, "position_offset": {"x": 20, "y": 160}},
 			"H": {"edgar_layer": 2, "is_corridor_room": true, "position_offset": {"x": 380, "y": 120}},
@@ -84,7 +87,7 @@ func _pointer(start: Vector2, end: Vector2, button := MOUSE_BUTTON_LEFT) -> void
 
 
 func test_fold_only_unambiguous_two_room_paths() -> void:
-	var nodes: Dictionary = _level().get_meta("nodes")
+	var nodes: Dictionary = _level().nodes
 	nodes.C = {"is_corridor_room": false}
 	nodes.J = {"is_corridor_room": true}
 	var ab := [_edge("A", "H"), _edge("H", "B")]
@@ -151,14 +154,14 @@ func test_real_handles_follow_native_curves_and_leave_history_untouched() -> voi
 
 func test_crossing_curves_keep_each_handle_on_its_own_path() -> void:
 	var level := _level()
-	var nodes: Dictionary = level.get_meta("nodes")
+	var nodes: Dictionary = level.nodes
 	nodes.B.position_offset.y = 540
 	nodes.C = nodes.A.duplicate(true)
 	nodes.C.position_offset.y = 540
 	nodes.D = nodes.B.duplicate(true)
 	nodes.D.position_offset.y = 160
 	nodes.J = nodes.H.duplicate(true)
-	level.set_meta("edges", [_edge("A", "H"), _edge("H", "B"), _edge("C", "J"), _edge("J", "D")])
+	level.edges = [_edge("A", "H"), _edge("H", "B"), _edge("C", "J"), _edge("J", "D")]
 	var view := _open(level)
 	await _wait()
 	for key in ["H", "J"]:
@@ -377,8 +380,8 @@ func test_flipping_sides_is_manual_reversible_and_does_not_reverse_edges() -> vo
 	var level := _level()
 	var view := _open(level)
 	await _wait()
-	var nodes: Dictionary = level.get_meta("nodes").duplicate(true)
-	var edges: Array = level.get_meta("edges").duplicate(true)
+	var nodes: Dictionary = level.nodes.duplicate(true)
+	var edges: Array = level.edges.duplicate(true)
 	var point := _wire_point(view)
 	await _pointer(point, point, MOUSE_BUTTON_RIGHT)
 	_choose(view._actions, "Flip sides")
@@ -408,7 +411,7 @@ func test_flipping_sides_is_manual_reversible_and_does_not_reverse_edges() -> vo
 
 func test_drag_connection_insert_and_replace_corridor_from_context_menu() -> void:
 	var level := _level()
-	level.set_meta("edges", [])
+	level.edges = []
 	var view := _open(level)
 	await _wait()
 	var a := view.graph_nodes.A
@@ -483,7 +486,7 @@ func test_room_identifiers_survive_node_path_sanitizing_and_name_collisions() ->
 	expect_not(a.name == b.name)
 	expect_not(view.graph_nodes.Corridors.name == view.handles.name)
 	view.save_current_graph()
-	var edges: Array = view.graph_resource.get_meta("edges")
+	var edges: Array = view.graph_resource.edges
 	expect_equal(edges, [_edge("Room/A", "Corridors"), _edge("Corridors", "Room:A")])
 
 
@@ -494,12 +497,11 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 	original.nodes["Hall 1"].note = "metadata"
 	original.edges[0].custom = "connection"
 	var source := JSON.stringify(original, "\t", false)
-	var path := "user://vault-editor-%s.edgar-graph" % Time.get_ticks_usec()
+	var path := "res://.vault-editor-%s.edgar-graph" % Time.get_ticks_usec()
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(source)
 	file.close()
-	var level := Importer.import_external(path)
-	level.take_over_path(path)
+	var level := load(path) as EdgarGraphResource
 	var imported: Resource = load(VAULT)
 	var before := EdgarGodotGenerator.from_resource(imported)
 	var view := _open(level)
@@ -521,7 +523,7 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 	expect(stored.nodes["Hall 3"].get("editor_flipped", false) != original.nodes["Hall 3"].get("editor_flipped", false))
 	expect_equal(stored.nodes["Hall 1"], original.nodes["Hall 1"])
 	var live := EdgarGodotGenerator.from_resource(level)
-	var disk := EdgarGodotGenerator.from_resource(Importer.import_external(path))
+	var disk := EdgarGodotGenerator.from_resource(_read_graph(path))
 	expect(live != null and disk != null and before != null)
 	if live and disk and before:
 		for seed in [7, 42]:
@@ -539,12 +541,11 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 
 
 func test_graph_edits_round_trip_through_layer_removal_undo_and_reopen() -> void:
-	var path := "user://graph-crud-%d-%d.edgar-graph" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var path := "res://.graph-crud-%d-%d.edgar-graph" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"nodes": {}, "edges": [], "layers": [], "custom": 42}))
 	file.close()
-	var level := Importer.import_external(path)
-	level.take_over_path(path)
+	var level := load(path) as EdgarGraphResource
 	var view := _open(level)
 	var first := view.document.add_room(Vector2(18, 20))
 	var last := view.document.add_room(Vector2(440, 20))
@@ -555,22 +556,22 @@ func test_graph_edits_round_trip_through_layer_removal_undo_and_reopen() -> void
 	view.document.set_property(via, "is_pivot", true)
 	view.document.rename(first, "Cell A")
 	expect(view.save_current_graph())
-	var saved := Importer.import_external(path)
-	expect_equal(saved.get_meta("edges"), [_edge("Cell A", via), _edge(via, last)])
-	expect_equal(saved.get_meta("nodes")[via].edgar_layer, 1.0)
-	expect(saved.get_meta("nodes")[via].is_pivot)
+	var saved := _read_graph(path)
+	expect_equal(saved.edges, [_edge("Cell A", via), _edge(via, last)])
+	expect_equal(saved.nodes[via].edgar_layer, 1.0)
+	expect(saved.nodes[via].is_pivot)
 	view.document.set_layers([[]], ["Cells"], 1)
 	expect(view.save_current_graph())
-	expect_equal(Importer.import_external(path).get_meta("nodes")[via].edgar_layer, 0.0)
+	expect_equal(_read_graph(path).nodes[via].edgar_layer, 0.0)
 	view.undo()
 	view.document.remove_rooms([via])
 	expect(view.save_current_graph())
-	expect_empty(Importer.import_external(path).get_meta("edges"))
+	expect_empty(_read_graph(path).edges)
 	view.undo()
 	expect(view.save_current_graph())
 	view.graph_resource = null
 	view.forget_graph(path)
-	var restored := Importer.import_external(path)
+	var restored := _read_graph(path)
 	restored.take_over_path(path)
 	view.graph_resource = restored
 	expect_empty(view._selected())

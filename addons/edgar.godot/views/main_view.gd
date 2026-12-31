@@ -121,8 +121,8 @@ func _apply_theme() -> void:
 	_applying_theme = false
 
 
-func open_resource(resource: Resource) -> void:
-	if not resource or not resource.has_meta("is_edgar_graph"):
+func open_resource(resource: EdgarGraphResource) -> void:
+	if not resource:
 		return
 	graph_view.graph_resource = resource
 	if graph_view.graph_resource != resource:
@@ -262,11 +262,10 @@ func _on_filesystem_changed() -> void:
 	_close_files(open_files.filter(func(path): return not FileAccess.file_exists(path)))
 
 
-func _load_graph(path: String) -> Resource:
+func _load_graph(path: String) -> EdgarGraphResource:
 	if not FileAccess.file_exists(path):
 		return null
-	var resource := load(path)
-	return resource if resource and resource.has_meta("is_edgar_graph") else null
+	return ResourceLoader.load(path, "EdgarGraphResource") as EdgarGraphResource
 
 
 func _edit_graph(path: String) -> void:
@@ -276,20 +275,11 @@ func _edit_graph(path: String) -> void:
 
 
 func _create_empty_file(path: String) -> void:
-	var empty_graph := {
-		"nodes": {},
-		"edges": [],
-		"layers": [],
-		"layer_names": ["Layer 1"]
-	}
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if not file:
-		push_error("Edgar: cannot create graph at " + path)
+	var error := ResourceSaver.save(EdgarGraphResource.new(), path)
+	if error != OK:
+		push_error("Edgar: cannot create graph at %s (%s)" % [path, error_string(error)])
 		return
-	file.store_string(JSON.stringify(empty_graph, "\t"))
-	file.close()
-	EditorInterface.get_resource_filesystem().scan()
-	await EditorInterface.get_resource_filesystem().filesystem_changed
+	EditorInterface.get_resource_filesystem().update_file(path)
 	_edit_graph(path)
 
 

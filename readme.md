@@ -36,7 +36,19 @@ Get Edgar.Godot from the Godot Asset Library ([GDScript](https://godotengine.org
 
 The GDScript edition runs in standard Godot. For C#, build the project in Godot .NET first. Enable **Edgar.Godot** in **Project Settings → Plugins**. The optional [C++ kernel](https://github.com/RickyYCheng/Edgar.GDExtension) builds separately.
 
+## Upgrading existing graphs
+
+Edgar now reads and writes `.edgar-graph` as a Godot resource. For projects that still have `.edgar-graph.import` files, close the editor and run this once from the project directory after updating the plugin.
+
+```sh
+godot --headless --script res://addons/edgar.godot/editor/internal/migrate_graphs.gd
+```
+
+The command moves the original UID into a `.edgar-graph.uid` file, verifies it and removes only the corresponding old importer sidecar. It leaves the graph JSON untouched. Commit the sidecar changes with your project. If a conflicting UID is reported, check both files before retrying.
+
 ## Graph editor
+
+Create an **EdgarGraphResource** in the FileSystem dock or choose **New** in Edgar. Open the `.edgar-graph` file to edit its rooms and templates. The Inspector exposes room spacing and template repetition. The editor saves directly to the JSON source, which you can also `load` or `preload` in GDScript. No separate JSON plugin is required.
 
 Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/shared/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
 

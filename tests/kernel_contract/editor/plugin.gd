@@ -1,16 +1,90 @@
+# SPDX-FileCopyrightText: 2026 RickyYCheng
+# SPDX-License-Identifier: MIT
+
 @tool
 extends EditorPlugin
-## Test-only entry. Avoid referencing project classes until the initial scan is complete.
+## Copied only into a disposable editor host. Wait for the real class scan.
+
+const GRAPH_PATH := "res://contract.edgar-graph"
+var _checks := 0
+var _failures := 0
+
 
 func _process(_delta: float) -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or args[0] not in ["write", "reopen"]:
+		set_process(false)
+		return
 	if EditorInterface.get_resource_filesystem().is_scanning():
 		return
-	var pending := [&"EdgarGodotGenerator", &"EdgarRenderer2D", &"EdgarGodot"]
+	var pending := [&"EdgarGodotGenerator", &"EdgarRenderer2D", &"EdgarGodot", &"EdgarGraphResource"]
 	for entry in ProjectSettings.get_global_class_list():
 		pending.erase(StringName(entry["class"]))
 	if not pending.is_empty():
 		return
 	set_process(false)
+	await _frames(5)
 	var runner := load("res://addons/edgar_editor_contract/verify.gd") as GDScript
-	if not Engine.is_editor_hint() or not runner or not runner.call(&"check"):
-		push_error("FAIL: editor generation contract")
+	_check(Engine.is_editor_hint() and runner and runner.call(&"check"), "editor generation")
+	await _check_graph(args[0] == "write")
+	print("Editor contract ", args[0], " checks=", _checks, " failures=", _failures)
+	# Let the editor finish its own shutdown with --quit-after. The host
+	# requires the completion marker above as well as a successful exit.
+
+
+func _check_graph(create: bool) -> void:
+	var files := EditorInterface.get_resource_filesystem()
+	var graph_script := load("res://addons/edgar.godot/graph/edgar_graph_resource.gd") as GDScript
+	var graph: Resource = graph_script.new()
+	var extensions := ResourceSaver.get_recognized_extensions(graph)
+	_check(extensions[0] == "edgar-graph" and extensions.count("edgar-graph") == 1, "one default graph saver")
+	_check("edgar-graph" not in ResourceSaver.get_recognized_extensions(Resource.new()), "ordinary resources unchanged")
+	if create:
+		if not _check(not FileAccess.file_exists(GRAPH_PATH), "unused fixture path"):
+			return
+		_check(ResourceSaver.save(graph, GRAPH_PATH) == OK, "save new graph")
+		files.update_file(GRAPH_PATH)
+		await _frames(4)
+	if not _check(files.get_file_type(GRAPH_PATH) == "Resource", "indexed as a Resource"):
+		return
+	graph = load(GRAPH_PATH)
+	if not _check(graph and graph.get_script() == graph_script, "load actual graph class"):
+		return
+	_check(ResourceLoader.get_resource_uid(GRAPH_PATH) != ResourceUID.INVALID_ID, "native UID")
+	_check(not FileAccess.file_exists(GRAPH_PATH + ".import"), "no importer")
+	EditorInterface.edit_resource(graph)
+	await _frames(8)
+	var ui := EditorInterface.get_inspector()
+	_check(ui.get_edited_object() == graph, "Inspector object")
+	var rows := {}
+	for row: EditorProperty in ui.find_children("*", "EditorProperty", true, false):
+		if row.get_edited_object() == graph:
+			rows[String(row.get_edited_property())] = row
+	for field in ["minimum_room_distance", "room_template_repeat_mode_default", "room_template_repeat_mode_override"]:
+		if not _check(rows.has(field), "Inspector field " + field):
+			return
+	_check(not rows.has("nodes") and not rows.has("_extra"), "graph data belongs to the canvas")
+	if create:
+		var property: EditorProperty = rows.minimum_room_distance
+		property.emit_changed(&"minimum_room_distance", 9)
+		await _frames(3)
+		_check(graph.get("minimum_room_distance") == 9, "Inspector applied edit")
+		_check(ResourceSaver.save(graph) == OK, "save existing graph")
+	_check(graph.get("minimum_room_distance") == 9, "Inspector value after save or restart")
+	var document: Variant = JSON.parse_string(FileAccess.get_file_as_string(GRAPH_PATH))
+	_check(document is Dictionary and document.get("minimum_room_distance") == 9, "one JSON source")
+	EditorInterface.inspect_object(null)
+	await _frames(2)
+
+
+func _frames(count: int) -> void:
+	for index in count:
+		await get_tree().process_frame
+
+
+func _check(ok: bool, label: String) -> bool:
+	_checks += 1
+	if not ok:
+		_failures += 1
+		push_error("FAIL: " + label)
+	return ok

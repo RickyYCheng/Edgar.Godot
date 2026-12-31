@@ -51,7 +51,7 @@ static func _exercise(renderer: EdgarRenderer2D, level: EdgarGraphResource, id: 
 	if direct:
 		var expected := direct.generate_layout_with_seed_injection(123)
 		for room in expected.get("rooms", []):
-			var metadata: Dictionary = level.get_meta("nodes")[room.room]
+			var metadata: Dictionary = level.nodes[room.room]
 			room.edgar_layer = metadata.edgar_layer
 			room.is_pivot = metadata.is_pivot
 		_expect(not expected.is_empty() and first == expected, "seed forwarded " + id)
@@ -105,7 +105,7 @@ static func _recovery(level: EdgarGraphResource, id: StringName) -> void:
 	var anchor := renderer.anchor_offset
 	print("Expected rejection of graph without layers on assignment and generation")
 	var broken := level.duplicate(true) as EdgarGraphResource
-	broken.set_meta("layers", [])
+	broken.layers = []
 	renderer.level = broken
 	_expect(renderer.generate_layout().is_empty(), "failed request returns an empty result")
 	_expect(renderer.generator == null and old != null and old.get_backend() == id, "no stale generator")

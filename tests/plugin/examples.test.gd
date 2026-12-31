@@ -40,7 +40,7 @@ func _check_dependencies(scene: String, directory: String) -> void:
 				continue
 			expect(target.begins_with(directory) or target.begins_with("res://examples/shared/"),
 					"%s requires %s through %s" % [scene, target, path])
-			if target.get_extension() in ["tscn", "gd", "tres"]:
+			if target.get_extension() in ["tscn", "gd", "tres", "edgar-graph"]:
 				pending.append(target)
 
 

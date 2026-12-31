@@ -6,21 +6,17 @@ extends RefCounted
 
 ## One edit history per open graph. History owns the state, never the view.
 ## Changed records are replaced so untouched rooms and templates can be shared
-## across steps without exposing the history to mutable Resource metadata.
+## across steps without exposing the history to mutable Resource fields.
 class State:
 	var data: Dictionary
 
 
 const CorridorProjection := preload("corridor_projection.gd")
-const DEFAULTS := {
-	"nodes": {}, "edges": [], "layers": [], "layer_names": [],
-	"minimum_room_distance": 0,
-	"room_template_repeat_mode_default": 2,
-	"room_template_repeat_mode_override": -1,
-}
+const GraphFile := preload("../../graph/internal/graph_file.gd")
+const OPTIONS := ["minimum_room_distance", "room_template_repeat_mode_default", "room_template_repeat_mode_override"]
 
 var history := UndoRedo.new()
-# Reimport can strip the old resource's path before the editor switches instances.
+# A file move can clear the old resource's path before the editor switches instances.
 var path: String
 var data: Dictionary:
 	get:
@@ -29,19 +25,21 @@ var data: Dictionary:
 var _state := State.new()
 var _saved: Dictionary
 var _source_text := ""
+var _seen_options: Dictionary
 
 
-func _init(resource: Resource) -> void:
+func _init(resource: EdgarGraphResource) -> void:
 	history.max_steps = 100
-	_saved = _read(resource)
+	_reset(resource)
+
+
+func _reset(resource: EdgarGraphResource) -> void:
+	_saved = _fields(resource).duplicate(true)
+	_seen_options = _options(resource)
 	_state.data = _saved
 	path = resource.resource_path
-	if path.ends_with(".edgar-graph") and FileAccess.file_exists(path):
-		# Edit in file order, even when Godot loaded a sorted .tres dictionary.
+	if GraphFile.project_path(path) and FileAccess.file_exists(path):
 		_source_text = FileAccess.get_file_as_string(path)
-		var source: Variant = JSON.parse_string(_source_text)
-		if source is Dictionary and source.get("nodes") is Dictionary:
-			_saved.nodes = _ordered_nodes(source.nodes)
 
 
 func _notification(what: int) -> void:
@@ -50,83 +48,95 @@ func _notification(what: int) -> void:
 		history.free()
 
 
-static func _read(resource: Resource) -> Dictionary:
+static func _fields(resource: EdgarGraphResource) -> Dictionary:
+	var fields := {}
+	for field in GraphFile.FIELDS:
+		fields[field] = resource.get(field)
+	return fields
+
+
+static func _options(resource: EdgarGraphResource) -> Dictionary:
 	var result := {}
-	for key in DEFAULTS:
-		result[key] = resource.get_meta(key, DEFAULTS[key])
-	result = result.duplicate(true)
-	for edge in result.edges:
-		edge.from_node = String(edge.from_node)
-		edge.to_node = String(edge.to_node)
-	while result.layer_names.size() < maxi(1, result.layers.size()):
-		result.layer_names.append("Layer %d" % (result.layer_names.size() + 1))
+	for key in OPTIONS:
+		result[key] = resource.get(key)
 	return result
 
 
-func matches(resource: Resource) -> bool:
-	return _saved == _read(resource)
+func matches(resource: EdgarGraphResource) -> bool:
+	return _saved == _fields(resource)
 
 
-func save(resource: Resource) -> String:
+func is_dirty() -> bool:
+	return not is_same(data, _saved) and data != _saved
+
+
+# An Inspector change can arrive while the canvas has unsaved room edits.
+# Include it in the draft so saving the canvas cannot revert the Inspector.
+func resource_changed(resource: EdgarGraphResource) -> void:
+	var incoming := _fields(resource)
+	for key in ["nodes", "edges", "layers", "layer_names"]:
+		if incoming[key] != _saved[key]:
+			if not is_dirty():
+				_reset(resource)
+				history.clear_history()
+			return
+	var options := {}
+	for key in OPTIONS:
+		if incoming[key] != _seen_options[key]:
+			options[key] = incoming[key]
+	_seen_options = _options(resource)
+	if not options.is_empty():
+		_commit("Change graph settings", options)
+
+
+func save(resource: EdgarGraphResource) -> String:
 	if not resource.resource_path.is_empty():
 		path = resource.resource_path
-	if is_same(data, _saved) or data == _saved:
+	if not is_dirty():
 		return ""
+	var snapshot := resource.get_edgar_graph_data()
 	if not path.is_empty():
-		var issue := _write_file()
-		if not issue.is_empty():
-			return issue
+		if not GraphFile.project_path(path) or not FileAccess.file_exists(path):
+			return "Cannot save missing graph " + path
+		var text := FileAccess.get_file_as_string(path)
+		if text != _source_text:
+			var source := GraphFile.read(path)
+			if source.is_empty() or not _same_graph(source, resource):
+				return "%s changed on disk. Undo the local edits or restore the original file before saving." % path
+			# Keep extension fields added, removed or changed by another tool.
+			snapshot = source
+	snapshot.merge(data, true)
+	# Do not change the cached resource or advance the save point on failure.
+	var staged := EdgarGraphResource.from_dictionary(snapshot)
+	if not staged:
+		return "Invalid graph " + path
+	if not path.is_empty():
+		var error := ResourceSaver.save(staged, path)
+		if error != OK:
+			return "Could not save %s (%s)" % [path, error_string(error)]
+		_source_text = FileAccess.get_file_as_string(path)
 	_saved = data
-	var snapshot := data.duplicate(true)
-	if not path.is_empty():
-		snapshot.nodes.sort() # Match the .tres used after reimport.
-	for field in snapshot:
-		resource.set_meta(field, snapshot[field])
-	resource.emit_changed()
+	_seen_options = _options(staged)
+	if snapshot != resource.get_edgar_graph_data():
+		resource.replace_data(snapshot)
 	return ""
 
 
-func _write_file() -> String:
-	if not path.ends_with(".edgar-graph") or not FileAccess.file_exists(path):
-		return "Cannot save missing graph " + path
-	var text := FileAccess.get_file_as_string(path)
-	var source: Variant = JSON.parse_string(text)
-	if not source is Dictionary or not source.get("nodes") is Dictionary:
-		return "Could not read " + path
-	# A local rename combined with an external edge edit can leave dangling
-	# references. Preserve unrelated extension fields and ignore formatting.
-	if text != _source_text and not _same_graph(source):
-		return "%s changed on disk. Undo the local edits or restore the original file before saving." % path
-	for field in data:
-		if data[field] != _saved[field]:
-			source[field] = data[field]
-	var encoded := JSON.stringify(source, "\t", false) + "\n"
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if not file or not file.store_string(encoded):
-		return "Could not save " + path
-	file.close()
-	_source_text = encoded
-	return ""
-
-
-func _same_graph(current: Dictionary) -> bool:
-	var previous: Variant = JSON.parse_string(_source_text)
-	if not previous is Dictionary:
+func _same_graph(current: Dictionary, resource: EdgarGraphResource) -> bool:
+	var original: Variant = JSON.parse_string(_source_text)
+	if not original is Dictionary:
 		return false
-	for key in DEFAULTS:
-		if previous.has(key) != current.has(key) or typeof(previous.get(key)) != typeof(current.get(key)) \
-				or previous.get(key) != current.get(key):
+	var previous := EdgarGraphResource.from_dictionary(original)
+	var incoming := EdgarGraphResource.from_dictionary(current)
+	if not previous or not incoming:
+		return false
+	for key in GraphFile.FIELDS:
+		var value: Variant = incoming.get(key)
+		if key in OPTIONS and value == data[key] and value == resource.get(key):
+			continue
+		if previous.get(key) != value:
 			return false
 	return true
-
-
-func _ordered_nodes(original: Dictionary) -> Dictionary:
-	var result := {}
-	for key in original:
-		if data.nodes.has(key):
-			result[key] = data.nodes[key]
-	result.merge(data.nodes)
-	return result
 
 
 func _commit(label: String, changes: Dictionary) -> void:
