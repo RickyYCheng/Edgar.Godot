@@ -19,15 +19,17 @@ func _handles_type(type: StringName) -> bool:
 
 
 func _recognize_path(path: String, type: StringName) -> bool:
-	return GraphFile.project_path(path) and _handles_type(type)
+	# GDExtension discovery reloads scripts while the editor probes other files.
+	# Reject unrelated paths before calling into the graph script being reloaded.
+	return path.ends_with("." + GraphFile.EXTENSION) and _handles_type(type) and GraphFile.project_path(path)
 
 
 func _get_resource_type(path: String) -> String:
-	return "Resource" if GraphFile.project_path(path) else ""
+	return "Resource" if _recognize_path(path, &"") else ""
 
 
 func _get_resource_script_class(path: String) -> String:
-	return "EdgarGraphResource" if GraphFile.project_path(path) else ""
+	return "EdgarGraphResource" if _recognize_path(path, &"") else ""
 
 
 func _load(path: String, original_path: String, _use_sub_threads: bool, _cache_mode: int) -> Variant:

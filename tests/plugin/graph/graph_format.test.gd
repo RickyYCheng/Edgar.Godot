@@ -127,6 +127,19 @@ func test_invalid_save_and_replace_do_not_destroy_an_existing_graph() -> void:
 	expect_equal(FileAccess.get_file_as_string(_path), original)
 
 
+func test_type_queries_only_claim_project_graphs_during_script_discovery() -> void:
+	var loader := EdgarGraphFormatLoader.new()
+	for path in ["res://graph_document.gd", "res://room.edgar-graph.gd", "res://Generator.cs",
+			"res://edgar.gdextension", "user://room.edgar-graph", "res://../room.edgar-graph"]:
+		expect_not(loader._recognize_path(path, &""), path)
+		expect_equal(loader._get_resource_type(path), "")
+		expect_equal(loader._get_resource_script_class(path), "")
+	expect(loader._recognize_path(_path, &"EdgarGraphResource"))
+	expect_not(loader._recognize_path(_path, &"PackedScene"))
+	expect_equal(loader._get_resource_type(_path), "Resource")
+	expect_equal(loader._get_resource_script_class(_path), "EdgarGraphResource")
+
+
 func test_format_boundary_rejects_external_paths_script_references_and_nested_corruption() -> void:
 	var loader := EdgarGraphFormatLoader.new()
 	var saver := EdgarGraphFormatSaver.new()
