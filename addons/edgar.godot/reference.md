@@ -79,9 +79,9 @@ In [Room by Room](../../examples/streaming/room_by_room.tscn), edit **Stream Con
 Assign a **Payload Scene** on `EdgarLoadableRenderer2D`. Its root or descendants must include a TileMapLayer. Optional root metadata `tile_map_layers` selects layers by relative NodePath. **Bounds** and both margins use local pixels. The unload margin adds distance only while loaded.
 
 - **Target** checks any live **Target** or member of **Targets**. **Viewport** follows the canvas camera. **Preload Margin** expands player points or the primary viewport.
-- Any mode can add **Include Viewport** or an **Activation Area**. Keep the Area2D outside the payload so it can detect bodies or areas while the room is unloaded. Use its collision mask and shapes to control coverage.
+- Enable **Include Viewport** in **Target** or **Manual** to keep the camera frame loaded. Every mode accepts an **Activation Area**. Keep the Area2D outside the payload so it can detect bodies or areas while the room is unloaded. Use its collision mask and shapes to control coverage.
 - In **Manual**, call `refresh_for_positions(global_points)` on each simulation update. Supply all relevant players on the server and only local ones on each client. Optional world rectangles in the second argument use their own extents. Camera and area checks keep using the latest sample across automatic unloads. An empty sample or explicit `unload_content()` clears it.
-- **Unload Delay** starts after the last match and cancels on return. Game time follows pause and time scale. Real time uses a monotonic clock and catches up on resume. Manual time advances only with `advance_unload(seconds)`. Explicit `unload_content()` always releases immediately.
+- A positive **Unload Delay** reveals **Unload Clock**. The delay starts after the last match and cancels on return. Game time follows pause and time scale. Real time uses a monotonic clock and catches up on resume. Manual time advances only with `advance_unload(seconds)`. Explicit `unload_content()` always releases immediately.
 
 By default any hit keeps a room loaded. Set `interest_policy` or override `accepts_interest(hits)` to combine the flags and game state. Call `refresh_streaming()` when that state changes between events. Override `wants_content()` to replace automatic checks entirely.
 
@@ -127,7 +127,14 @@ With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/cl
 
 ## Fog
 
-Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing an observer or its view dims its last pass. Later updates from other sources are preserved. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing an observer or its view dims its last pass. Later updates from other sources are preserved. In **Cell Sight**, **Vision Radius** counts grid cells. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+
+For a generated map, set `blocker_query` to the same function you pass to `EdgarFogGrid.reveal_sight`. It receives a grid cell and returns `true` for a wall. The observer checks sampled cells at **Blocker Refresh Interval**. Set the interval to zero for static walls. Clear the query with `Callable()` to resume using the layer.
+
+```gdscript
+var walls := {Vector2i(4, 2): true, Vector2i(4, 3): true}
+fog.blocker_query = func(cell: Vector2i) -> bool: return walls.has(cell)
+```
 
 For multiple observers leave **Observer** empty. Use one synchronous pass per turn so the minimap and delta sender see the whole team together.
 
@@ -143,7 +150,7 @@ Use `grid.paint_circle(cell, radius)` for unobstructed sight. `field.state_at(ce
 
 In Lantern Light and Two Wicks, [TeamSight](../../examples/shared/dungeon/team_sight.gd) owns the field. **World/Fog** and **Minimap/Veil** are independent views. Keep **FogSync** for shared history, or remove it on both peers to compute sight locally from replicated player positions. Local history starts when the guest joins.
 
-For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. [The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
+For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. Wall edits leave the trail intact. Switching modes starts a new pass and retains the settings for both modes. [The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
 
 Use `EdgarFogBrush` without a node to map arbitrary coordinates to a mask. Choose its resolution independently of the level. For a team, start one pass and paint each player's motion and sight.
 
@@ -175,7 +182,7 @@ reader.bind_field(local_field, generation, false)
 
 **Send Deltas** keeps the last published masks on the sender, using one bit per cell for exploration and another for optional visibility. Unchanged passes send nothing. With **Compress** enabled, sparse edits use absolute cell states and dense edits can use compressed rectangles. Disable **Send Deltas** for full snapshots without a comparison copy.
 
-**On Change** batches edits per frame. **Interval** limits frequency in game seconds. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. **Max Bytes Per Second** paces packets in real time. Zero sends immediately. The budget allows one initial packet and up to 100 ms of catch-up.
+**On Change** batches edits per frame. Choose **Interval** to set the time between updates in game seconds. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. **Max Bytes Per Second** paces packets in real time. Zero sends immediately. The budget allows one initial packet and up to 100 ms of catch-up.
 
 Call `flush()` or `snapshot_packets()` after `batch_update` returns. During the update they return zero or an empty array. `flush()` returns the framed size of a new revision. While `transmitting` is true, another request returns zero and coalesces edits until the current transfer finishes. Even in manual mode, let the node process to drain a paced transfer. The `published` signal reports the revision, packet count and bytes before transport overhead.
 

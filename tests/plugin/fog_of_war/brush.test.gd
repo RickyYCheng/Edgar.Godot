@@ -126,6 +126,41 @@ func test_radius_observer_sweeps_memory_only_and_breaks_on_teleport() -> void:
 	view.free()
 
 
+func test_cell_options_and_repeated_assignments_do_not_break_a_radius_stroke() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.tile_size = 10
+	view.width = 200
+	view.height = 10
+	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view.brush_radius = 1.0
+	var walls := TileMapLayer.new()
+	var eye := Node2D.new()
+	view.add_child(walls)
+	view.add_child(eye)
+	view.blocker_layer = walls
+	view.observer = eye
+	eye.position = Vector2(5, 5)
+	Vest.get_tree().root.add_child(view)
+	view._process(0)
+	for change in [
+		func(): walls.changed.emit(),
+		func(): view.blocker_property = &"wall",
+		func(): view.vision_radius = 2,
+		func(): view.blocker_layer = null,
+		func(): view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS,
+		func(): view.observer = eye,
+		func(): view.brush_radius = 1.0,
+		func(): view.dim_explored = true,
+	]:
+		change.call()
+		eye.position.x += 20
+		view._process(0)
+		expect_equal(view.brush.state_at(eye.position - Vector2(10, 0)), State.EXPLORED)
+		expect_equal(view.brush.state_at(eye.position), State.VISIBLE)
+	view.free()
+
+
 func test_continuous_trail_replays_over_fragmented_updates_and_save_restore() -> void:
 	var field := EdgarFogGrid.new(Vector2i(243, 85))
 	var brush := EdgarFogBrush.new(field, Rect2(-1920, -600, 3840, 1200))

@@ -36,6 +36,8 @@ var _extent := Vector2i(1152, 648)
 ## Leave empty when managing visibility passes for multiple observers.
 @export var observer: Node2D:
 	set(value):
+		if observer == value:
+			return
 		observer = value
 		var active := is_instance_valid(observer)
 		set_process(not Engine.is_editor_hint() and active)
@@ -47,38 +49,59 @@ var _extent := Vector2i(1152, 648)
 ## continuous position in this view's local pixels, independent of TileMap cells.
 @export var observer_mode := ObserverMode.CELL_SIGHT:
 	set(value):
+		if observer_mode == value:
+			return
 		observer_mode = value
+		_watch_walls(is_inside_tree())
 		_forget_observer()
+		notify_property_list_changed()
 @export_range(0, 4096, 0.25, "or_greater", "suffix:px") var brush_radius := 120.0:
 	set(value):
-		brush_radius = maxf(value, 0.0) if is_finite(value) else 0.0
-		_forget_observer()
+		value = maxf(value, 0.0) if is_finite(value) else 0.0
+		if brush_radius != value:
+			brush_radius = value
+			_last_point = Vector2.INF
 ## Bridge motion up to this distance. Longer jumps start a new stroke.
 @export_range(0, 4096, 1, "or_greater", "suffix:px") var sweep_limit := 256.0
 @export_range(0, 256, 1, "or_greater") var vision_radius := 5:
 	set(value):
-		vision_radius = maxi(0, value)
-		_forget_observer()
+		value = maxi(0, value)
+		if vision_radius != value:
+			vision_radius = value
+			_last_cell = Vector2i.MAX
 @export var dim_explored := true:
 	set(value):
-		dim_explored = value
-		_forget_observer()
+		if dim_explored != value:
+			dim_explored = value
+			_forget_observer()
 ## Optional. Any painted cell on the wall layer blocks sight by default.
 @export var blocker_layer: TileMapLayer:
 	set(value):
-		if is_instance_valid(blocker_layer) and blocker_layer.changed.is_connected(_walls_changed):
-			blocker_layer.changed.disconnect(_walls_changed)
+		if blocker_layer == value:
+			return
+		_watch_walls(false)
 		blocker_layer = value
-		if blocker_layer and is_inside_tree():
-			blocker_layer.changed.connect(_walls_changed)
+		_watch_walls(is_inside_tree())
 		_walls_changed()
 ## Set to a Boolean TileSet custom data layer to only block selected tiles.
 @export var blocker_property: StringName:
 	set(value):
-		blocker_property = value
-		_walls_changed()
+		if blocker_property != value:
+			blocker_property = value
+			_walls_changed()
 ## Poll only cells consulted by the last pass. Set to zero for static walls.
 @export_range(0, 5, 0.05, "suffix:s") var blocker_refresh_interval := 0.15
+
+## Optional (cell: Vector2i) -> bool query for Cell Sight, as in EdgarFogGrid.reveal_sight.
+## Overrides the layer while valid. Assign Callable() to use the layer again.
+var blocker_query: Callable:
+	set(value):
+		if blocker_query == value:
+			return
+		blocker_query = value
+		_last_cell = Vector2i.MAX
+		_watch_walls(is_inside_tree())
+		notify_property_list_changed()
 
 @export_group("Ink")
 ## Number of source cells represented by one displayed fog sample. Gameplay
@@ -160,10 +183,22 @@ var _samples: Dictionary[Vector2i, bool] = {}
 var _elapsed := 0.0
 
 
+func _validate_property(property: Dictionary) -> void:
+	match property.name:
+		&"brush_radius", &"sweep_limit":
+			if observer_mode != ObserverMode.RADIUS:
+				property.usage &= ~PROPERTY_USAGE_EDITOR
+		&"vision_radius", &"blocker_refresh_interval":
+			if observer_mode == ObserverMode.RADIUS:
+				property.usage &= ~PROPERTY_USAGE_EDITOR
+		&"blocker_layer", &"blocker_property":
+			if not _uses_layer():
+				property.usage &= ~PROPERTY_USAGE_EDITOR
+
+
 func _enter_tree() -> void:
-	if is_instance_valid(blocker_layer) and not blocker_layer.changed.is_connected(_walls_changed):
-		blocker_layer.changed.connect(_walls_changed)
-	_walls_changed()
+	_watch_walls(true)
+	_forget_observer()
 	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
 	_apply_filter()
 	queue_redraw()
@@ -175,8 +210,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(blocker_layer) and blocker_layer.changed.is_connected(_walls_changed):
-		blocker_layer.changed.disconnect(_walls_changed)
+	_watch_walls(false)
 	set_process(false)
 	_end_observer_pass()
 
@@ -206,8 +240,11 @@ func _update_observer(delta: float, force: bool) -> void:
 		if force or point != _last_point:
 			_reveal_radius(point, not force)
 		return
+	# A bound method becomes invalid when its owner is freed.
+	if not blocker_query.is_null() and not blocker_query.is_valid():
+		blocker_query = Callable()
 	var cell := local_to_grid(point)
-	var walls := _has_walls()
+	var walls := not blocker_query.is_null() or _has_walls()
 	if not force and cell == _last_cell and _with_walls == walls:
 		# TileMapLayer.changed does not cover individual runtime cell edits.
 		if not walls or blocker_refresh_interval <= 0:
@@ -227,7 +264,7 @@ func _update_observer(delta: float, force: bool) -> void:
 
 func _samples_changed() -> bool:
 	for cell in _samples:
-		if _samples[cell] != blocks_sight(cell):
+		if _samples[cell] != _query_blocker(cell):
 			return true
 	return false
 
@@ -242,6 +279,7 @@ func _has_walls() -> bool:
 func _forget_observer() -> void:
 	_last_cell = Vector2i.MAX
 	_last_point = Vector2.INF
+	_samples.clear()
 
 
 # A team update or a restore can take over this same field, even from a
@@ -254,7 +292,6 @@ func _take_observer_pass() -> EdgarFogGrid:
 
 func _end_observer_pass() -> void:
 	_forget_observer()
-	_samples.clear()
 	var previous := _take_observer_pass()
 	if previous:
 		previous.begin_visibility_pass()
@@ -290,15 +327,35 @@ func _paint_sight(grid: EdgarFogGrid) -> void:
 
 func _sample_wall(cell: Vector2i) -> bool:
 	if not _samples.has(cell):
-		_samples[cell] = blocks_sight(cell)
+		_samples[cell] = _query_blocker(cell)
 	return _samples[cell]
 
 
+func _query_blocker(cell: Vector2i) -> bool:
+	return blocker_query.call(cell) if blocker_query.is_valid() else blocks_sight(cell)
+
+
+func _uses_layer() -> bool:
+	return observer_mode == ObserverMode.CELL_SIGHT and blocker_query.is_null()
+
+
+func _watch_walls(enabled: bool) -> void:
+	if not is_instance_valid(blocker_layer):
+		return
+	var watching := blocker_layer.changed.is_connected(_walls_changed)
+	if enabled and _uses_layer():
+		if not watching:
+			blocker_layer.changed.connect(_walls_changed)
+	elif watching:
+		blocker_layer.changed.disconnect(_walls_changed)
+
+
 func _walls_changed() -> void:
-	_forget_observer()
+	if _uses_layer():
+		_last_cell = Vector2i.MAX
 
 
-## Override to customize the automatic observer's wall test.
+## Override to customize the wall test on a valid blocker layer.
 func blocks_sight(cell: Vector2i) -> bool:
 	if not is_instance_valid(blocker_layer) or not blocker_layer.tile_set:
 		return false

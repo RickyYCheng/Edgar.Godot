@@ -18,7 +18,8 @@ func _process(_delta: float) -> void:
 		return
 	if EditorInterface.get_resource_filesystem().is_scanning():
 		return
-	var pending := [&"EdgarGodotGenerator", &"EdgarRenderer2D", &"EdgarGodot", &"EdgarGraphResource"]
+	var pending := [&"EdgarGodotGenerator", &"EdgarRenderer2D", &"EdgarGodot", &"EdgarGraphResource",
+		&"EdgarFogOfWar2D", &"EdgarFogSync", &"EdgarLoadableRenderer2D"]
 	for entry in ProjectSettings.get_global_class_list():
 		pending.erase(StringName(entry["class"]))
 	if not pending.is_empty():
@@ -28,6 +29,9 @@ func _process(_delta: float) -> void:
 	var runner := load("res://addons/edgar_editor_contract/verify.gd") as GDScript
 	_check(Engine.is_editor_hint() and runner and runner.call(&"check"), "editor generation")
 	_check_template(args[0] == "write")
+	var modes := load("res://addons/edgar_editor_contract/inspect_modes.gd") as GDScript
+	if _check(modes and modes.can_instantiate(), "load Inspector checks"):
+		await modes.new().run(args[0] == "write", _check, _frames)
 	await _check_graph(args[0] == "write")
 	print("Editor contract ", args[0], " checks=", _checks, " failures=", _failures)
 	# Let the editor finish its own shutdown with --quit-after. The host

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
+@tool
 class_name EdgarFogSync
 extends Node
 ## A single authoritative field and its readers. Route packet_ready over an
@@ -36,6 +37,7 @@ const MAX_FRAME := FogPackets.MAX_FRAME
 		if timing == value:
 			return
 		timing = value
+		notify_property_list_changed()
 		_elapsed = 0.0
 		_update_clock()
 		schedule_changed.emit()
@@ -104,6 +106,11 @@ func _init() -> void:
 		codec.changed.connect(_request_full)
 
 
+func _validate_property(property: Dictionary) -> void:
+	if property.name == &"interval" and timing != Timing.INTERVAL:
+		property.usage &= ~PROPERTY_USAGE_EDITOR
+
+
 func _ready() -> void:
 	_update_clock()
 
@@ -151,7 +158,8 @@ func _mark(areas: Array[Rect2i], generation: int) -> void:
 
 
 func _update_clock() -> void:
-	set_process(_outgoing != null or _requested or (pending and timing != Timing.MANUAL))
+	var active := _outgoing != null or _requested or (pending and timing != Timing.MANUAL)
+	set_process(not Engine.is_editor_hint() and active)
 
 
 func _process(delta: float) -> void:

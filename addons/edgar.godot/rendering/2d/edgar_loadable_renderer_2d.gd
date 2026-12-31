@@ -41,9 +41,11 @@ signal load_failed(reason: String)
 @export_group("Streaming")
 @export var stream_mode := StreamMode.MANUAL:
 	set(value):
-		if stream_mode != value:
-			_set_manual_hits(0)
+		if stream_mode == value:
+			return
+		_set_manual_hits(0)
 		stream_mode = value
+		notify_property_list_changed()
 		_update_processing()
 		queue_redraw()
 		update_configuration_warnings()
@@ -71,8 +73,12 @@ signal load_failed(reason: String)
 ## Protect the camera frame independently of player distance.
 @export var include_viewport := false:
 	set(value):
+		if include_viewport == value:
+			return
 		include_viewport = value
-		_check_sources_changed()
+		if stream_mode != StreamMode.VIEWPORT:
+			_check_sources_changed()
+			update_configuration_warnings()
 ## A persistent trigger outside the payload. Compose collision shapes or
 ## polygons on the Area2D. Its mask selects bodies and other areas.
 @export var activation_area: Area2D:
@@ -80,13 +86,17 @@ signal load_failed(reason: String)
 		if is_inside_tree():
 			_watch_area(false)
 		activation_area = value
+		update_configuration_warnings()
 		if is_inside_tree():
 			_watch_area(true)
 			_area_changed()
 ## Seconds without interest before release. Explicit unload_content() stays immediate.
 @export_range(0, 300, 0.1, "or_greater", "suffix:s") var unload_delay := 0.0:
 	set(value):
+		var delayed := unload_delay > 0.0
 		unload_delay = maxf(value, 0.0) if is_finite(value) else 0.0
+		if delayed != (unload_delay > 0.0):
+			notify_property_list_changed()
 		_update_processing()
 ## Game time follows pause and time scale. Real time includes pauses on resume.
 ## Manual uses only calls to advance_unload(), e.g. a server simulation step.
@@ -124,6 +134,19 @@ var _area_hit := false
 var _waiting := false
 var _elapsed := 0.0
 var _started := 0
+
+
+func _validate_property(property: Dictionary) -> void:
+	match property.name:
+		&"target", &"targets":
+			if stream_mode != StreamMode.TARGET:
+				property.usage &= ~PROPERTY_USAGE_EDITOR
+		&"include_viewport":
+			if stream_mode == StreamMode.VIEWPORT:
+				property.usage &= ~PROPERTY_USAGE_EDITOR
+		&"unload_clock":
+			if unload_delay <= 0.0:
+				property.usage &= ~PROPERTY_USAGE_EDITOR
 
 
 func _enter_tree() -> void:

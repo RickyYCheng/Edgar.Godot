@@ -84,6 +84,91 @@ func _clear(origin: Vector2i, target: Vector2i, walls: Dictionary) -> bool:
 	return true
 
 
+class WallMap extends Node:
+	var cells := {Vector2i(1, 0): true}
+	var calls := 0
+
+	func opaque(cell: Vector2i) -> bool:
+		calls += 1
+		return cells.has(cell)
+
+
+func test_custom_blocker_matches_a_grid_without_a_tile_layer_and_tracks_changes() -> void:
+	var map := WallMap.new()
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.tile_size = 10
+	view.width = 50
+	view.height = 10
+	var actor := Node2D.new()
+	view.add_child(actor)
+	actor.position = Vector2(5, 5)
+	view.observer = actor
+	view.blocker_query = map.opaque
+	Vest.get_tree().root.add_child(view)
+	view._process(0)
+	var grid := EdgarFogGrid.new(view.field.size)
+	grid.reveal_sight(Vector2i.ZERO, view.vision_radius, map.opaque)
+	expect_equal(view.field.snapshot(), grid.snapshot())
+	expect_equal(view.field.state_at(Vector2i(1, 0)), State.VISIBLE)
+	expect_equal(view.field.state_at(Vector2i(2, 0)), State.HIDDEN)
+	map.cells.clear()
+	view._process(view.blocker_refresh_interval)
+	expect_equal(view.field.state_at(Vector2i(2, 0)), State.VISIBLE)
+	map.cells[Vector2i(1, 0)] = true
+	view.refresh_observer()
+	expect_equal(view.field.state_at(Vector2i(2, 0)), State.EXPLORED)
+	var calls := map.calls
+	var walls := TileMapLayer.new()
+	view.add_child(walls)
+	view.blocker_layer = walls
+	view.blocker_property = &"opaque"
+	walls.changed.emit()
+	view._process(0)
+	expect_not(walls.changed.is_connected(view._walls_changed))
+	expect_equal(map.calls, calls)
+	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view.refresh_observer()
+	expect_equal(map.calls, calls)
+	view.free()
+	map.free()
+
+
+func test_clearing_or_losing_a_custom_blocker_restores_the_live_layer() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.tile_size = 16
+	view.width = 80
+	view.height = 16
+	view.blocker_refresh_interval = 0.0
+	var actor := Node2D.new()
+	view.add_child(actor)
+	actor.position = Vector2(8, 8)
+	view.observer = actor
+	var layer := TileMapLayer.new()
+	layer.tile_set = preload("res://examples/shared/old_tile_set.tres")
+	layer.set_cell(Vector2i(3, 0), 0, Vector2i.ZERO)
+	view.add_child(layer)
+	view.blocker_layer = layer
+	Vest.get_tree().root.add_child(view)
+	var map := WallMap.new()
+	for release in [false, true]:
+		view.blocker_query = map.opaque
+		view._process(0)
+		expect_not(layer.changed.is_connected(view._walls_changed))
+		expect_equal(view.field.state_at(Vector2i(2, 0)), State.EXPLORED if release else State.HIDDEN)
+		if release:
+			map.free()
+		else:
+			view.blocker_query = Callable()
+		view._process(0)
+		expect(layer.changed.is_connected(view._walls_changed))
+		expect_equal(view.field.state_at(Vector2i(2, 0)), State.VISIBLE)
+		expect_equal(view.field.state_at(Vector2i(3, 0)), State.VISIBLE)
+		expect_equal(view.field.state_at(Vector2i(4, 0)), State.HIDDEN)
+	view.free()
+
+
 func test_a_stationary_observer_reacts_to_edits_on_a_transformed_tile_layer() -> void:
 	var fog := EdgarFogOfWar2D.new()
 	fog.centered = false
@@ -319,6 +404,51 @@ func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> voi
 	expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
 	view.free()
 	actor.free()
+
+
+func test_switching_observer_mode_rebinds_walls_without_reusing_old_motion() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.centered = false
+	view.tile_size = 10
+	view.width = 100
+	view.height = 10
+	view.vision_radius = 0
+	view.brush_radius = 1.0
+	var eye := Node2D.new()
+	var walls := TileMapLayer.new()
+	var replacement := TileMapLayer.new()
+	for child in [eye, walls, replacement]:
+		view.add_child(child)
+	view.blocker_layer = walls
+	view.observer = eye
+	eye.position = Vector2(5, 5)
+	var root := Vest.get_tree().root
+	root.add_child(view)
+	view._process(0)
+	expect(walls.changed.is_connected(view._walls_changed))
+	view.field.paint_circle(Vector2i(9, 0), 0)
+	view.brush_radius = 2.0
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i(9, 0)), State.VISIBLE)
+	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	expect_not(walls.changed.is_connected(view._walls_changed))
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i(9, 0)), State.EXPLORED)
+	view.blocker_layer = replacement
+	root.remove_child(view)
+	root.add_child(view)
+	expect_not(replacement.changed.is_connected(view._walls_changed))
+	view._process(0)
+	view.observer_mode = EdgarFogOfWar2D.ObserverMode.CELL_SIGHT
+	expect(replacement.changed.is_connected(view._walls_changed))
+	expect_not(walls.changed.is_connected(view._walls_changed))
+	eye.position.x += 60
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i(6, 0)), State.VISIBLE)
+	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i(3, 0)), State.HIDDEN)
+	view.free()
 
 
 func test_view_reconnects_to_the_current_wall_layer_after_reentering() -> void:
