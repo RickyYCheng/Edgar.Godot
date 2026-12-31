@@ -14,13 +14,11 @@ const Palette := preload("../../internal/colors.gd")
 		if value is Color:
 			color = value
 
-var _palette: Palette
+var _palette: Palette = Palette.new(self, &"color", &"boundary_fill") if Engine.is_editor_hint() else null
 
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
-	if Engine.is_editor_hint():
-		_palette = Palette.new(self, &"color", &"boundary_fill")
 
 
 func _validate_property(property: Dictionary) -> void:

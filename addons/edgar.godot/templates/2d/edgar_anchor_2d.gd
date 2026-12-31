@@ -12,14 +12,15 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
 
 
-func _enter_tree() -> void:
-	if Engine.is_editor_hint():
-		ProjectSettings.settings_changed.connect(queue_redraw)
-
-
-func _exit_tree() -> void:
-	if ProjectSettings.settings_changed.is_connected(queue_redraw):
-		ProjectSettings.settings_changed.disconnect(queue_redraw)
+func _notification(what: int) -> void:
+	if not Engine.is_editor_hint():
+		return
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			ProjectSettings.settings_changed.connect(queue_redraw)
+		NOTIFICATION_EXIT_TREE:
+			if ProjectSettings.settings_changed.is_connected(queue_redraw):
+				ProjectSettings.settings_changed.disconnect(queue_redraw)
 
 
 func _draw() -> void:

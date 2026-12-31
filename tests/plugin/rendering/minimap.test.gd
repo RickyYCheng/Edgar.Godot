@@ -233,3 +233,27 @@ func test_a_renderer_selected_while_exiting_is_watched_only_on_return() -> void:
 	expect_equal(renderer.layout_generated.get_connections().size(), 1)
 	map.free()
 	renderer.free()
+
+
+class _GameMap extends EdgarMinimap2D:
+	func _enter_tree() -> void: pass
+	func _ready() -> void: pass
+	func _exit_tree() -> void: pass
+	func _notification(_what: int) -> void: pass
+
+
+func test_game_callbacks_cannot_skip_map_binding_and_resize() -> void:
+	var root := Vest.get_tree().root
+	var map := _GameMap.new()
+	var host := _renderer()
+	map.renderer = host
+	for cycle in 3:
+		root.add_child(map)
+		expect_not(map.is_processing())
+		expect_equal(host.layout_generated.get_connections().size(), 1)
+		map.size = Vector2(180 + cycle * 10, 100)
+		expect_equal(map.project(Vector2(7, 5)), map.size * 0.5)
+		root.remove_child(map)
+		expect_not(host.layout_generated.has_connections())
+	map.free()
+	host.free()

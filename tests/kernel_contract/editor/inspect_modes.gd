@@ -26,6 +26,7 @@ func run(create: bool, check: Callable, frames: Callable) -> void:
 	var root := EditorInterface.get_edited_scene_root()
 	if not _check.call(root and root.scene_file_path == SCENE, "open mode fixture"):
 		return
+	await _check_template_subscriptions(root)
 	await _check_sight(root.get_node("Fog"), create)
 	await _check_custom(root.get_node("Custom"), create)
 	await _check_stream(root.get_node("Stream"), create)
@@ -267,3 +268,45 @@ func _edit(subject: Object, field: StringName, value: Variant) -> void:
 		row.emit_changed(field, value)
 		await _frames.call(4)
 		_check.call(subject.get(field) == value, "Inspector applied " + field)
+
+
+class _CustomDoor extends EdgarDoor2D:
+	func _init() -> void: pass
+
+
+class _CustomBoundary extends EdgarBoundary2D:
+	func _init() -> void: pass
+
+
+class _CustomAnchor extends EdgarAnchor2D:
+	func _enter_tree() -> void: pass
+	func _exit_tree() -> void: pass
+
+
+func _check_template_subscriptions(root: Node) -> void:
+	const DOOR := "Edgar/editor_colors/door"
+	const FILL := "Edgar/editor_colors/boundary_fill"
+	var original_door: Color = ProjectSettings.get_setting(DOOR)
+	var original_fill: Color = ProjectSettings.get_setting(FILL)
+	var group := Node2D.new()
+	var door := _CustomDoor.new()
+	var boundary := _CustomBoundary.new()
+	var anchor := _CustomAnchor.new()
+	group.add_child(door)
+	group.add_child(boundary)
+	group.add_child(anchor)
+	root.add_child(group)
+	_check.call(ProjectSettings.settings_changed.is_connected(anchor.queue_redraw), "anchor guide subscribes")
+	ProjectSettings.set_setting(DOOR, Color.AQUA)
+	ProjectSettings.set_setting(FILL, Color.CORAL)
+	await _frames.call(2)
+	_check.call(door.default_color == Color.AQUA and boundary.color == Color.CORAL, "custom guide colors")
+	root.remove_child(group)
+	_check.call(not ProjectSettings.settings_changed.is_connected(anchor.queue_redraw), "anchor guide disconnects")
+	ProjectSettings.set_setting(DOOR, original_door)
+	ProjectSettings.set_setting(FILL, original_fill)
+	await _frames.call(2)
+	_check.call(door.default_color == Color.AQUA and boundary.color == Color.CORAL, "detached guide colors")
+	root.add_child(group)
+	_check.call(door.default_color == original_door and boundary.color == original_fill, "guide colors after reentry")
+	group.free()

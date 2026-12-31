@@ -14,13 +14,11 @@ const Palette := preload("../../internal/colors.gd")
 		if value is Color:
 			default_color = value
 
-var _palette: Palette
+var _palette: Palette = Palette.new(self, &"default_color", &"door") if Engine.is_editor_hint() else null
 
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
-	if Engine.is_editor_hint():
-		_palette = Palette.new(self, &"default_color", &"door")
 
 
 func _validate_property(property: Dictionary) -> void:
