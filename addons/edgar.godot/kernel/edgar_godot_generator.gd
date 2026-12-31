@@ -302,8 +302,9 @@ func _read_graph(nodes: Variant, edges: Variant, layers: Variant) -> bool:
 		if not name is String or name.is_empty() or not nodes[name] is Dictionary:
 			return false
 		var node: Dictionary = nodes[name]
-		var layer: Variant = node.get("edgar_layer")
-		var corridor: Variant = node.get("is_corridor_room")
+		# Match the editor's defaults. Explicitly invalid values still fail.
+		var layer: Variant = node.get("edgar_layer", 0)
+		var corridor: Variant = node.get("is_corridor_room", false)
 		var mode: Variant = node.get("repeat_mode", -1)
 		if not _integer_in(layer, 0, _layers.size() - 1) or _layers[int(layer)].is_empty() \
 				or not _flag(corridor) or not _flag(node.get("is_pivot", false)) or not _integer_in(mode, -1, 2):

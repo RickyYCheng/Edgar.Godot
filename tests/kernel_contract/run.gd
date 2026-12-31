@@ -171,9 +171,10 @@ func _numeric_inputs(recorder: Variant, generator: EdgarGodotGenerator) -> void:
 		bad.A.is_corridor_room = value
 		_check(EdgarGodotGenerator.cons(bad, [], layers) == null, "invalid corridor: %s" % value)
 	for field in ["edgar_layer", "repeat_mode", "is_pivot"]:
-		var bad := nodes.duplicate(true)
-		bad.A[field] = 0.5
-		_check(EdgarGodotGenerator.cons(bad, [], layers) == null, "fractional " + field)
+		for invalid in [0.5, null]:
+			var bad := nodes.duplicate(true)
+			bad.A[field] = invalid
+			_check(EdgarGodotGenerator.cons(bad, [], layers) == null, "invalid %s: %s" % [field, invalid])
 	for value in [8, -1, 0.5, NAN, "1"]:
 		transformed.transformations = [value]
 		_check(EdgarGodotGenerator.cons(nodes, [], [{"template": transformed}]) == null, "invalid transform: %s" % value)

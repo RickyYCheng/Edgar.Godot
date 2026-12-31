@@ -14,6 +14,8 @@ func make_floor(seed_value: int) -> Dictionary:
     return generator.generate_layout_with_seed_injection(seed_value) if generator else {}
 ```
 
+In a custom `--script` entry point, call `load()` inside `_initialize()`. Godot parses the entry script before registering scripted resource loaders. Scene scripts can use `preload()` as shown above.
+
 - `nodes` maps room names to their properties. `edges` contains pairs of `from_node` and `to_node`. `layers` contains template references grouped by layer. `layer_names` labels the groups in the editor.
 - `minimum_room_distance` uses grid cells. `room_template_repeat_mode_default` applies to rooms without an explicit policy. `room_template_repeat_mode_override` can replace all room policies. Values are -1 (inherit), 0 (allow repeat), 1 (no immediate repeat) and 2 (no repeat).
 - `get_edgar_graph_data()` returns a dictionary whose nested containers belong to the graph. Use `.duplicate(true)` before changing a shared definition. `replace_data(data)` validates and applies a complete edit, emits one `changed` signal and returns a Boolean. After in-place edits to collections, call `emit_changed()` once.
@@ -38,7 +40,7 @@ if generator:
     var layout := generator.generate_layout_with_seed_injection(42)
 ```
 
-For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to `edgar_layer` and `is_corridor_room`. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
+For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to their properties. Each room defaults to `edgar_layer = 0` and `is_corridor_room = false`, matching the graph editor. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.
 - `EdgarRenderer2D.generate_layout() -> Dictionary` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the result before painting. `renderer.layout` may still hold the previous layout.

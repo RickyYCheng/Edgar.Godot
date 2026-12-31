@@ -111,7 +111,7 @@ godot --headless --script res://tests/gdscript/run.gd
 godot --headless --script res://tests/standalone.gd
 ```
 
-The first two test runners cover the plugin and the solver. The standalone runner installs the GDScript edition in temporary projects and checks editor writes, restarts, runtime generation and incomplete installations. Append `-- plugin` to check only the complete installation. All subprocesses reuse the current Godot executable and run headlessly.
+The first two test runners cover the plugin and the solver. The standalone runner installs the GDScript edition in temporary projects and checks editor writes, restarts, runtime generation and incomplete installations. Append `-- minimal` to check scene startup with only Edgar and a two-room graph, or `-- plugin` to run the editor and example checks. All subprocesses reuse the current Godot executable and run headlessly.
 
 `tests/visual/preview.gd` is a separate, opt-in capture tool for an isolated graphical session. It requires an existing output directory and accepts zero-based example indices. The standard runners never start a graphical session.
 

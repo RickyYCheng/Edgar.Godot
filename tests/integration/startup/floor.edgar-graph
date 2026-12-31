@@ -1,0 +1,6 @@
+{
+	"nodes": {"Entry": {"is_pivot": true}, "Exit": {}},
+	"edges": [{"from_node": "Entry", "to_node": "Exit"}],
+	"layers": [["res://addons/edgar.godot/templates/2d/room_scene_2d.tscn"]],
+	"room_template_repeat_mode_override": 0
+}

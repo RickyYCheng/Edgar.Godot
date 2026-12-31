@@ -202,7 +202,7 @@ func _publish_layout(request: int, generated: Dictionary) -> Dictionary:
 		return {}
 	layout = generated
 	for room in layout.rooms:
-		room["edgar_layer"] = level.nodes[room.room].edgar_layer
+		room["edgar_layer"] = level.nodes[room.room].get("edgar_layer", 0)
 		room["is_pivot"] = bool(level.nodes[room.room].get("is_pivot", false))
 
 	anchor_offset = Vector2.ZERO

@@ -9,8 +9,9 @@ const PLUGIN := "addons/edgar.godot"
 const KERNEL := PLUGIN + "/kernel/"
 const BRIDGE := KERNEL + "internal/edgar_gdscript_generator.gd"
 const CHECKS := "tests/kernel_contract/"
+const STARTUP := "tests/integration/startup"
 const EDITOR := "addons/edgar_editor_contract"
-const MODES := ["plugin", "gdscript", "empty", "absent", "incompatible", "recording"]
+const MODES := ["minimal", "plugin", "gdscript", "empty", "absent", "incompatible", "recording"]
 
 var _runs := 0
 var _failures := 0
@@ -41,6 +42,9 @@ func _test_installation(mode: String) -> void:
 	var path := host.get_current_dir()
 	if not _run(path, ["--import"], "DONE"):
 		return
+	if mode == "minimal":
+		_run(path, ["res://" + STARTUP + "/main.tscn", "--quit-after", "600"], "Startup graph PASS")
+		return
 	if mode == "plugin":
 		_run(path, ["--script", "res://host.gd", "--quit-after", "1200"], "GDScript host: [1-9][0-9]* checks, 0 failures")
 		for pass_name in ["write", "reopen"]:
@@ -60,12 +64,16 @@ func _test_installation(mode: String) -> void:
 
 func _prepare(path: String, mode: String) -> bool:
 	var config := FileAccess.get_file_as_string("res://" + CHECKS + "project.godot.in")
-	if mode == "plugin":
+	if mode == "minimal":
+		config += '\n[editor_plugins]\n\nenabled=PackedStringArray("res://%s/plugin.cfg")\n' % PLUGIN
+	elif mode == "plugin":
 		config += '\n[editor_plugins]\n\nenabled=PackedStringArray("res://%s/plugin.cfg", "res://%s/plugin.cfg")\n' % [PLUGIN, EDITOR]
 	var project := FileAccess.open(path.path_join("project.godot"), FileAccess.WRITE)
 	if not project or not project.store_string(config):
 		return false
 	project.close()
+	if mode == "minimal":
+		return _copy(path, PLUGIN) and _copy(path, STARTUP)
 	for file in ["room.tscn", "inherited_room.tscn", "recording_proxy.gd", "game.gd", "run.gd"]:
 		if not _copy(path, CHECKS + file, file):
 			return false
