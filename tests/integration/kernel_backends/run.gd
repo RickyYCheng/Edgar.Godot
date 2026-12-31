@@ -48,6 +48,7 @@ func _initialize() -> void:
 		_negative_controls(first)
 		_steps(primary, first, next)
 		await _async_checks(primary, first, next)
+		await _frame_ownership(primary, first)
 		await _finished_signal(primary, first)
 		await _signal_only(nodes, layers, first)
 	_check(layouts == 22, "all expected layouts validated")
@@ -190,6 +191,34 @@ func _async_checks(gen: EdgarGodotGenerator, replay: Dictionary, following: Dict
 	_check(not first.done and first.iterations <= 1, "old callback did not advance replacement")
 	gen.cancel_generation()
 	_check(await gen.generate_layout_async(-1, 1, 0) == replay and responses == [{}], "replay after cancellation")
+
+
+func _frame_ownership(gen: EdgarGodotGenerator, replay: Dictionary) -> void:
+	var owner := RefCounted.new()
+	var other := RefCounted.new()
+	gen.generate_layout_async(10, 1, 0, owner)
+	gen.cancel_generation(other)
+	_check(gen.is_generating(), "a different caller cannot cancel this frame run")
+	gen.cancel_generation(owner)
+	_check(not gen.is_generating(), "the requester can cancel its own frame run")
+	var previous := _temporary_requester(gen)
+	_check(previous.get_ref() == null and gen.is_generating(), "the frame run does not own its requester")
+	gen.cancel_generation()
+	process_frame.connect(func():
+		gen.cancel_generation()
+		_check(gen.begin_generation(-1), "replace a search during frame delivery")
+	, CONNECT_ONE_SHOT)
+	gen.generate_layout_async(42, 2147483647, 0)
+	await process_frame
+	_check(gen.is_generating(), "a stale frame cannot finish the next manual search")
+	var report := gen.step_generation(2147483647, 0)
+	_check(report.layout == replay, "manual replay after an interrupted frame")
+
+
+func _temporary_requester(gen: EdgarGodotGenerator) -> WeakRef:
+	var requester := RefCounted.new()
+	gen.generate_layout_async(10, 1, 0, requester)
+	return weakref(requester)
 
 
 func _collect(gen: EdgarGodotGenerator, responses: Array) -> void:

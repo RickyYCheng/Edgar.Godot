@@ -57,13 +57,20 @@ func _init(layout: Dictionary) -> void:
 	source = layout
 
 
-func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable, place: Callable) -> String:
-	if not source.get("rooms") is Array or source.rooms.is_empty():
+static func layout_issue(layout: Dictionary) -> String:
+	if not layout.get("rooms") is Array or layout.rooms.is_empty():
 		return "Edgar: generate a layout before rendering."
-	var rooms: Array = source.rooms.duplicate()
-	for room in rooms:
+	for room in layout.rooms:
 		if not _valid_room(room):
 			return "Edgar: incomplete room in layout."
+	return ""
+
+
+func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable, place: Callable) -> String:
+	var error := layout_issue(source)
+	if not error.is_empty():
+		return error
+	var rooms: Array = source.rooms.duplicate()
 	var seen := {}
 	for layer in layers:
 		if is_instance_valid(layer) and not layer.is_queued_for_deletion() and not seen.has(layer):
@@ -165,6 +172,7 @@ static func _valid_room(room: Variant) -> bool:
 			and room.get("template") is String and not room.template.is_empty() \
 			and room.get("transformation") is int and room.transformation >= 0 and room.transformation < 8 \
 			and _valid_layer(room.get("edgar_layer", 0)) \
+			and _valid_flag(room.get("is_pivot", false)) \
 			and EdgarRoomTransform2D.is_grid_point(room.get("position")) \
 			and not EdgarRoomTransform2D.outline(room.get("outline")).is_empty()
 

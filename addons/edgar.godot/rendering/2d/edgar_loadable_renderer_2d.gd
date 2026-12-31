@@ -87,7 +87,7 @@ signal load_failed(reason: String)
 			_watch_area(false)
 		activation_area = value
 		update_configuration_warnings()
-		if is_inside_tree():
+		if is_inside_tree() and not _exiting:
 			_watch_area(true)
 			_area_changed()
 ## Seconds without interest before release. Explicit unload_content() stays immediate.
@@ -457,10 +457,11 @@ func _mount_content(manual := false) -> bool:
 		if manual and stream_mode == StreamMode.MANUAL:
 			_set_manual_hits(Interest.MANUAL)
 		return true
+	var scene := payload_scene
 	_unmount_content()
-	# A release listener can immediately mount a replacement.
-	if is_loaded():
-		return true
+	# A release listener may have taken over the next mount.
+	if is_loaded() or scene != payload_scene or _exiting or is_queued_for_deletion():
+		return false
 	if not payload_scene or not payload_scene.can_instantiate():
 		return _fail("Assign a non-empty payload scene.")
 	_transition = _Transition.MOUNTING
@@ -475,8 +476,9 @@ func _mount_content(manual := false) -> bool:
 	# A listener may refresh interest immediately or supply a newer sample.
 	if manual and stream_mode == StreamMode.MANUAL:
 		_set_manual_hits(Interest.MANUAL)
-	content_loaded.emit(payload)
-	return is_loaded()
+	var mounted := payload
+	content_loaded.emit(mounted)
+	return is_loaded() and payload == mounted
 
 
 # During add_child() the payload may request removal in _ready(), change the
@@ -486,6 +488,8 @@ func _attach_payload() -> String:
 	if not instance:
 		return "Could not instantiate payload."
 	var layers := collect_layers(instance)
+	if not is_instance_valid(instance) or instance.get_parent() or instance.is_queued_for_deletion():
+		return "Payload removed or claimed while collecting layers."
 	if _transition == _Transition.CANCELLED or not _valid_layers(instance, layers):
 		instance.free()
 		return _LAYER_ERROR
@@ -583,8 +587,10 @@ func _detach_payload(instance: Node) -> void:
 func render() -> bool:
 	if _plan or _transition != _Transition.IDLE:
 		return false
-	if not is_loaded() and not load_content():
-		return false
+	if not is_loaded():
+		var requested := layout
+		if not load_content() or not is_same(requested, layout):
+			return false
 	return super()
 
 

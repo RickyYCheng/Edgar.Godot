@@ -747,7 +747,7 @@ func test_off_tree_disposal_cancels_a_pending_frame_search_and_releases_the_grap
 	_render_async(host, results)
 	var job := host.generator
 	expect(job.is_generating())
-	expect(graph.changed.is_connected(host._on_level_changed))
+	expect(graph.changed.is_connected(host._on_level_changed.bind(host._level_binding.revision)))
 	host.free()
 	expect_not(job.is_generating())
 	expect_equal(results, [false])
@@ -764,13 +764,139 @@ func test_rebinding_a_detached_level_does_not_leave_stale_subscriptions() -> voi
 	host.level = first
 	root.add_child(host)
 	var previous := host.generator
-	expect(first.changed.is_connected(host._on_level_changed))
+	expect(first.changed.is_connected(host._on_level_changed.bind(host._level_binding.revision)))
 	root.remove_child(host)
 	host.level = next
-	expect_not(first.changed.is_connected(host._on_level_changed))
-	expect_not(next.changed.is_connected(host._on_level_changed))
+	expect_not(first.changed.has_connections())
+	expect_not(next.changed.has_connections())
 	root.add_child(host)
-	expect(next.changed.is_connected(host._on_level_changed))
+	expect(next.changed.is_connected(host._on_level_changed.bind(host._level_binding.revision)))
 	expect(host.generator != previous)
 	expect(host.generate_and_render())
+	host.free()
+
+
+func test_a_level_notification_cannot_discard_a_generator_installed_by_an_earlier_listener() -> void:
+	var host := EdgarRenderer2D.new()
+	var first := GRAPH.duplicate(true) as EdgarGraphResource
+	var next := GRAPH.duplicate(true) as EdgarGraphResource
+	var replacement := EdgarGodotGenerator.from_resource(next)
+	first.changed.connect(func():
+		host.level = next
+		host.generator = replacement
+	, CONNECT_ONE_SHOT)
+	host.level = first
+	first.minimum_room_distance += 1
+	expect_equal(host.generator, replacement)
+	expect_not(first.changed.has_connections())
+	host.free()
+	expect_not(next.changed.has_connections())
+
+
+func test_cancel_inside_frame_delivery_does_not_step_the_replacement_search() -> void:
+	# A suspended coroutine retains its captured locals until it returns.
+	var reference: WeakRef = await _replace_frame_search()
+	await Vest.get_tree().process_frame
+	expect_equal(reference.get_ref(), null)
+
+
+func _replace_frame_search() -> WeakRef:
+	var tree := Vest.get_tree()
+	var generator := EdgarGodotGenerator.from_resource(GRAPH)
+	var reference: WeakRef = weakref(generator)
+	var expected := generator.generate_layout_with_seed_injection(17)
+	tree.process_frame.connect(func():
+		generator.cancel_generation()
+		expect(generator.begin_generation(17))
+	, CONNECT_ONE_SHOT)
+	generator.generate_layout_async(42, 2147483647, 0)
+	await tree.process_frame
+	expect(generator.is_generating())
+	var report := generator.step_generation(2147483647, 0)
+	expect_equal(report.status, "success")
+	expect_equal(report.layout, expected)
+	return reference
+
+
+func test_disposing_a_second_renderer_does_not_cancel_the_first_renderers_job() -> void:
+	var owner := _host()
+	var other := _host()
+	other.generator = owner.generator
+	var completed := []
+	_render_async(owner, completed)
+	expect(owner.is_generating())
+	other.free()
+	expect(owner.is_generating())
+	expect_empty(completed)
+	owner.cancel_generation()
+	expect_equal(completed, [false])
+	owner.free()
+
+
+func test_a_finished_listener_can_start_a_manual_search_before_the_renderer_detaches() -> void:
+	var host := _host()
+	var generator := host.generator
+	generator.generation_finished.connect(func(_report):
+		expect(generator.begin_generation(17))
+		host.level = null
+	, CONNECT_ONE_SHOT)
+	expect_empty(await host.generate_layout_async())
+	expect(generator.is_generating())
+	generator.cancel_generation()
+	host.free()
+
+
+func test_a_supplied_layout_reuses_placement_and_minimap_without_a_generator() -> void:
+	var original := _host()
+	var copy := _host()
+	copy.level = null
+	var map := EdgarMinimap2D.new()
+	map.renderer = copy
+	copy.add_child(map)
+	Vest.get_tree().root.add_child(original)
+	Vest.get_tree().root.add_child(copy)
+	expect(original.generate_and_render())
+	var saved := original.layout.duplicate(true)
+	var events := []
+	copy.layout_generated.connect(func(current):
+		events.append("layout")
+		expect_equal(copy.anchor_offset, original.anchor_offset)
+		expect_not(copy.apply_layout(current.duplicate(true)))
+	)
+	copy.render_completed.connect(func(): events.append("draw"))
+	expect(copy.apply_layout(saved))
+	expect_equal(events, ["layout"])
+	expect_equal(map._rooms.size(), saved.rooms.size())
+	expect(copy.render())
+	expect_equal(events, ["layout", "draw"])
+	expect_equal(copy.tile_map_layers[0].tile_map_data, original.tile_map_layers[0].tile_map_data)
+	expect_equal(copy.generator, null)
+	for key in ["position", "template", "is_pivot", "outline", "transformation"]:
+		var invalid := saved.duplicate(true)
+		invalid.rooms[0][key] = null
+		expect_not(copy.apply_layout(invalid))
+		expect(is_same(copy.layout, saved))
+		expect_equal(copy.anchor_offset, original.anchor_offset)
+	expect_not(copy.apply_layout({}))
+	expect_equal(events, ["layout", "draw"])
+	copy.free()
+	original.free()
+
+
+func test_a_supplied_layout_cannot_interrupt_a_search_or_paint_pass() -> void:
+	var host := _host()
+	Vest.get_tree().root.add_child(host)
+	var saved := host.generate_layout().duplicate(true)
+	var results := []
+	_render_async(host, results)
+	expect(host.is_generating())
+	expect_not(host.apply_layout(saved))
+	host.cancel_generation()
+	expect_equal(results, [false])
+	host.clear_tiles.connect(func(_renderer, _layer): expect_not(host.apply_layout(saved)))
+	expect(host.render())
+	host.generator.generation_finished.connect(func(_report):
+		expect(host.apply_layout(saved)), CONNECT_ONE_SHOT)
+	expect_not(host.generate_and_render())
+	expect(is_same(host.layout, saved))
 	host.free()

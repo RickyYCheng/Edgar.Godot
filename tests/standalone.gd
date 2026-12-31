@@ -13,7 +13,7 @@ const CHECKS := "tests/kernel_contract/"
 const STARTUP := "tests/integration/startup"
 const EDITOR := "addons/edgar_editor_contract"
 const BACKENDS := "tests/integration/kernel_backends/"
-const MODES := ["minimal", "plugin", "gdscript", "empty", "absent", "incompatible", "recording",
+const MODES := ["minimal", "plugin", "layout", "gdscript", "empty", "absent", "incompatible", "recording",
 		"missing_managed", "missing_native", "names"]
 
 var _runs := 0
@@ -61,6 +61,9 @@ func _test_installation(mode: String) -> void:
 		_run(path, ["--script", "res://" + BACKENDS + "run.gd", "--quit-after", "3000", "--", id],
 				"Kernel: %s layouts=[1-9][0-9]* checks=[1-9][0-9]* failures=0" % id, true)
 		return
+	if mode == "layout":
+		_run(path, ["--script", "res://layout_only.gd"], "Layout only PASS")
+		return
 	if mode == "minimal":
 		_run(path, ["res://" + STARTUP + "/main.tscn", "--quit-after", "600"], "Startup graph PASS")
 		return
@@ -91,6 +94,8 @@ func _prepare(path: String, mode: String) -> bool:
 		config += '\n[dotnet]\n\nproject/assembly_name="edgar.godot"\n'
 	if not _write(path.path_join("project.godot"), config):
 		return false
+	if mode == "layout":
+		return _copy(path, PLUGIN + "/layout") and _copy(path, "tests/integration/layout_only.gd", "layout_only.gd")
 	if mode == "minimal":
 		return _copy(path, PLUGIN) and _copy(path, STARTUP)
 	if mode in ["managed", "names"]:

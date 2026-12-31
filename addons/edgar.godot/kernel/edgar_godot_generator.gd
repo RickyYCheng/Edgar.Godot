@@ -13,6 +13,7 @@ signal generation_finished(report: Dictionary)
 class _FrameRun:
 	signal completed(layout: Dictionary)
 	var tick: Callable
+	var requester_id := 0
 
 const SceneMetadata := preload("internal/scene_metadata.gd")
 const _INT_MIN := -2147483648
@@ -224,7 +225,10 @@ func step_generation(max_iterations: int = 64, max_milliseconds: int = 2) -> Dic
 	return report
 
 
-func cancel_generation() -> void:
+## With a requester, cancel only that object's scheduled frame run.
+func cancel_generation(requester: Object = null) -> void:
+	if requester and (not _frame_run or _frame_run.requester_id != requester.get_instance_id()):
+		return
 	if not is_generating():
 		return
 	_generator.call(&"cancel_generation")
@@ -235,17 +239,30 @@ func cancel_generation() -> void:
 
 ## Await one slice per SceneTree process frame. Cancelling disconnects immediately,
 ## so a new run cannot be advanced by the previous run's frame callback.
-func generate_layout_async(seed: Variant = null, max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+## Only the requester's instance ID is kept, so it can be freed during a search.
+func generate_layout_async(seed: Variant = null, max_iterations: int = 64,
+		max_milliseconds: int = 2, requester: Object = null) -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	if not tree or max_iterations < 1 or max_iterations > _INT_MAX \
 			or max_milliseconds < 0 or max_milliseconds > _INT_MAX or not begin_generation(seed):
 		return {}
 	_frame_run = _FrameRun.new()
-	_frame_run.tick = step_generation.bind(max_iterations, max_milliseconds)
+	if requester:
+		_frame_run.requester_id = requester.get_instance_id()
+		# An awaited GDScript function keeps its arguments in the suspended frame.
+		requester = null
+	_frame_run.tick = _advance_run.bind(_frame_run.get_instance_id(), max_iterations, max_milliseconds)
 	tree.process_frame.connect(_frame_run.tick)
 	# Keep a generator created in a temporary expression alive until completion.
 	var owner := self
 	return await owner._frame_run.completed
+
+
+func _advance_run(id: int, max_iterations: int, max_milliseconds: int) -> void:
+	# An earlier process_frame listener may cancel and start a new search
+	# while Godot is still dispatching the old frame.
+	if _frame_run and _frame_run.get_instance_id() == id:
+		step_generation(max_iterations, max_milliseconds)
 
 
 func _finish_generation(report: Dictionary) -> void:

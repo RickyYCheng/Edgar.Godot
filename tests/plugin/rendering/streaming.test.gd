@@ -912,3 +912,76 @@ func test_a_deferred_layer_exit_cannot_remove_an_immediate_replacement() -> void
 	expect(chunk.is_loaded())
 	floor_layer.free()
 	chunk.free()
+
+
+func test_a_load_listener_can_replace_content_without_drawing_the_old_request_into_it() -> void:
+	var chunk := _chunk()
+	chunk.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+	var replacement := _scene()
+	var drawn := []
+	chunk.render_completed.connect(func(): drawn.append(chunk.payload))
+	chunk.content_loaded.connect(func(_instance):
+		chunk.payload_scene = replacement
+		expect(chunk.load_content())
+	, CONNECT_ONE_SHOT)
+	expect_not(chunk.generate_and_render())
+	expect(chunk.is_loaded())
+	expect_equal(chunk.payload_scene, replacement)
+	expect_empty(drawn)
+	expect(chunk.render())
+	expect_equal(drawn, [chunk.payload])
+	chunk.free()
+
+
+func test_a_layout_supplied_during_mount_is_left_for_its_own_render() -> void:
+	var chunk := _chunk()
+	chunk.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+	var replacement := chunk.generate_layout().duplicate(true)
+	chunk.content_loaded.connect(func(_instance):
+		expect(chunk.apply_layout(replacement)), CONNECT_ONE_SHOT)
+	expect_not(chunk.generate_and_render())
+	expect(is_same(chunk.layout, replacement))
+	expect(chunk.render())
+	chunk.free()
+
+
+class _ClaimedChunk extends EdgarLoadableRenderer2D:
+	var destination: Node
+
+	func collect_layers(root: Node) -> Array[TileMapLayer]:
+		var layers := super.collect_layers(root)
+		if destination:
+			destination.add_child(root)
+		else:
+			root.free()
+		return layers
+
+
+func test_a_layer_selector_can_remove_or_take_the_payload_without_a_double_free() -> void:
+	var chunk := _ClaimedChunk.new()
+	chunk.payload_scene = _scene()
+	Vest.get_tree().root.add_child(chunk)
+	var errors := []
+	chunk.load_failed.connect(errors.append)
+	expect_not(chunk.load_content())
+	expect_not(chunk.is_loaded())
+	chunk.destination = Node.new()
+	expect_not(chunk.load_content())
+	expect_equal(errors.size(), 2)
+	expect_equal(chunk.destination.get_child_count(), 1)
+	expect_empty(chunk.tile_map_layers)
+	chunk.destination.free()
+	chunk.free()
+
+
+func test_changing_the_trigger_while_exiting_does_not_register_an_off_tree_listener() -> void:
+	var root := Vest.get_tree().root
+	var chunk := _chunk()
+	var trigger := Area2D.new()
+	chunk.tree_exiting.connect(func(): chunk.activation_area = trigger, CONNECT_ONE_SHOT)
+	root.remove_child(chunk)
+	expect_not(trigger.body_entered.has_connections())
+	root.add_child(chunk)
+	expect_equal(trigger.body_entered.get_connections().size(), 1)
+	chunk.free()
+	trigger.free()

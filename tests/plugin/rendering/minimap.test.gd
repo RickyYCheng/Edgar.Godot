@@ -193,11 +193,43 @@ func test_map_listens_only_while_mounted_and_refits_after_a_layout_changed_off_t
 	map.size = Vector2(160, 90)
 	for iteration in 3:
 		root.add_child(map)
-		expect(renderer.layout_generated.is_connected(map._read_layout))
+		expect(renderer.layout_generated.is_connected(map._layout_generated.bind(map._layout_binding.revision)))
 		expect_equal(map.project(Vector2(7 + iteration, 5)), map.size * 0.5)
 		root.remove_child(map)
-		expect_not(renderer.layout_generated.is_connected(map._read_layout))
+		expect_not(renderer.layout_generated.has_connections())
 		renderer.layout.rooms[0].position += Vector2i.RIGHT
 		renderer.layout_generated.emit(renderer.layout)
+	map.free()
+	renderer.free()
+
+
+func test_an_earlier_layout_listener_can_replace_the_minimap_source() -> void:
+	var previous := _renderer()
+	var current := _renderer()
+	current.layout.rooms[0].position += Vector2i(12, 0)
+	var map := EdgarMinimap2D.new()
+	previous.layout_generated.connect(func(_layout): map.renderer = current, CONNECT_ONE_SHOT)
+	map.renderer = previous
+	map.size = Vector2(160, 90)
+	Vest.get_tree().root.add_child(map)
+	previous.layout_generated.emit(previous.layout)
+	expect_equal(map.project(Vector2(19, 5)), map.size * 0.5)
+	expect_not(previous.layout_generated.has_connections())
+	map.free()
+	expect_not(current.layout_generated.has_connections())
+	previous.free()
+	current.free()
+
+
+func test_a_renderer_selected_while_exiting_is_watched_only_on_return() -> void:
+	var root := Vest.get_tree().root
+	var map := EdgarMinimap2D.new()
+	var renderer := _renderer()
+	root.add_child(map)
+	map.tree_exiting.connect(func(): map.renderer = renderer, CONNECT_ONE_SHOT)
+	root.remove_child(map)
+	expect_not(renderer.layout_generated.has_connections())
+	root.add_child(map)
+	expect_equal(renderer.layout_generated.get_connections().size(), 1)
 	map.free()
 	renderer.free()

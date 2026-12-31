@@ -46,6 +46,8 @@ For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.
 - `EdgarRenderer2D.generate_layout() -> Dictionary` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the result before painting. `renderer.layout` may still hold the previous layout.
+- `apply_layout(value: Dictionary) -> bool` accepts a layout from your own generator, a saved game or another instance. It uses the same pivot calculation and `layout_generated` signal as local generation. A level and generator are optional. Assigning `layout` directly only changes stored data.
+- Supply trusted local template identifiers. Validate saved or received data against the project's allowed rooms and templates before calling `apply_layout()`. The renderer checks room geometry and metadata. It rejects a malformed layout or a busy renderer without replacing the current layout. Call `render()` after a successful application.
 - `render() -> bool` paints the current layout. `generate_and_render()` and `await renderer.generate_and_render_async()` return true when both steps succeed. Overrides must match the return types. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
 - A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Use Boolean filter dictionaries keyed by room name (`room_inclusions`), integer layer index (`edgar_layer_inclusions`) or `Vector4i(source, atlas_x, atlas_y, alternative)` (`tile_inclusions`). The corresponding `*_exceptions` apply when the inclusion dictionary is empty.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
@@ -72,7 +74,9 @@ generator.generate_layout_async(42)
 
 Each accepted search emits one final report on success, failure or cancellation, including synchronous and manually stepped runs. Rejected starts, such as a second search on a busy generator, return `{}` from `generate_layout_async()` without emitting a report. Polling after cancellation returns the report once.
 
-On a renderer, set `renderer.seed` separately. Its two async arguments are iterations and milliseconds. Changing the seed or level or leaving the tree cancels generation. Painting runs on the main thread.
+On a renderer, set `renderer.seed` separately. Its two async arguments are iterations and milliseconds. Changing the seed or level or leaving the tree cancels only the run started by that renderer. Painting runs on the main thread.
+
+When sharing a generator, pass the same requester to `generator.generate_layout_async(seed, 64, 2, self)` and `generator.cancel_generation(self)` to cancel only your own frame run. The generator stores the instance ID. Calling `cancel_generation()` without a requester cancels any active search.
 
 ## Streaming
 

@@ -5,6 +5,7 @@
 class_name EdgarRenderer2D
 extends Node2D
 
+const _SignalBinding := preload("../../internal/signal_binding.gd")
 const RenderPlan := preload("internal/render_plan.gd")
 const SceneTemplate := preload("../../templates/2d/internal/scene_template.gd")
 
@@ -19,7 +20,7 @@ signal marker_post_process(renderer: EdgarRenderer2D, tile_map_layer: TileMapLay
 signal custom_post_process(renderer: EdgarRenderer2D, tile_map_layer: TileMapLayer, layer: Node)
 signal clear_tiles(renderer: EdgarRenderer2D, tile_map_layer: TileMapLayer)
 
-## Emitted once per successful generation, before any rendering.
+## Emitted once per accepted layout, whether generated here or supplied by the caller.
 signal layout_generated(result: Dictionary)
 ## Emitted after copying a room. The placement maps source coordinates to layer cells.
 signal room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoomTransform2D)
@@ -37,6 +38,7 @@ var generator: EdgarGodotGenerator:
 		_set_generator(value, false)
 
 
+var _level_binding := _SignalBinding.new()
 var _generator: EdgarGodotGenerator
 var _needs_generator := false
 # A generation_finished listener may invalidate this request or start a newer one
@@ -74,12 +76,11 @@ var _plan: RenderPlan
 			_pending_origins = {}
 @export var level: EdgarGraphResource:
 	set(value):
-		if level and level.changed.is_connected(_on_level_changed):
-			level.changed.disconnect(_on_level_changed)
+		_level_binding.clear()
 		level = value
-		if level and not _exiting_tree and not level.changed.is_connected(_on_level_changed):
-			level.changed.connect(_on_level_changed)
-		_on_level_changed()
+		if level and not _exiting_tree:
+			_level_binding.watch(level.changed, _on_level_changed)
+		_set_generator(null, level != null)
 @export var layout: Dictionary
 @export var seed: int:
 	set(sd):
@@ -97,10 +98,11 @@ func _init() -> void:
 	clear_tiles.connect(func(renderer, tml): _clear_tiles(tml))
 
 func _enter_tree() -> void:
+	var returning := _exiting_tree
 	_exiting_tree = false
-	if level and not level.changed.is_connected(_on_level_changed):
-		level.changed.connect(_on_level_changed)
-		_on_level_changed()
+	if returning and level:
+		_level_binding.watch(level.changed, _on_level_changed)
+		_set_generator(null, true)
 
 
 func _ready() -> void:
@@ -108,8 +110,9 @@ func _ready() -> void:
 		generate_and_render()
 
 
-func _on_level_changed() -> void:
-	_set_generator(null, level != null)
+func _on_level_changed(binding: int) -> void:
+	if binding == _level_binding.revision:
+		_set_generator(null, true)
 
 
 func _set_generator(value: EdgarGodotGenerator, needs_generator: bool) -> void:
@@ -122,7 +125,7 @@ func _set_generator(value: EdgarGodotGenerator, needs_generator: bool) -> void:
 	_pending_seed = false
 	# Publish the new state before letting cancellation callbacks start another run.
 	if old:
-		old.cancel_generation()
+		old.cancel_generation(self)
 
 
 func _rebuild_generator() -> void:
@@ -135,7 +138,7 @@ func _rebuild_generator() -> void:
 
 # A cancellation listener can start the next layout while the setter is still running.
 func _apply_pending_seed() -> void:
-	if _pending_seed and _generator:
+	if _pending_seed and _generator and not _generator.is_generating():
 		_pending_seed = false
 		_generator.inject_seed(seed)
 
@@ -145,8 +148,12 @@ func _prepare_level() -> void:
 	pass
 
 
+func _can_start_layout() -> bool:
+	return not (_exiting_tree or is_queued_for_deletion() or _plan or _publishing or is_generating())
+
+
 func _prepare_generation() -> bool:
-	if _exiting_tree or is_queued_for_deletion() or _plan or _publishing or is_generating():
+	if not _can_start_layout():
 		return false
 	_prepare_level()
 	if not level:
@@ -171,9 +178,10 @@ func is_generating() -> bool:
 
 
 func cancel_generation() -> void:
+	# The generator may also serve another renderer or a manual caller.
 	_request_invalid = true
 	if _generator:
-		_generator.cancel_generation()
+		_generator.cancel_generation(self)
 
 
 ## Returns the accepted layout or an empty dictionary if no result is current.
@@ -193,34 +201,49 @@ func generate_layout_async(max_iterations: int = 64, max_milliseconds: int = 2) 
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
-	var generated := await _generator.generate_layout_async(null, max_iterations, max_milliseconds)
+	var generated := await _generator.generate_layout_async(null, max_iterations, max_milliseconds, self)
 	return _publish_layout(request, generated)
 
 
 func _publish_layout(request: int, generated: Dictionary) -> Dictionary:
 	if generated.is_empty() or not _is_current_request(request):
 		return {}
-	layout = generated
-	for room in layout.rooms:
+	for room in generated.rooms:
 		room["edgar_layer"] = level.nodes[room.room].get("edgar_layer", 0)
 		room["is_pivot"] = bool(level.nodes[room.room].get("is_pivot", false))
+	return generated if apply_layout(generated) else {}
 
-	anchor_offset = Vector2.ZERO
-	for room in layout.rooms:
-		if not room.is_pivot:
+
+## Adopt a trusted layout without requiring a level or running the generator.
+## Template identifiers must be resolved by the project before calling this.
+## As with generate_layout(), call render() separately to paint the layers.
+func apply_layout(value: Dictionary) -> bool:
+	if not _can_start_layout() or not RenderPlan.layout_issue(value).is_empty():
+		return false
+	_request_id += 1
+	_request_invalid = false
+	var request := _request_id
+	_publishing = true
+	var offset := _layout_offset(value)
+	if _is_current_request(request):
+		layout = value
+		anchor_offset = offset
+		layout_generated.emit(value)
+	_publishing = false
+	return _is_current_request(request) and is_same(layout, value)
+
+
+func _layout_offset(value: Dictionary) -> Vector2:
+	for room in value.rooms:
+		if not room.get("is_pivot", false):
 			continue
 		var proxy := _template_source()
 		var anchor := _get_anchor(room.template, proxy)
 		var boundary := RenderPlan.boundary_of(_get_lnk(room.template, proxy))
 		if boundary.is_empty():
-			anchor_offset = -(Vector2(room.position) + anchor)
-		else:
-			anchor_offset = -_placement(room, boundary, Vector2.ZERO).point(anchor)
-		break
-	_publishing = true
-	layout_generated.emit(layout)
-	_publishing = false
-	return generated if _is_current_request(request) and is_same(layout, generated) else {}
+			return -(Vector2(room.position) + anchor)
+		return -_placement(room, boundary, Vector2.ZERO).point(anchor)
+	return Vector2.ZERO
 
 
 ## Generate and paint only the layout accepted by this request.
@@ -443,17 +466,16 @@ func clear(tile_map_layer: TileMapLayer) -> void:
 
 func _exit_tree() -> void:
 	_exiting_tree = true
+	_level_binding.clear()
 	cancel_generation()
 	_release_translations(true)
-	# Clean up signal connections
-	if level and level.changed.is_connected(_on_level_changed):
-		level.changed.disconnect(_on_level_changed)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and not _exiting_tree:
 		# An off-tree renderer can still own a frame-based search and external offsets.
 		_exiting_tree = true
+		_level_binding.clear()
 		cancel_generation()
 		_release_translations(true)
 

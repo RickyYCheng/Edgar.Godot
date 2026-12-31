@@ -11,14 +11,14 @@ extends Control
 signal cell_pressed(cell: Vector2)
 signal projection_changed
 
+const _SignalBinding := preload("../../internal/signal_binding.gd")
 const DEFAULT_COLORS := preload("../../internal/colors.tres")
 
 @export var renderer: EdgarRenderer2D:
 	set(value):
-		if is_instance_valid(renderer) and renderer.layout_generated.is_connected(_read_layout):
-			renderer.layout_generated.disconnect(_read_layout)
+		_layout_binding.clear()
 		renderer = value
-		if is_inside_tree():
+		if _mounted:
 			_watch_renderer()
 		refresh()
 ## Optional automatic marker. Supply both a target and a layer to track it.
@@ -77,6 +77,8 @@ var marker := Vector2.INF:
 			marker = value
 			_marker_changed()
 
+var _mounted := false
+var _layout_binding := _SignalBinding.new()
 var _rooms: Array[Dictionary] = []
 var _bounds := Rect2()
 var _projection := Transform2D.IDENTITY
@@ -84,6 +86,7 @@ var _tracking := false
 
 
 func _enter_tree() -> void:
+	_mounted = true
 	# A reused map may have been resized while detached, without a signal.
 	if not resized.is_connected(_fit):
 		resized.connect(_fit)
@@ -98,13 +101,18 @@ func _ready() -> void:
 
 
 func _watch_renderer() -> void:
-	if is_instance_valid(renderer) and not renderer.layout_generated.is_connected(_read_layout):
-		renderer.layout_generated.connect(_read_layout)
+	if is_instance_valid(renderer):
+		_layout_binding.watch(renderer.layout_generated, _layout_generated)
+
+
+func _layout_generated(layout: Dictionary, binding: int) -> void:
+	if binding == _layout_binding.revision:
+		_read_layout(layout)
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(renderer) and renderer.layout_generated.is_connected(_read_layout):
-		renderer.layout_generated.disconnect(_read_layout)
+	_mounted = false
+	_layout_binding.clear()
 	if resized.is_connected(_fit):
 		resized.disconnect(_fit)
 	set_process(false)
@@ -119,7 +127,7 @@ func _update_tracking() -> void:
 	var tracking := not Engine.is_editor_hint() and is_instance_valid(target) and is_instance_valid(source_layer)
 	var lost := _tracking and not tracking
 	_tracking = tracking
-	set_process(tracking)
+	set_process(_mounted and tracking)
 	if lost:
 		marker = Vector2.INF
 
