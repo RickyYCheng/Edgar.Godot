@@ -499,7 +499,7 @@ func test_minimap_uses_room_local_door_lines_and_transformed_layer() -> void:
 
 
 func _render_async(host: EdgarRenderer2D, results: Array) -> void:
-	results.append(await host.generate_and_render_async(1, 0))
+	results.append(await host.generate_and_render_async(host.seed, 1, 0))
 
 
 func test_separate_generation_and_render_calls_report_their_own_result() -> void:
@@ -556,14 +556,14 @@ func test_await_and_manual_generation_agree_on_placement_and_events() -> void:
 	var cells := host.tile_map_layers[0].get_used_cells()
 	host.seed = 42
 	var start := Engine.get_process_frames()
-	expect(await host.generate_and_render_async(1, 0))
+	expect(await host.generate_and_render_async(host.seed, 1, 0))
 	expect(Engine.get_process_frames() > start)
 	expect_equal(host.layout, expected)
 	expect_equal(host.anchor_offset, offset)
 	expect_equal(host.tile_map_layers[0].get_used_cells(), cells)
 	expect_equal(events, ["layout", "render", "layout", "render"])
 	host.seed = 42
-	expect_equal(await host.generate_layout_async(1, 0), expected)
+	expect_equal(await host.generate_layout_async(host.seed, 1, 0), expected)
 	expect_equal(events.back(), "layout")
 	expect_not(host.is_generating())
 	host.free()
@@ -597,7 +597,7 @@ func test_cancelled_layout_keeps_tiles_and_resolves_await_on_exit() -> void:
 	expect_equal(results, [false, false, false, false, false])
 	expect(published.is_empty())
 	tree.root.add_child(host)
-	expect(await host.generate_and_render_async(1, 0))
+	expect(await host.generate_and_render_async(host.seed, 1, 0))
 	expect_equal(published, [true])
 	_render_async(host, results)
 	host.free()
@@ -607,7 +607,7 @@ func test_cancelled_layout_keeps_tiles_and_resolves_await_on_exit() -> void:
 
 func test_async_runs_can_be_discarded_and_restart_from_callbacks() -> void:
 	var generator := EdgarGodotGenerator.from_resource(GRAPH)
-	var expected := generator.generate_layout_with_seed_injection(42)
+	var expected := generator.generate_layout(42)
 	var completed := []
 	_restart_from_await(generator, completed)
 	generator.cancel_generation()
@@ -651,7 +651,7 @@ func test_generator_listener_can_supersede_a_renderer_request() -> void:
 			replacement.append(host.generate_and_render())
 			replacement.append(host.layout), CONNECT_ONE_SHOT)
 		if asynchronous:
-			expect_not(await host.generate_and_render_async(1, 0))
+			expect_not(await host.generate_and_render_async(host.seed, 1, 0))
 		else:
 			expect_not(host.generate_and_render())
 		expect_equal(replacement.size(), 2)
@@ -679,7 +679,7 @@ func test_generator_listener_can_invalidate_a_completed_layout_before_publicatio
 					"queue_free": host.queue_free()
 			host.generator.generation_finished.connect(invalidate, CONNECT_ONE_SHOT)
 			if asynchronous:
-				expect_not(await host.generate_and_render_async(1, 0))
+				expect_not(await host.generate_and_render_async(host.seed, 1, 0))
 			else:
 				expect_not(host.generate_and_render())
 			expect(is_same(before, host.layout))
@@ -714,7 +714,7 @@ func test_cancellation_listener_can_clear_the_level_or_restart_with_the_new_seed
 			reference.seed = 137
 			reference.generate_layout()
 			expect_equal(host.layout, reference.layout)
-			expect_equal(host.generator.generate_layout(), reference.generator.generate_layout())
+			expect_equal(host.generator.generate_layout(137), reference.generator.generate_layout(137))
 			reference.free()
 		else:
 			expect(host.generator == null and host.level == null)
@@ -804,7 +804,7 @@ func _replace_frame_search() -> WeakRef:
 	var tree := Vest.get_tree()
 	var generator := EdgarGodotGenerator.from_resource(GRAPH)
 	var reference: WeakRef = weakref(generator)
-	var expected := generator.generate_layout_with_seed_injection(17)
+	var expected := generator.generate_layout(17)
 	tree.process_frame.connect(func():
 		generator.cancel_generation()
 		expect(generator.begin_generation(17))
@@ -899,4 +899,207 @@ func test_a_supplied_layout_cannot_interrupt_a_search_or_paint_pass() -> void:
 		expect(host.apply_layout(saved)), CONNECT_ONE_SHOT)
 	expect_not(host.generate_and_render())
 	expect(is_same(host.layout, saved))
+	host.free()
+
+
+class _GameRenderer extends EdgarRenderer2D:
+	var calls: Array[String] = []
+
+	func _init() -> void: pass
+	func _enter_tree() -> void: pass
+	func _ready() -> void: pass
+	func _exit_tree() -> void: pass
+	func _notification(_what: int) -> void: pass
+
+	func _clear_tiles(layer: TileMapLayer) -> void:
+		calls.append("clear")
+		super(layer)
+
+	func _post_process(_layer: TileMapLayer, _name: String) -> void:
+		calls.append("post")
+
+
+func test_renderer_hooks_and_owned_search_survive_game_lifecycle_overrides() -> void:
+	var root := Vest.get_tree().root
+	var graph := GRAPH.duplicate(true) as EdgarGraphResource
+	var host := _GameRenderer.new()
+	host.level = graph
+	host.generate_on_ready = true
+	var layer := TileMapLayer.new()
+	layer.name = "col"
+	layer.tile_set = TILES
+	host.add_child(layer)
+	host.tile_map_layers = [layer]
+	host.clear_tiles.connect(func(_host, _layer): host.calls.append("event"))
+	var pending := []
+	for cycle in 3:
+		host.calls.clear()
+		root.add_child(host)
+		expect_equal(graph.changed.get_connections().size(), 1)
+		expect_equal(host.calls, ["clear", "event", "post"] if cycle != 1 else [])
+		var job := host.generator
+		_render_async(host, pending)
+		expect(job.is_generating())
+		root.remove_child(host)
+		expect_not(job.is_generating())
+		expect_not(graph.changed.has_connections())
+		expect_equal(pending.size(), cycle + 1)
+		if cycle == 1:
+			host.request_ready()
+	host.free()
+	expect_equal(pending, [false, false, false])
+
+
+func test_seed_is_local_to_each_request_even_with_a_shared_generator() -> void:
+	var host := _host()
+	var other := _host()
+	other.seed = 17
+	other.generator = host.generator
+	var baseline := host.generate_layout().duplicate(true)
+	var alternative := other.generate_layout().duplicate(true)
+	expect_not(baseline.is_empty() or alternative.is_empty())
+	expect_not(baseline == alternative)
+	expect(host.generate_and_render(17))
+	expect_equal(host.layout, alternative)
+	expect_equal(host.seed, 42)
+	expect_equal(host.generate_layout(), baseline)
+	expect_equal(await other.generate_layout_async(42, 1, 0), baseline)
+	expect(await other.generate_and_render_async())
+	expect_equal(other.layout, alternative)
+	expect_equal(other.seed, 17)
+	var pending := []
+	_render_async(host, pending)
+	expect_not(other.generate_and_render(111))
+	expect_not(await host.generate_and_render_async(222))
+	expect(host.is_generating())
+	host.cancel_generation()
+	expect_equal(pending, [false])
+	expect_equal(host.generate_layout(), baseline)
+	expect_equal(other.generate_layout(), alternative)
+	expect_equal(host.generate_layout(-1), await host.generate_layout_async(0xffffffff))
+	expect_equal([host.seed, other.seed], [42, 17])
+	other.free()
+	host.free()
+
+
+class _ProceduralRenderer extends EdgarRenderer2D:
+	var prepare: Callable
+
+	func _prepare_level() -> void:
+		var action := prepare
+		prepare = Callable()
+		if action.is_valid():
+			action.call()
+
+
+func test_preparation_accepts_a_new_graph_but_cannot_start_another_search() -> void:
+	var host := _ProceduralRenderer.new()
+	var events := []
+	host.layout_generated.connect(func(_layout): events.append("published"))
+	host.prepare = func():
+		host.level = GRAPH
+		events.append(host.generate_and_render(23))
+	expect(host.generate_and_render(7))
+	expect_equal(events, [false, "published"])
+	var accepted := host.layout
+	host.prepare = host.cancel_generation
+	expect_empty(host.generate_layout(15))
+	expect(is_same(host.layout, accepted))
+	var root := Vest.get_tree().root
+	root.add_child(host)
+	host.prepare = root.remove_child.bind(host)
+	var results := []
+	_render_async(host, results)
+	expect_not(host.is_generating())
+	expect_equal(results, [false])
+	expect(is_same(host.layout, accepted))
+	host.free()
+
+
+func test_explicit_generator_survives_reentry_and_rejects_an_unrelated_graph() -> void:
+	var host := _host()
+	var root := Vest.get_tree().root
+	var provided := EdgarGodotGenerator.from_resource(GRAPH)
+	host.generator = provided
+	root.add_child(host)
+	expect(host.generate_and_render())
+	var accepted := host.layout
+	root.remove_child(host)
+	root.add_child(host)
+	expect_equal(host.generator, provided)
+	var different := GRAPH.duplicate(true) as EdgarGraphResource
+	different.nodes = {"Other": {}}
+	host.level = different
+	host.generator = provided
+	expect_empty(host.generate_layout(17))
+	expect_empty(await host.generate_layout_async(17))
+	expect(is_same(host.layout, accepted))
+	host.level = GRAPH
+	expect_not(host.generator == provided)
+	expect(host.generate_and_render())
+	host.free()
+
+
+func test_reentering_during_clear_cannot_resume_the_previous_paint() -> void:
+	var host := _host()
+	var root := Vest.get_tree().root
+	root.add_child(host)
+	var events := []
+	host.clear_tiles.connect(func(_renderer, _layer):
+		root.remove_child(host)
+		root.add_child(host)
+	, CONNECT_ONE_SHOT)
+	host.render_failed.connect(func(_reason): events.append("failed"))
+	host.render_completed.connect(func(): events.append("done"))
+	expect_not(host.generate_and_render())
+	expect_empty(host.tile_map_layers[0].get_used_cells())
+	expect(host.render())
+	expect_equal(events, ["failed", "done"])
+	host.free()
+
+
+class _ChangingGraph extends EdgarGraphResource:
+	var on_read: Callable
+
+	func get_edgar_graph_data() -> Dictionary:
+		var data := super()
+		var change := on_read
+		on_read = Callable()
+		if change.is_valid():
+			change.call()
+		return data
+
+
+func test_graph_callbacks_cannot_publish_a_stale_generator_during_construction() -> void:
+	for change in ["replace", "edit", "supply"]:
+		var graph := _ChangingGraph.new()
+		expect(graph.replace_data(GRAPH.get_edgar_graph_data()))
+		var host := _host()
+		var replacement := host.generator
+		host.level = graph
+		graph.on_read = func():
+			match change:
+				"replace": host.level = GRAPH
+				"edit": graph.emit_changed()
+				"supply": host.generator = replacement
+		expect_empty(host.generate_layout(27))
+		expect_empty(host.layout)
+		if change == "supply":
+			expect_equal(host.generator, replacement)
+		expect(host.generate_and_render(27))
+		host.free()
+		expect_not(graph.changed.has_connections())
+
+
+func test_generation_normalizes_json_pivot_flags_to_booleans() -> void:
+	var graph := GRAPH.duplicate(true) as EdgarGraphResource
+	var pivot: String = graph.nodes.keys()[0]
+	for name in graph.nodes:
+		graph.nodes[name].is_pivot = 1.0 if name == pivot else 0.0
+	var host := EdgarRenderer2D.new()
+	host.level = graph
+	var result := host.generate_layout(42)
+	expect_not(result.is_empty())
+	for room in result.rooms:
+		expect(room.is_pivot is bool and room.is_pivot == (room.room == pivot))
 	host.free()

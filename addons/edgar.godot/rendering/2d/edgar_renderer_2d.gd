@@ -35,17 +35,17 @@ var generator: EdgarGodotGenerator:
 			_rebuild_generator()
 		return _generator
 	set(value):
-		_set_generator(value, false)
+		_set_generator(value)
 
 
 var _level_binding := _SignalBinding.new()
 var _generator: EdgarGodotGenerator
 var _needs_generator := false
+var _supplied_generator := false
 # A generation_finished listener may invalidate this request or start a newer one
 # before the generator returns control to the renderer.
 var _request_id := 0
-var _request_invalid := false
-var _pending_seed := false
+var _preparing := false
 var _publishing := false
 var _exiting_tree := false
 var _translated_layers: Dictionary[int, Vector2] = {}
@@ -80,67 +80,73 @@ var _plan: RenderPlan
 		level = value
 		if level and not _exiting_tree:
 			_level_binding.watch(level.changed, _on_level_changed)
-		_set_generator(null, level != null)
+		_set_generator(null)
 @export var layout: Dictionary
+## Default for calls without a seed. An explicit seed applies to one request only.
 @export var seed: int:
-	set(sd):
-		seed = sd
-		if _generator:
-			_pending_seed = true
-			cancel_generation()
-			_apply_pending_seed()
+	set(value):
+		if seed == value:
+			return
+		seed = value
+		cancel_generation()
 @export var anchor_offset: Vector2
 
-func _init() -> void:
-	post_process.connect(func(renderer, tml, tiled_layer): _post_process(tml, tiled_layer))
-	marker_post_process.connect(func(renderer, tml, marker, data): _marker_post_process(tml, marker, data))
-	custom_post_process.connect(func(renderer, tml, layer): _custom_post_process(tml, layer))
-	clear_tiles.connect(func(renderer, tml): _clear_tiles(tml))
 
-func _enter_tree() -> void:
-	var returning := _exiting_tree
-	_exiting_tree = false
-	if returning and level:
-		_level_binding.watch(level.changed, _on_level_changed)
-		_set_generator(null, true)
+# Godot visits every script in the inheritance chain for notifications.
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			var returning := _exiting_tree
+			_exiting_tree = false
+			if returning and level:
+				_level_binding.watch(level.changed, _on_level_changed)
+				# A graph may have changed while detached. Only rebuild our own cache.
+				if not _supplied_generator:
+					_set_generator(null)
+		NOTIFICATION_READY:
+			if generate_on_ready and not Engine.is_editor_hint():
+				_generate_on_ready()
+		NOTIFICATION_EXIT_TREE, NOTIFICATION_PREDELETE:
+			# Off-tree requests and translated external layers also need cleanup.
+			_exiting_tree = true
+			if _plan:
+				_plan.interrupted = true
+			_level_binding.clear()
+			cancel_generation()
+			_release_translations(true)
 
 
-func _ready() -> void:
-	if generate_on_ready and not Engine.is_editor_hint():
-		generate_and_render()
+func _generate_on_ready() -> void:
+	generate_and_render()
 
 
 func _on_level_changed(binding: int) -> void:
 	if binding == _level_binding.revision:
-		_set_generator(null, true)
+		_set_generator(null)
 
 
-func _set_generator(value: EdgarGodotGenerator, needs_generator: bool) -> void:
-	_needs_generator = needs_generator
+func _set_generator(value: EdgarGodotGenerator) -> void:
+	_needs_generator = not value and level != null
+	_supplied_generator = value != null
 	if _generator == value:
 		return
 	var old := _generator
-	_request_invalid = true
 	_generator = value
-	_pending_seed = false
-	# Publish the new state before letting cancellation callbacks start another run.
+	# A procedural renderer can assign its graph during preparation.
+	if not _preparing:
+		_request_id += 1
 	if old:
 		old.cancel_generation(self)
 
 
-func _rebuild_generator() -> void:
+func _rebuild_generator() -> bool:
 	_needs_generator = false
-	var replacement := EdgarGodotGenerator.from_resource(level)
-	if replacement:
-		replacement.inject_seed(seed)
-	_set_generator(replacement, false)
-
-
-# A cancellation listener can start the next layout while the setter is still running.
-func _apply_pending_seed() -> void:
-	if _pending_seed and _generator and not _generator.is_generating():
-		_pending_seed = false
-		_generator.inject_seed(seed)
+	var built := EdgarGodotGenerator.from_resource(level)
+	# Graph and template callbacks may have changed the source or supplied a generator.
+	if _needs_generator or _generator or not level:
+		return false
+	_generator = built
+	return built != null
 
 
 ## Override to supply a procedural graph before either kind of generation.
@@ -149,28 +155,29 @@ func _prepare_level() -> void:
 
 
 func _can_start_layout() -> bool:
-	return not (_exiting_tree or is_queued_for_deletion() or _plan or _publishing or is_generating())
+	return not (_exiting_tree or is_queued_for_deletion() or _plan or _preparing or _publishing or is_generating())
 
 
 func _prepare_generation() -> bool:
 	if not _can_start_layout():
 		return false
+	_request_id += 1
+	var request := _request_id
+	_preparing = true
 	_prepare_level()
+	var resolved := _is_current_request(request) and level != null \
+			and (_generator != null or _rebuild_generator())
+	_preparing = false
+	if not _is_current_request(request) or not _can_start_layout():
+		return false
 	if not level:
 		push_error("[EdgarGodot] Cannot generate layout: level is null.")
 		return false
-	if not _generator:
-		_rebuild_generator()
-	if not _generator:
-		return false
-	_apply_pending_seed()
-	_request_id += 1
-	_request_invalid = false
-	return true
+	return resolved
 
 
 func _is_current_request(id: int) -> bool:
-	return id == _request_id and not _request_invalid and not _exiting_tree and not is_queued_for_deletion()
+	return id == _request_id and not _exiting_tree and not is_queued_for_deletion()
 
 
 func is_generating() -> bool:
@@ -179,38 +186,47 @@ func is_generating() -> bool:
 
 func cancel_generation() -> void:
 	# The generator may also serve another renderer or a manual caller.
-	_request_invalid = true
+	_request_id += 1
 	if _generator:
 		_generator.cancel_generation(self)
 
 
 ## Returns the accepted layout or an empty dictionary if no result is current.
 ## A rejected or cancelled search leaves the last committed layout in place.
-func generate_layout() -> Dictionary:
+func generate_layout(map_seed: int = seed) -> Dictionary:
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
-	var generated := _generator.generate_layout()
+	var generated := _generator.generate_layout(map_seed)
 	if generated.is_empty() and _is_current_request(request):
 		push_error("[EdgarGodot] Layout generation failed.")
 	return _publish_layout(request, generated)
 
 
 ## Same result as generate_layout(), with a cooperative budget per frame.
-func generate_layout_async(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
+func generate_layout_async(map_seed: int = seed, max_iterations: int = 64,
+		max_milliseconds: int = 2) -> Dictionary:
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
-	var generated := await _generator.generate_layout_async(null, max_iterations, max_milliseconds, self)
+	var generated := await _generator.generate_layout_async(map_seed, max_iterations, max_milliseconds, self)
 	return _publish_layout(request, generated)
 
 
 func _publish_layout(request: int, generated: Dictionary) -> Dictionary:
-	if generated.is_empty() or not _is_current_request(request):
+	if not _is_current_request(request) or not level or not generated.get("rooms") is Array:
 		return {}
 	for room in generated.rooms:
-		room["edgar_layer"] = level.nodes[room.room].get("edgar_layer", 0)
-		room["is_pivot"] = bool(level.nodes[room.room].get("is_pivot", false))
+		if not room is Dictionary or not room.get("room") is String:
+			return {}
+		var node: Variant = level.nodes.get(room.room)
+		if not node is Dictionary:
+			return {}
+		var pivot: Variant = node.get("is_pivot", false)
+		if not RenderPlan.valid_flag(pivot):
+			return {}
+		room["edgar_layer"] = node.get("edgar_layer", 0)
+		room["is_pivot"] = bool(pivot)
 	return generated if apply_layout(generated) else {}
 
 
@@ -221,7 +237,6 @@ func apply_layout(value: Dictionary) -> bool:
 	if not _can_start_layout() or not RenderPlan.layout_issue(value).is_empty():
 		return false
 	_request_id += 1
-	_request_invalid = false
 	var request := _request_id
 	_publishing = true
 	var offset := _layout_offset(value)
@@ -247,13 +262,14 @@ func _layout_offset(value: Dictionary) -> Vector2:
 
 
 ## Generate and paint only the layout accepted by this request.
-func generate_and_render() -> bool:
-	return _render_generated(generate_layout())
+func generate_and_render(map_seed: int = seed) -> bool:
+	return _render_generated(generate_layout(map_seed))
 
 
 ## Generation yields between frames. Painting a finished layout runs on the main thread.
-func generate_and_render_async(max_iterations: int = 64, max_milliseconds: int = 2) -> bool:
-	return _render_generated(await generate_layout_async(max_iterations, max_milliseconds))
+func generate_and_render_async(map_seed: int = seed, max_iterations: int = 64,
+		max_milliseconds: int = 2) -> bool:
+	return _render_generated(await generate_layout_async(map_seed, max_iterations, max_milliseconds))
 
 
 func _render_generated(generated: Dictionary) -> bool:
@@ -275,7 +291,7 @@ func _placement(room: Dictionary, boundary: PackedVector2Array, offset: Vector2)
 
 ## Paint the current layout. A nested call during painting is rejected.
 func render() -> bool:
-	if _plan:
+	if _plan or _exiting_tree or is_queued_for_deletion():
 		return false
 	_plan = RenderPlan.new(layout)
 	var error := _render_layout()
@@ -307,7 +323,8 @@ func _render_layout() -> String:
 
 
 func _can_paint(target: RenderPlan.Target) -> bool:
-	return not _exiting_tree and not is_queued_for_deletion() and is_same(layout, _plan.source) \
+	return not _plan.interrupted and not _exiting_tree and not is_queued_for_deletion() \
+			and is_same(layout, _plan.source) \
 			and target.available(tile_map_layers)
 
 
@@ -337,12 +354,19 @@ func _render_layer(target: RenderPlan.Target) -> bool:
 				if not _emit_markers(child, target, job.placement, job.pixels):
 					return false
 			else:
-				custom_post_process.emit(self, layer, child)
+				_custom_post_process(layer, child)
+				if not _can_paint(target):
+					return false
+				if is_instance_valid(child):
+					custom_post_process.emit(self, layer, child)
 			if not _can_paint(target):
 				return false
 		room_rendered.emit(layer, job.data, job.placement)
 		if not _can_paint(target):
 			return false
+	_post_process(layer, target.source_name)
+	if not _can_paint(target):
+		return false
 	post_process.emit(self, layer, target.source_name)
 	return _can_paint(target)
 
@@ -437,7 +461,11 @@ func _emit_markers(group: Node, target: RenderPlan.Target, placement: EdgarRoomT
 				data = mapping * marker.points
 			elif marker is Polygon2D:
 				data = mapping * (Transform2D(0.0, marker.offset) * marker.polygon)
-		marker_post_process.emit(self, target.layer, marker, data)
+		_marker_post_process(target.layer, marker, data)
+		if not _can_paint(target):
+			return false
+		if is_instance_valid(marker):
+			marker_post_process.emit(self, target.layer, marker, data)
 		if not _can_paint(target):
 			return false
 		if not is_instance_valid(group) or group.is_queued_for_deletion():
@@ -462,22 +490,9 @@ func _clear_tiles(tile_map_layer: TileMapLayer) -> void:
 	tile_map_layer.clear()
 
 func clear(tile_map_layer: TileMapLayer) -> void:
-	clear_tiles.emit(self, tile_map_layer)
-
-func _exit_tree() -> void:
-	_exiting_tree = true
-	_level_binding.clear()
-	cancel_generation()
-	_release_translations(true)
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and not _exiting_tree:
-		# An off-tree renderer can still own a frame-based search and external offsets.
-		_exiting_tree = true
-		_level_binding.clear()
-		cancel_generation()
-		_release_translations(true)
+	_clear_tiles(tile_map_layer)
+	if is_instance_valid(tile_map_layer):
+		clear_tiles.emit(self, tile_map_layer)
 
 
 func _get_swap_data(tile_data: TileData, transformation: int) -> Vector4i:

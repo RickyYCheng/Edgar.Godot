@@ -32,9 +32,7 @@ func _initialize() -> void:
 	print("Expected errors: uninitialized generator, unavailable backends and invalid inputs")
 	var blank := EdgarGodotGenerator.new()
 	_check(blank.get_backend() == &"", "no backend before construction")
-	blank.inject_seed(1)
-	_check(blank.generate_layout().is_empty(), "blank generation")
-	_check(blank.generate_layout_with_seed_injection(1).is_empty(), "blank seeded generation")
+	_check(blank.generate_layout(1).is_empty(), "blank generation")
 	for id in [&"managed", &"native", &"res://recording_proxy.gd"]:
 		_check(EdgarGodotGenerator.cons(nodes, [], layers, 0, -1, -1, id) == null, "no fallback: " + id)
 	_check(EdgarGodotGenerator.from_resource(Resource.new()) == null, "invalid resource")
@@ -75,18 +73,17 @@ func _recording() -> bool:
 	var directed := EdgarGodotGenerator.cons(nodes, [], layers, 5, 0, 1, &"gdscript")
 	_check(directed != null and recorder.calls[2].slice(3) == [5, 0, 1], "explicit script adapter")
 	recorder.response = {"rooms": [_room("A")]}
-	_check(not first.supports_stepping() and not first.begin_generation(), "synchronous-only adapter")
+	_check(not first.supports_stepping() and not first.begin_generation(0), "synchronous-only adapter")
 	var notifications := []
 	first.generation_finished.connect(func(report):
 		notifications.append(report.status)
 		report.layout.clear())
-	first.inject_seed(11)
-	second.inject_seed(22)
-	var layout := first.generate_layout()
-	second.generate_layout_with_seed_injection(33)
-	first.generate_layout()
-	_check(recorder.calls.slice(3) == [[0, "seed", 11], [1, "seed", 22], [0, "generate"],
-			[1, "seeded", 33], [0, "generate"]], "instance ownership and method dispatch")
+	var layout := first.generate_layout(11)
+	second.generate_layout(22)
+	second.generate_layout(33)
+	first.generate_layout(0)
+	_check(recorder.calls.slice(3) == [[0, "seeded", 11], [1, "seeded", 22],
+			[1, "seeded", 33], [0, "seeded", 0]], "instance ownership and per-request seeds")
 	_check(layout.rooms[0].outline[0] is Vector2 and (layout.rooms[0].outline as PackedVector2Array).size() == 4, "renderer outline")
 	_check(layout.rooms[0].template == "template" and layout.rooms[0].transformation == 0, "room data")
 	ProjectSettings.set_setting(PROXY_SETTING, "res://recording_proxy.gd")
@@ -119,19 +116,19 @@ func _recording() -> bool:
 	a.doors = [_door("A", "B")]
 	b.doors = [_door("B", "A")]
 	recorder.response = {"rooms": [a, b]}
-	_check(graph.generate_layout().rooms[1].doors == b.doors, "local door endpoints")
+	_check(graph.generate_layout(0).rooms[1].doors == b.doors, "local door endpoints")
 	print("Expected errors: incomplete room set, missing door, broken outline, wrong template")
 	recorder.response = {"rooms": [a]}
-	_check(graph.generate_layout().is_empty(), "missing room")
+	_check(graph.generate_layout(0).is_empty(), "missing room")
 	a.doors = []
 	recorder.response = {"rooms": [a, b]}
-	_check(graph.generate_layout().is_empty(), "missing door")
+	_check(graph.generate_layout(0).is_empty(), "missing door")
 	a.outline = []
 	recorder.response = {"rooms": [a]}
-	_check(first.generate_layout_with_seed_injection(8).is_empty(), "invalid outline")
+	_check(first.generate_layout(8).is_empty(), "invalid outline")
 	a.outline = POINTS
 	a.template = "not-a-template"
-	_check(first.generate_layout().is_empty(), "unknown template")
+	_check(first.generate_layout(0).is_empty(), "unknown template")
 	_check(notifications == ["success", "success", "error", "error"], "synchronous adapter reports each terminal result")
 	_numeric_inputs(recorder, first)
 	return true
@@ -163,9 +160,10 @@ func _numeric_inputs(recorder: Variant, generator: EdgarGodotGenerator) -> void:
 	transformed.transformations = [0.0, 7.0]
 	_check(EdgarGodotGenerator.cons(nodes, [], [{"template": transformed}], 2147483647.0, 0.0, -1.0) != null, "integer bounds")
 	_check(recorder.calls.back()[2][0].template.transformations == PackedInt32Array([0, 7]), "integral transformation IDs")
-	generator.inject_seed(-2147483648.0)
-	generator.inject_seed(0xffffffff)
-	_check(recorder.calls[-2] == [0, "seed", -2147483648] and recorder.calls[-1] == [0, "seed", -1], "signed and randi seeds")
+	recorder.response = {"rooms": [_room("A")]}
+	generator.generate_layout(-2147483648.0)
+	generator.generate_layout(0xffffffff)
+	_check(recorder.calls[-2] == [0, "seeded", -2147483648] and recorder.calls[-1] == [0, "seeded", -1], "signed and randi seeds")
 	print("Expected errors: invalid numeric domains")
 	var before: int = recorder.calls.size()
 	for value in [INF, -INF, NAN, 0.5, 2147483648, "0", true, null]:
@@ -188,9 +186,8 @@ func _numeric_inputs(recorder: Variant, generator: EdgarGodotGenerator) -> void:
 		_check(EdgarGodotGenerator.cons(nodes, [], [{"template": bad}]) == null, "invalid coordinate")
 	level.set_meta("room_template_repeat_mode_override", "0")
 	_check(EdgarGodotGenerator.from_resource(level) == null, "string override in metadata")
-	generator.inject_seed(1.5)
-	for value in [4294967296, -2147483649, NAN, "1", false]:
-		_check(generator.generate_layout_with_seed_injection(value).is_empty(), "invalid seed: %s" % value)
+	for value in [4294967296, -2147483649, 1.5, INF, NAN, "1", false, null]:
+		_check(generator.generate_layout(value).is_empty(), "invalid seed: %s" % value)
 	_check(recorder.calls.size() == before, "invalid numbers never reached the backend")
 
 

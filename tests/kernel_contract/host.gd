@@ -26,7 +26,7 @@ func _run() -> void:
 		level.layers = [[TILED]]
 		var gen := EdgarGodotGenerator.from_resource(level, &"gdscript")
 		_check(gen != null and gen.get_backend() == &"gdscript", "explicit Tiled graph backend")
-		var result := gen.generate_layout_with_seed_injection(42) if gen else {}
+		var result := gen.generate_layout(42) if gen else {}
 		_check(result.get("rooms", []).size() == 2 and result.rooms[0].template == TILED,
 				"Tiled proxy and real GD kernel")
 		level.layers = [[SCENE]]

@@ -46,9 +46,9 @@ func _run() -> void:
 		var control := {}
 		if gen:
 			for key in [12345, 10]:
-				control = gen.generate_layout_with_seed_injection(key)
+				control = gen.generate_layout(key)
 				_verify(control, graph, "seed " + str(key))
-				_check(control == gen.generate_layout_with_seed_injection(key), "reseed")
+				_check(control == gen.generate_layout(key), "reseed")
 		await _renderer(graph, mode, control)
 	print("SUMMARY ", mode, " checks=", checks, " failures=", failures)
 	quit(1 if failures else 0)
@@ -175,7 +175,7 @@ func _negative(graph: Resource) -> void:
 		layers, 0, 2, -1, &"gdscript")
 	_check(gen != null, "original input still accepted")
 	if gen:
-		_verify(gen.generate_layout_with_seed_injection(10), graph, "recovery")
+		_verify(gen.generate_layout(10), graph, "recovery")
 
 
 # Independent cell-center parity, not the kernel partitioner.

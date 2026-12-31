@@ -114,8 +114,7 @@ static func cons(nodes: Variant, edges: Variant, layers: Variant,
 		return null
 	var instance: Variant = factory.call(result._nodes, result._edges, result._layers,
 			int(minimum_room_distance), int(room_template_repeat_mode_default), int(room_template_repeat_mode_override))
-	if not instance is RefCounted or not instance.has_method(&"inject_seed") \
-			or not instance.has_method(&"generate_layout") or not instance.has_method(&"generate_layout_with_seed_injection"):
+	if not instance is RefCounted or not instance.has_method(&"generate_layout_with_seed_injection"):
 		push_error("Edgar: backend cons() did not return a generator.")
 		return null
 	result._generator = instance
@@ -128,27 +127,8 @@ func get_backend() -> StringName:
 	return _backend
 
 
-func inject_seed(seed: Variant) -> void:
-	if is_generating():
-		return
-	if _generator == null:
-		push_error("Edgar: uninitialized generator; use cons() or from_resource().")
-		return
-	var normalized: Variant = _seed(seed)
-	if normalized != null:
-		_generator.call(&"inject_seed", normalized)
-
-
-func generate_layout() -> Dictionary:
-	return _generate(null)
-
-
-func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
-	var normalized: Variant = _seed(seed)
-	return _generate(normalized) if normalized != null else {}
-
-
-func _generate(seed: Variant) -> Dictionary:
+## Each request starts at the supplied seed, including zero.
+func generate_layout(seed: Variant) -> Dictionary:
 	if _generator == null:
 		push_error("Edgar: uninitialized generator. Use cons() or from_resource().")
 		return {}
@@ -160,9 +140,11 @@ func _generate(seed: Variant) -> Dictionary:
 			report = step_generation(_INT_MAX, 0)
 		return report.layout
 
+	var normalized: Variant = _seed(seed)
+	if normalized == null:
+		return {}
 	var start := Time.get_ticks_msec()
-	var layout := _layout(_generator.call(&"generate_layout") if seed == null else
-		_generator.call(&"generate_layout_with_seed_injection", seed))
+	var layout := _layout(_generator.call(&"generate_layout_with_seed_injection", normalized))
 	var result := _failure("The synchronous kernel returned no layout.")
 	result.elapsed_ms = Time.get_ticks_msec() - start
 	if not layout.is_empty():
@@ -182,15 +164,12 @@ func is_generating() -> bool:
 	return supports_stepping() and _generator.call(&"is_generating")
 
 
-## Start a new search. Omitting the seed continues the current random stream.
-func begin_generation(seed: Variant = null) -> bool:
+## Start one search. Only steps of that search share its random state.
+func begin_generation(seed: Variant) -> bool:
 	if not supports_stepping() or is_generating():
 		return false
-	if seed != null:
-		seed = _seed(seed)
-		if seed == null:
-			return false
-	if not _generator.call(&"begin_generation", seed):
+	var normalized: Variant = _seed(seed)
+	if normalized == null or not _generator.call(&"begin_generation", normalized):
 		return false
 	_cancelled = {}
 	return true
@@ -240,7 +219,7 @@ func cancel_generation(requester: Object = null) -> void:
 ## Await one slice per SceneTree process frame. Cancelling disconnects immediately,
 ## so a new run cannot be advanced by the previous run's frame callback.
 ## Only the requester's instance ID is kept, so it can be freed during a search.
-func generate_layout_async(seed: Variant = null, max_iterations: int = 64,
+func generate_layout_async(seed: Variant, max_iterations: int = 64,
 		max_milliseconds: int = 2, requester: Object = null) -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	if not tree or max_iterations < 1 or max_iterations > _INT_MAX \

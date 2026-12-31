@@ -13,15 +13,6 @@ static func cons(nodes: Dictionary, edges: Array, layers: Array, distance: int, 
 	return recorder
 
 
-func inject_seed(seed: int) -> void:
-	calls.append([_index, "seed", seed])
-
-
-func generate_layout() -> Dictionary:
-	calls.append([_index, "generate"])
-	return response.duplicate(true)
-
-
 func generate_layout_with_seed_injection(seed: int) -> Dictionary:
 	calls.append([_index, "seeded", seed])
 	return response.duplicate(true)

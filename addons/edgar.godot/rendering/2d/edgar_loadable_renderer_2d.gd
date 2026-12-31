@@ -87,7 +87,7 @@ signal load_failed(reason: String)
 			_watch_area(false)
 		activation_area = value
 		update_configuration_warnings()
-		if is_inside_tree() and not _exiting:
+		if is_inside_tree() and not _exiting_tree:
 			_watch_area(true)
 			_area_changed()
 ## Seconds without interest before release. Explicit unload_content() stays immediate.
@@ -126,7 +126,6 @@ var _payload: Node
 var _owned_layers: Array[TileMapLayer] = []
 var _failed := false
 var _transition := _Transition.IDLE
-var _exiting := false
 var _activation_hits := 0
 var _retention_hits := 0
 var _area_dirty := false
@@ -149,42 +148,37 @@ func _validate_property(property: Dictionary) -> void:
 				property.usage &= ~PROPERTY_USAGE_EDITOR
 
 
-func _enter_tree() -> void:
-	if Engine.is_editor_hint():
-		ProjectSettings.settings_changed.connect(queue_redraw)
-	_exiting = false
-	super()
-	if is_instance_valid(activation_area):
-		_watch_area(true)
-		_area_changed()
-	_update_processing()
-
-
-func _ready() -> void:
-	# Godot can enable _process between enter_tree and ready.
-	_update_processing()
-	if not _automatic():
-		super()
-	elif not Engine.is_editor_hint() and generate_on_ready:
-		generate_layout()
-
-
-func _exit_tree() -> void:
-	if ProjectSettings.settings_changed.is_connected(queue_redraw):
-		ProjectSettings.settings_changed.disconnect(queue_redraw)
-	_exiting = true
-	_watch_area(false)
-	_area_dirty = false
-	_area_hit = false
-	unload_content()
-	super()
-
-
 func _notification(what: int) -> void:
-	# External removal (including free) also invalidates our layer references.
-	if what == NOTIFICATION_CHILD_ORDER_CHANGED and _transition == _Transition.IDLE \
-			and payload and payload.get_parent() != self:
-		unload_content()
+	match what:
+		NOTIFICATION_ENTER_TREE:
+			if Engine.is_editor_hint():
+				ProjectSettings.settings_changed.connect(queue_redraw)
+			if is_instance_valid(activation_area):
+				_watch_area(true)
+				_area_changed()
+			_update_processing()
+		NOTIFICATION_READY:
+			_update_processing()
+		NOTIFICATION_EXIT_TREE, NOTIFICATION_PREDELETE:
+			# Exit notifications run from the derived script to the base.
+			_exiting_tree = true
+			if ProjectSettings.settings_changed.is_connected(queue_redraw):
+				ProjectSettings.settings_changed.disconnect(queue_redraw)
+			_watch_area(false)
+			_area_dirty = false
+			_area_hit = false
+			set_process(false)
+			unload_content()
+		NOTIFICATION_CHILD_ORDER_CHANGED:
+			if _transition == _Transition.IDLE and payload and payload.get_parent() != self:
+				unload_content()
+
+
+func _generate_on_ready() -> void:
+	if _automatic():
+		generate_layout()
+	else:
+		super()
 
 
 func _draw() -> void:
@@ -208,16 +202,16 @@ func _watch_area(enabled: bool) -> void:
 	var area := activation_area
 	for event: Signal in [area.body_entered, area.body_exited, area.area_entered, area.area_exited,
 			area.tree_entered, area.tree_exiting]:
-		if enabled:
+		if enabled and not event.is_connected(_area_changed):
 			event.connect(_area_changed)
-		elif event.is_connected(_area_changed):
+		elif not enabled and event.is_connected(_area_changed):
 			event.disconnect(_area_changed)
 
 
 # A physics step can report several exits and entries. Read the final overlap
 # once, after the physics server has finished flushing queries.
 func _area_changed(_other: Node = null) -> void:
-	if _area_dirty or _exiting or Engine.is_editor_hint():
+	if _area_dirty or _exiting_tree or Engine.is_editor_hint():
 		return
 	_area_dirty = true
 	_apply_area_change.call_deferred()
@@ -246,14 +240,15 @@ static func _still_present(other: Node) -> bool:
 
 func _check_sources_changed() -> void:
 	# Recheck the previous sample once when the final automatic source is removed.
-	if is_loaded() and not Engine.is_editor_hint():
+	if not _exiting_tree and is_loaded() and not Engine.is_editor_hint():
 		set_process(true)
 	else:
 		_update_processing()
 
 
 func _update_processing() -> void:
-	set_process(not Engine.is_editor_hint() and (_tracks_motion() or (_waiting and unload_clock != UnloadClock.MANUAL)))
+	set_process(not _exiting_tree and not Engine.is_editor_hint() \
+			and (_tracks_motion() or (_waiting and unload_clock != UnloadClock.MANUAL)))
 
 
 func _process(delta: float) -> void:
@@ -451,7 +446,7 @@ func load_content() -> bool:
 
 
 func _mount_content(manual := false) -> bool:
-	if _transition != _Transition.IDLE or _exiting or is_queued_for_deletion():
+	if _transition != _Transition.IDLE or _exiting_tree or is_queued_for_deletion():
 		return false
 	if is_loaded():
 		if manual and stream_mode == StreamMode.MANUAL:
@@ -460,7 +455,7 @@ func _mount_content(manual := false) -> bool:
 	var scene := payload_scene
 	_unmount_content()
 	# A release listener may have taken over the next mount.
-	if is_loaded() or scene != payload_scene or _exiting or is_queued_for_deletion():
+	if is_loaded() or scene != payload_scene or _exiting_tree or is_queued_for_deletion():
 		return false
 	if not payload_scene or not payload_scene.can_instantiate():
 		return _fail("Assign a non-empty payload scene.")

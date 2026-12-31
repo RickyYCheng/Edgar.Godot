@@ -613,10 +613,10 @@ func test_save_uses_real_graph_preserves_source_order_and_reproduces_seed() -> v
 	expect(live != null and disk != null and before != null)
 	if live and disk and before:
 		for seed in [7, 42]:
-			var expected := before.generate_layout_with_seed_injection(seed)
+			var expected := before.generate_layout(seed)
 			expect_equal(expected.get("rooms", []).size(), 14)
-			expect_equal(live.generate_layout_with_seed_injection(seed), expected)
-			expect_equal(disk.generate_layout_with_seed_injection(seed), expected)
+			expect_equal(live.generate_layout(seed), expected)
+			expect_equal(disk.generate_layout(seed), expected)
 	view.graph_resource = _level()
 	expect_not(view.document.history.has_undo())
 	view.graph_resource = level

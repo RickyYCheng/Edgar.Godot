@@ -9,7 +9,7 @@ const VAULT := preload("res://examples/shared/dungeon/vault.edgar-graph")
 func test_generated_paths_use_actual_corridors_and_paired_doors() -> void:
 	var gen := EdgarGodotGenerator.from_resource(VAULT)
 	for seed in 32:
-		var layout := gen.generate_layout_with_seed_injection(seed)
+		var layout := gen.generate_layout(seed)
 		var grid := EdgarLayoutGrid.from_layout(layout, Vector2i(-19, 7))
 		expect(grid != null)
 		if not grid:
@@ -131,7 +131,7 @@ func test_floor_rows_match_polygon_centers_across_all_room_transforms() -> void:
 
 func test_room_hops_follow_doors_across_corridors_from_multiple_players() -> void:
 	var gen := EdgarGodotGenerator.from_resource(VAULT)
-	var grid := EdgarLayoutGrid.from_layout(gen.generate_layout_with_seed_injection(7))
+	var grid := EdgarLayoutGrid.from_layout(gen.generate_layout(7))
 	expect_empty(grid.rooms_within_hops([], 1))
 	expect_empty(grid.rooms_within_hops(["Entry"], -1))
 	expect_equal(grid.rooms_within_hops(["Entry", "Unknown", "Entry"], 0), {"Entry": 0})

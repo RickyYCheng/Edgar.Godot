@@ -177,7 +177,7 @@ func test_template_bakes_in_room_coordinates_and_generates() -> void:
 	var gen := EdgarGodotGenerator.from_resource(level)
 	expect(gen != null)
 	if gen:
-		expect_equal(gen.generate_layout_with_seed_injection(42).get("rooms", []).size(), 2)
+		expect_equal(gen.generate_layout(42).get("rooms", []).size(), 2)
 
 
 func test_graph_file_validation_and_document_round_trip() -> void:

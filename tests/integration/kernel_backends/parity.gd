@@ -31,9 +31,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var count := int(args[0]) if args else 2
-	var factory := EdgarGodot.Binding.factory()
-	if count <= 0 or not factory.is_valid() or not Reference.is_available():
+	var count := int(args[0]) if args else 3
+	if count <= 0 or not EdgarGodot.Binding.factory().is_valid() or not Reference.is_available():
 		printerr("Expected a positive sample count, a working binding and the GDScript source.")
 		quit(2)
 		return
@@ -44,12 +43,12 @@ func _run() -> void:
 			quit(2)
 			return
 		for mode in Halls.values():
-			_compare(factory, graph, mode, count)
+			_compare(graph, mode, count)
 	print("Parity: %s checked=%d solved=%d failures=%d" % [EdgarGodot.Binding.ID, checked, solved, failures])
 	quit(0 if checked > 0 and failures == 0 else 1)
 
 
-func _compare(factory: Callable, graph: String, mode: int, count: int) -> void:
+func _compare(graph: String, mode: int, count: int) -> void:
 	var pairs: Array = GRAPHS[graph]
 	var nodes := {}
 	var edges := []
@@ -69,15 +68,15 @@ func _compare(factory: Callable, graph: String, mode: int, count: int) -> void:
 		edges.append({"from_node": a, "to_node": b})
 	var layers := [{"A": _room(5, 5), "B": _room(4, 6)}, {"H": _room(2, 2)}]
 	var reference := Reference.cons(nodes, edges, layers, 0, -1, -1)
-	var target: RefCounted = factory.call(nodes, edges, layers, 0, -1, -1)
+	var target := EdgarGodotGenerator.cons(nodes, edges, layers)
 	var label := "%s halls=%s" % [graph, Halls.find_key(mode)]
 	if not reference or not target:
 		printerr("Cannot construct ", label)
 		failures += 1
 		return
 	for i in count:
-		# Each explicit seed is followed by a continuation of its random stream.
-		var value: Variant = i * 187713 - 17 if i % 2 == 0 else null
+		# Replay the initial seed after an unrelated search with a different budget.
+		var value: int = [-17, 0, -17][i] if i < 3 else i * 187713 - 17
 		var expected := _finish(reference, value, 13)
 		var actual := _finish(target, value, 5 if i % 2 == 0 else 41)
 		checked += 1
@@ -91,7 +90,7 @@ func _compare(factory: Callable, graph: String, mode: int, count: int) -> void:
 		solved += int(expected.status == "success")
 
 
-func _finish(generator: RefCounted, value: Variant, budget: int) -> Dictionary:
+func _finish(generator: RefCounted, value: int, budget: int) -> Dictionary:
 	if not generator.begin_generation(value):
 		return {}
 	# The adapter's iteration limit also bounds this test in case a run stalls.

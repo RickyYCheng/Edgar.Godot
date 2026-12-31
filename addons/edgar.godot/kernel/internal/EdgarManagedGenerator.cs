@@ -99,8 +99,6 @@ internal partial class EdgarManagedGenerator : RefCounted
             allowedTransformations: transforms, repeatMode: mode);
     }
 
-    public void inject_seed(Variant seed) => ApplySeed(seed);
-
     private bool ApplySeed(Variant seed)
     {
         if (_generator == null || is_generating() || seed.VariantType is not (Variant.Type.Int or Variant.Type.Float))
@@ -115,9 +113,7 @@ internal partial class EdgarManagedGenerator : RefCounted
 
     public bool is_generating() => _generator?.IsGenerating == true;
 
-    public bool begin_generation(Variant seed = default) =>
-        _generator != null && !is_generating() &&
-        (seed.VariantType == Variant.Type.Nil || ApplySeed(seed)) && _generator.BeginGeneration();
+    public bool begin_generation(Variant seed) => ApplySeed(seed) && _generator.BeginGeneration();
 
     public void cancel_generation() => _generator?.CancelGeneration();
 
@@ -158,12 +154,9 @@ internal partial class EdgarManagedGenerator : RefCounted
         ["layout"] = Encode(layout), ["error"] = error,
     };
 
-    public Dictionary generate_layout_with_seed_injection(Variant seed) =>
-        ApplySeed(seed) ? generate_layout() : new Dictionary();
-
-    public Dictionary generate_layout()
+    public Dictionary generate_layout_with_seed_injection(Variant seed)
     {
-        if (!begin_generation())
+        if (!begin_generation(seed))
             return new();
         Dictionary step;
         do

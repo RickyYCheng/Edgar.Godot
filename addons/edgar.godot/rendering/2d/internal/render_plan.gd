@@ -49,6 +49,7 @@ class Target:
 
 var targets: Array[Target] = []
 var source: Dictionary
+var interrupted := false
 ## Owned by the template proxy for this pass only.
 var template_cache := {}
 
@@ -88,9 +89,11 @@ func prepare(layers: Array[TileMapLayer], accepts: Callable, load_room: Callable
 
 	for target in targets:
 		for room in rooms:
-			if not target.available(layers):
+			if interrupted or not target.available(layers):
 				return INTERRUPTED
 			var selected: bool = accepts.call(target.layer, room)
+			if interrupted:
+				return INTERRUPTED
 			if not selected:
 				continue
 			var job := Room.new()
@@ -131,12 +134,12 @@ static func _filter_issue(filter: Variant, key_type: int) -> String:
 			TYPE_VECTOR4I:
 				if not key is Vector4i:
 					return "expects Vector4i tile keys"
-		if not _valid_flag(filter[key]):
+		if not valid_flag(filter[key]):
 			return "expects Boolean values"
 	return ""
 
 
-static func _valid_flag(value: Variant) -> bool:
+static func valid_flag(value: Variant) -> bool:
 	return value is bool or ((value is int or value is float) and (value == 0 or value == 1))
 
 
@@ -162,7 +165,7 @@ static func _matches(key: Variant, included: Variant, excluded: Variant) -> bool
 		return false
 	var include_only: bool = not included.is_empty()
 	var flag: Variant = included.get(key, false) if include_only else excluded.get(key, false)
-	return _valid_flag(flag) and bool(flag) == include_only
+	return valid_flag(flag) and bool(flag) == include_only
 
 
 static func _valid_room(room: Variant) -> bool:
@@ -172,7 +175,7 @@ static func _valid_room(room: Variant) -> bool:
 			and room.get("template") is String and not room.template.is_empty() \
 			and room.get("transformation") is int and room.transformation >= 0 and room.transformation < 8 \
 			and _valid_layer(room.get("edgar_layer", 0)) \
-			and _valid_flag(room.get("is_pivot", false)) \
+			and valid_flag(room.get("is_pivot", false)) \
 			and EdgarRoomTransform2D.is_grid_point(room.get("position")) \
 			and not EdgarRoomTransform2D.outline(room.get("outline")).is_empty()
 

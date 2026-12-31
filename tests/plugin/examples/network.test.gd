@@ -944,8 +944,8 @@ func test_a_fog_view_subclass_can_share_exploration_without_the_example_channel(
 
 class _SharedRenderer extends EdgarRenderer2D:
 	@rpc("authority", "call_local", "reliable")
-	func generate_and_render() -> bool:
-		return super()
+	func generate_and_render(map_seed: int = seed) -> bool:
+		return super(map_seed)
 
 	@rpc("authority", "call_local", "reliable")
 	func apply_layout(value: Dictionary) -> bool:
@@ -969,7 +969,7 @@ func test_rpc_overrides_can_forward_directly_to_super_on_both_peers() -> void:
 		var map := _SharedRenderer.new()
 		map.name = "Dungeon"
 		map.level = preload("res://examples/scene_rooms/mine.edgar-graph")
-		map.seed = 42
+		map.seed = 42 + i
 		game.add_child(map)
 		maps.append(map)
 		var view := _SharedFog.new()
@@ -984,10 +984,11 @@ func test_rpc_overrides_can_forward_directly_to_super_on_both_peers() -> void:
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
-		maps[0].generate_and_render.rpc()
+		maps[0].generate_and_render.rpc(17)
 		expect(await _wait_for(func(): return events[1].size() >= 2))
 		expect_equal(maps[1].layout, maps[0].layout)
 		expect_not(maps[1].layout.is_empty())
+		expect_equal([maps[0].seed, maps[1].seed], [42, 43])
 		maps[1].level = null
 		var supplied := maps[0].layout.duplicate(true)
 		supplied.rooms[0].position += Vector2(2, 1)

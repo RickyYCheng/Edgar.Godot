@@ -49,7 +49,7 @@ static func _exercise(renderer: EdgarRenderer2D, level: EdgarGraphResource, id: 
 	_expect(first.get("rooms", []).size() == 2, "real generation " + id)
 	var direct := EdgarGodotGenerator.from_resource(level, id)
 	if direct:
-		var expected := direct.generate_layout_with_seed_injection(123)
+		var expected := direct.generate_layout(123)
 		for room in expected.get("rooms", []):
 			var metadata: Dictionary = level.nodes[room.room]
 			room.edgar_layer = metadata.edgar_layer

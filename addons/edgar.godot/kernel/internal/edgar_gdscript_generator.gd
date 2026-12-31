@@ -32,10 +32,6 @@ static func cons(nodes: Dictionary, edges: Array, layers: Array, distance: int,
 	return adapter
 
 
-func inject_seed(seed: Variant) -> void:
-	_apply_seed(seed)
-
-
 func _apply_seed(value: Variant) -> bool:
 	if not _generator or is_generating():
 		return false
@@ -49,19 +45,11 @@ func _apply_seed(value: Variant) -> bool:
 
 
 func generate_layout_with_seed_injection(seed: Variant) -> Dictionary:
-	return generate_layout() if _apply_seed(seed) else {}
+	return _encode(_generator.generate_layout()) if _apply_seed(seed) else {}
 
 
-func generate_layout() -> Dictionary:
-	if not _generator or is_generating():
-		return {}
-	return _encode(_generator.generate_layout())
-
-
-func begin_generation(seed: Variant = null) -> bool:
-	if not _generator or is_generating() or (seed != null and not _apply_seed(seed)):
-		return false
-	return _generator.begin_generation()
+func begin_generation(seed: Variant) -> bool:
+	return _apply_seed(seed) and _generator.begin_generation()
 
 
 func step_generation(max_iterations := 64, max_milliseconds := 2) -> Dictionary:

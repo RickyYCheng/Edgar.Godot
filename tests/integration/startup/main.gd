@@ -25,7 +25,7 @@ func _check(renderer: EdgarRenderer2D) -> bool:
 	var generator := EdgarGodotGenerator.from_resource(FLOOR)
 	if not generator:
 		return false
-	var expected := generator.generate_layout_with_seed_injection(27)
+	var expected := generator.generate_layout(27)
 	if expected.get("rooms", []).size() != 2:
 		push_error("Expected two connected rooms.")
 		return false

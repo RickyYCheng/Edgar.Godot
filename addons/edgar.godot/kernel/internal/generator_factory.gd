@@ -7,8 +7,6 @@ extends RefCounted
 
 const _METHODS := {
 	&"cons": 6,
-	&"inject_seed": 1,
-	&"generate_layout": 0,
 	&"generate_layout_with_seed_injection": 1,
 }
 

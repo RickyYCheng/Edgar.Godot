@@ -45,9 +45,8 @@ static func _generate(renderer: EdgarRenderer2D, direct: EdgarGodotGenerator, re
 		return false
 	var samples := []
 	for value in [42, 123, 42]:
-		var expected := direct.generate_layout_with_seed_injection(value)
-		resource.inject_seed(value)
-		if expected.get("rooms", []).size() != 3 or resource.generate_layout() != expected:
+		var expected := direct.generate_layout(value)
+		if expected.get("rooms", []).size() != 3 or resource.generate_layout(value) != expected:
 			return false
 		renderer.seed = value
 		renderer.anchor_offset = Vector2.INF

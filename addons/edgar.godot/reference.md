@@ -11,7 +11,7 @@ const FLOOR: EdgarGraphResource = preload("res://floor.edgar-graph")
 
 func make_floor(seed_value: int) -> Dictionary:
     var generator := EdgarGodotGenerator.from_resource(FLOOR)
-    return generator.generate_layout_with_seed_injection(seed_value) if generator else {}
+    return generator.generate_layout(seed_value) if generator else {}
 ```
 
 In a custom `--script` entry point, call `load()` inside `_initialize()`. Godot parses the entry script before registering scripted resource loaders. Scene scripts can use `preload()` as shown above.
@@ -32,12 +32,14 @@ To support another format, set `Edgar/kernel/edgar_kernel_proxy` to a script wit
 
 ## Layout and rendering
 
-An `EdgarRenderer2D` can repaint a saved layout without loading its generation backend. It resolves templates and creates a generator when you first access `generator` or request a layout. Replacing or editing the graph cancels an active request and invalidates the generator. The last accepted layout remains available until a new one succeeds.
+An `EdgarRenderer2D` can repaint a saved layout without loading its generation backend. It resolves templates and creates a generator when you first access `generator` or request a layout. Replacing or editing the graph cancels an active request and invalidates the generator. The last accepted layout remains available until a new one succeeds. If you assign a generator yourself, use the same room IDs as the graph. The renderer preserves that generator across tree reentry.
+
+Pass a seed to every `EdgarGodotGenerator` search. A renderer also accepts a seed as its first argument. Omitting it uses the node's **Seed** property, including for **Generate Layout** and **Generate On Ready**. An argument applies only to that request. Zero is a valid seed. Use `randi()` for a new floor and keep its value for retries. With the same graph, templates, settings and kernel, earlier searches and cancellations do not advance the next search.
 
 ```gdscript
 var generator := EdgarGodotGenerator.from_resource(level)
 if generator:
-    var layout := generator.generate_layout_with_seed_injection(42)
+    var layout := generator.generate_layout(42)
 ```
 
 `generator.get_backend()` returns the installed kernel ID (`&"gdscript"`, `&"managed"` or `&"native"`). The optional final `backend` argument to `cons()` and `from_resource()` checks the installation. A mismatch or an unavailable kernel returns `null` and reports an error. The binding stays fixed for the installation.
@@ -45,10 +47,10 @@ if generator:
 For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`. The `nodes` dictionary maps room names to their properties. Each room defaults to `edgar_layer = 0` and `is_corridor_room = false`, matching the graph editor. Each edge has `from_node` and `to_node`. Each entry in the `layers` array maps template names to their `lnk` dictionaries.
 
 - Each room has a name, template, position, outline, transformation, corridor flag and doors. Add the room position to local outline and door points. An empty layout indicates failure.
-- `EdgarRenderer2D.generate_layout() -> Dictionary` and `await renderer.generate_layout_async()` return the accepted layout or `{}` on failure, cancellation or replacement. Check the result before painting. `renderer.layout` may still hold the previous layout.
+- `renderer.generate_layout(map_seed)` and `await renderer.generate_layout_async(map_seed)` return the accepted layout or `{}` on failure, cancellation or replacement. Check the result before painting. `renderer.layout` may still hold the previous layout.
 - `apply_layout(value: Dictionary) -> bool` accepts a layout from your own generator, a saved game or another instance. It uses the same pivot calculation and `layout_generated` signal as local generation. A level and generator are optional. Assigning `layout` directly only changes stored data.
 - Supply trusted local template identifiers. Validate saved or received data against the project's allowed rooms and templates before calling `apply_layout()`. The renderer checks room geometry and metadata. It rejects a malformed layout or a busy renderer without replacing the current layout. Call `render()` after a successful application.
-- `render() -> bool` paints the current layout. `generate_and_render()` and `await renderer.generate_and_render_async()` return true when both steps succeed. Overrides must match the return types. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
+- `render() -> bool` paints the current layout. `generate_and_render(map_seed)` and `await renderer.generate_and_render_async(map_seed)` return true when both steps succeed. Overrides can forward the seed with `return super(map_seed)`. Use `layout_generated`, `room_rendered`, `marker_post_process` and `post_process` for customization. `render_failed(reason)` reports painting errors.
 - A target TileMapLayer reads the template layer of the same name. Set `tiled_layer` metadata to override it. Use Boolean filter dictionaries keyed by room name (`room_inclusions`), integer layer index (`edgar_layer_inclusions`) or `Vector4i(source, atlas_x, atlas_y, alternative)` (`tile_inclusions`). The corresponding `*_exceptions` apply when the inclusion dictionary is empty.
 - `cell_offset()` accounts for the graph pivot in cell mode. Use **Offset Tilemap** for fractional anchors. `EdgarRoomTransform2D.cell()` maps cell addresses and `point()` maps continuous positions.
 - `EdgarLayoutGrid.from_layout(renderer.layout, renderer.cell_offset())` indexes floor cells and paired doors. Use `room_at(cell)`, `can_step(a, b)` or `path(start, goal, blocked)`. The optional blocker receives one cell.
@@ -61,7 +63,7 @@ For a graph built in code, call `EdgarGodotGenerator.cons(nodes, edges, layers)`
 var layout := await generator.generate_layout_async(42, 64, 2)
 ```
 
-All three kernels support one active search per generator. The arguments are the seed, maximum iterations per frame and a time budget in milliseconds. Omit the seed or pass `null` to continue the random stream. The clock checks between operations, so a single operation can exceed the budget. Zero disables the time budget.
+All three kernels support one active search per generator. The arguments are the seed, maximum iterations per frame and a time budget in milliseconds. Seeds can be signed 32-bit integers or the unsigned 32-bit values returned by `randi()`. For example, `-1` and `0xffffffff` denote the same seed. The clock checks between operations, so a single operation can exceed the budget. Zero disables the time budget.
 
 Call `begin_generation(seed)` and `step_generation(64, 2)` to schedule slices yourself. Each step reports `done`, `status`, cumulative `iterations`, active `elapsed_ms`, `layout` and `error`. Only `success` contains a layout. An `invalid_budget` leaves the search active. `cancel_generation()` releases the search and resolves a pending await with `{}`.
 
@@ -74,7 +76,9 @@ generator.generate_layout_async(42)
 
 Each accepted search emits one final report on success, failure or cancellation, including synchronous and manually stepped runs. Rejected starts, such as a second search on a busy generator, return `{}` from `generate_layout_async()` without emitting a report. Polling after cancellation returns the report once.
 
-On a renderer, set `renderer.seed` separately. Its two async arguments are iterations and milliseconds. Changing the seed or level or leaving the tree cancels only the run started by that renderer. Painting runs on the main thread.
+The same argument order works on renderers. For example, `await renderer.generate_and_render_async(42, 64, 2)` uses seed 42. To tune the budgets while keeping the Inspector value, pass `renderer.seed` first. Changing the seed property or level, leaving the tree or freeing the renderer cancels only its own search. Painting runs on the main thread.
+
+Renderer, minimap and fog subscriptions follow tree notifications even when a subclass overrides `_enter_tree()`, `_ready()` or `_exit_tree()`. Godot delivers `_notification()` to each script in the inheritance chain. A subclass that handles notifications should let Godot call the base implementation.
 
 When sharing a generator, pass the same requester to `generator.generate_layout_async(seed, 64, 2, self)` and `generator.cancel_generation(self)` to cancel only your own frame run. The generator stores the instance ID. Calling `cancel_generation()` without a requester cancels any active search.
 

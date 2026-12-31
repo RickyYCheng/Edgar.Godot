@@ -6,21 +6,21 @@ Godot RPCs, player roles and the delivery schedule live in the examples. The plu
 
 ## Adding RPCs with `super`
 
-On each peer, attach this script to a renderer with the same node path. The host is the authority. Match the graph, seed, generation settings, kernel and templates for local generation.
+On each peer, attach this script to a renderer with the same node path. The host is the authority. Match the graph, generation settings, kernel and templates for local generation.
 
 ```gdscript
 extends EdgarRenderer2D
 
 @rpc("authority", "call_local", "reliable")
-func generate_and_render() -> bool:
-    return super()
+func generate_and_render(map_seed: int = seed) -> bool:
+    return super(map_seed)
 
 @rpc("authority", "call_local", "reliable")
 func apply_layout(value: Dictionary) -> bool:
     return super(value)
 ```
 
-Call `renderer.generate_and_render.rpc()` on the host. Each peer, including the host, generates and renders once. Calling `renderer.generate_and_render()` directly still runs locally. Use `layout_generated` or `render_completed` for local results. An RPC does not return the other peer's result.
+Call `renderer.generate_and_render.rpc(map_seed)` on the host with the same seed for everyone. Each peer, including the host, generates and renders once. Calling `renderer.generate_and_render()` directly still runs locally. Use `layout_generated` or `render_completed` for local results. An RPC does not return the other peer's result.
 
 For a trusted layout, `renderer.apply_layout.rpc(layout)` updates the pivot and minimap on both peers without running a generator. Call `render()` to paint the accepted layout. Validate any untrusted input before applying it. The project chooses allowed templates.
 
@@ -54,7 +54,7 @@ On a receiving peer, connect `renderer.layout_generated.connect(renderer.render.
 
 ## Starting a round
 
-If the seed changes each round, send that value and call `generate_and_render()` locally after setting `seed`. [Party](party.gd) and [Coop](coop.gd) also compare a stamp of the walkable map before accepting movement and shared sight.
+For a random round, roll `var map_seed := randi()` once on the host and pass it to the RPC. An omitted argument uses each node’s own Inspector seed. [Party](party.gd) and [Coop](coop.gd) also compare a stamp of the walkable map before accepting movement and shared sight.
 
 For a layout received from outside the project, validate room IDs and bounds. Resolve remote template IDs against approved local templates before calling `apply_layout(value)`.
 

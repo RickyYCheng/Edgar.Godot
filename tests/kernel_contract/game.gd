@@ -38,19 +38,17 @@ func _initialize() -> void:
 
 func _generate(first: EdgarGodotGenerator, second: EdgarGodotGenerator) -> void:
 	_check(first.get_backend() == &"gdscript" and second.get_backend() == &"gdscript", "fixed GDScript package")
-	first.inject_seed(0xffffffff)
-	second.inject_seed(17)
-	var layout := first.generate_layout()
+	var layout := first.generate_layout(0xffffffff)
 	_check(layout.get("rooms", []).size() == 2, "nonempty pair")
 	if layout.is_empty():
 		return
 	_check(not layout.has("backend") and first.get_backend() == &"gdscript", "binding belongs to the instance")
-	var other := second.generate_layout()
-	var next := first.generate_layout()
-	_check(not next.is_empty() and not other.is_empty(), "repeated and independent generation")
-	_check(second.generate_layout_with_seed_injection(-1) == layout, "signed seed replay across instances")
-	_check(second.generate_layout() == next, "independent RNG sequence")
-	_check(first.generate_layout_with_seed_injection(17) == other, "interleaved seed replay")
+	var other := second.generate_layout(17)
+	var replay := first.generate_layout(0)
+	_check(not replay.is_empty() and not other.is_empty(), "repeated and independent generation")
+	_check(second.generate_layout(-1) == layout, "signed seed replay across instances")
+	_check(second.generate_layout(0) == replay and first.generate_layout(0) == replay, "zero is an ordinary seed")
+	_check(first.generate_layout(17) == other, "interleaved seed replay")
 	var a: Dictionary = layout.rooms[0]
 	var b: Dictionary = layout.rooms[1]
 	_check(a.template != b.template, "shared no-repeat pool with distinct entries")
@@ -77,12 +75,12 @@ func _resource() -> void:
 	level.set_meta("layers", [["res://room.tscn"]])
 	var gen := EdgarGodotGenerator.from_resource(level, &"gdscript")
 	_check(gen != null and gen.get_backend() == &"gdscript", "explicit resource backend")
-	var result := gen.generate_layout_with_seed_injection(42) if gen else {}
+	var result := gen.generate_layout(42) if gen else {}
 	_check(not result.is_empty() and result.rooms[0].template == "res://room.tscn"
 			and result.rooms[0].transformation in [0, 3], "scene metadata")
 	level.set_meta("layers", [["res://inherited_room.tscn"]])
 	var inherited := EdgarGodotGenerator.from_resource(level, &"gdscript")
-	var inherited_layout := inherited.generate_layout_with_seed_injection(42) if inherited else {}
+	var inherited_layout := inherited.generate_layout(42) if inherited else {}
 	_check(not inherited_layout.is_empty() and inherited_layout.rooms[0].template == "res://inherited_room.tscn"
 			and inherited_layout.rooms[0].transformation in [0, 3], "inherited scene metadata without an adapter")
 
@@ -93,7 +91,7 @@ func _corridor() -> void:
 	var edges := [{"from_node": "A", "to_node": "H"}, {"from_node": "H", "to_node": "B"}]
 	var gen := EdgarGodotGenerator.cons(nodes, edges, [LAYERS[0], {"hall": LINK}], 1, 2, 0, &"gdscript")
 	_check(gen != null and gen.get_backend() == &"gdscript", "explicit factory backend")
-	var result := gen.generate_layout_with_seed_injection(12) if gen else {}
+	var result := gen.generate_layout(12) if gen else {}
 	_check(result.get("rooms", []).size() == 3, "real three-room corridor")
 	if result.is_empty():
 		return
@@ -117,7 +115,7 @@ func _failures() -> void:
 	_check(gen != null, "incompatible doors reach the solver")
 	if gen:
 		_check(gen.get_backend() == &"gdscript", "selected backend before generation")
-		_check(gen.generate_layout_with_seed_injection(42).is_empty(), "generation failure returns {}")
+		_check(gen.generate_layout(42).is_empty(), "generation failure returns {}")
 		_check(gen.get_backend() == &"gdscript", "failure preserves binding")
 
 

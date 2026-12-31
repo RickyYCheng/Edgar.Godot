@@ -69,6 +69,8 @@ Connect rooms by dragging between their ports. Assign a layer to each room to co
 2. **Connect two rooms.** In **Edgar**, choose **New** and save an `.edgar-graph` file. Use **Add template** to put the scene in the first layer. In the Inspector, set **Room Template Repeat → Default** to **Allow Repeat** so both rooms can use it. Click **Add room** twice, drag between the ports and save.
 3. **Render the level.** Add an `EdgarRenderer2D` and a `TileMapLayer` named `col` to your scene. Give `col` the same tile set. Assign the graph to **Level**, add `col` to **Tile Map Layers** and enable **Generate On Ready**.
 
+**Seed** gives repeatable layouts. To roll a new floor, call `renderer.generate_and_render(randi())`. Save the seed if you want to replay the floor. An explicit seed leaves the Inspector value unchanged.
+
 ## Async generation
 
 Leave **Generate On Ready** off and use `await` to spread the search across frames. This example gives each step up to 64 iterations and a target of 2 milliseconds.
@@ -78,8 +80,7 @@ extends Node2D
 
 func _ready() -> void:
 	var renderer: EdgarRenderer2D = $EdgarRenderer2D
-	renderer.seed = 7
-	var success := await renderer.generate_and_render_async(64, 2)
+	var success := await renderer.generate_and_render_async(7, 64, 2)
 	if not success:
 		push_warning("Edgar could not build the level.")
 ```

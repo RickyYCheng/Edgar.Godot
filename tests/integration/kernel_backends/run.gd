@@ -33,21 +33,21 @@ func _initialize() -> void:
 	var relaxed := EdgarGodotGenerator.cons(nodes, EDGES, layers, 0, 2, 0)
 	_register([primary, peer, relaxed], id)
 	if failures == 0:
-		primary.inject_seed(0xffffffff)
-		var first := _draw(primary)
+		var first := _draw(primary, 0xffffffff)
 		print("Expected errors: requests for the two inactive backends")
 		for other in ["gdscript", "managed", "native"]:
 			if other != id:
 				_check(EdgarGodotGenerator.cons(nodes, EDGES, layers, 0, -1, -1, other) == null,
 						"must reject " + other)
 		var another := _draw(peer, 17)
-		var next := _draw(primary)
-		_replay(peer, first, next)
+		var baseline := _draw(primary, 0)
+		_replay(peer, first, baseline)
 		_check(_draw(primary, 17) == another, "peer replay")
 		_policy(primary, relaxed)
 		_negative_controls(first)
-		_steps(primary, first, next)
-		await _async_checks(primary, first, next)
+		await _reject_null_seed(primary)
+		_steps(primary, first, baseline)
+		await _async_checks(primary, first, baseline)
 		await _frame_ownership(primary, first)
 		await _finished_signal(primary, first)
 		await _signal_only(nodes, layers, first)
@@ -88,8 +88,8 @@ func _register(group: Array, backend: String) -> void:
 		bindings[gen] = impl
 
 
-func _draw(gen: EdgarGodotGenerator, value: Variant = null) -> Dictionary:
-	var result := gen.generate_layout() if value == null else gen.generate_layout_with_seed_injection(value)
+func _draw(gen: EdgarGodotGenerator, value: int) -> Dictionary:
+	var result := gen.generate_layout(value)
 	for live: EdgarGodotGenerator in bindings:
 		_check(live._generator == bindings[live] and _matches(live._generator, live.get_backend()), "stable adapter")
 	var problem := LayoutCheck.problem(result)
@@ -99,9 +99,10 @@ func _draw(gen: EdgarGodotGenerator, value: Variant = null) -> Dictionary:
 	return result.duplicate(true)
 
 
-func _replay(peer: EdgarGodotGenerator, first: Dictionary, second: Dictionary) -> void:
+func _replay(peer: EdgarGodotGenerator, first: Dictionary, baseline: Dictionary) -> void:
 	_check(_draw(peer, -1) == first, "signed replay after interleaving")
-	_check(_draw(peer) == second, "independent consecutive request")
+	_check(_draw(peer, 0) == baseline, "zero is an ordinary seed")
+	_check(peer.generate_layout(-1) == first and peer.generate_layout(0) == baseline, "no implicit stream")
 
 
 func _policy(strict: EdgarGodotGenerator, relaxed: EdgarGodotGenerator) -> void:
@@ -136,11 +137,22 @@ func _negative_controls(result: Dictionary) -> void:
 		_check(LayoutCheck.problem(bad) == reason, "negative control: " + reason)
 
 
-func _steps(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary) -> void:
+func _reject_null_seed(gen: EdgarGodotGenerator) -> void:
+	print("Expected errors: null is not a seed in any generation mode")
+	var reports := []
+	var record := func(report): reports.append(report.status)
+	gen.generation_finished.connect(record)
+	_check(gen.generate_layout(null).is_empty(), "reject null seed")
+	_check(not gen.begin_generation(null), "reject null manual seed")
+	_check((await gen.generate_layout_async(null)).is_empty(), "reject null async seed")
+	gen.generation_finished.disconnect(record)
+	_check(reports.is_empty() and not gen.is_generating(), "rejected seeds never start a run")
+
+
+func _steps(gen: EdgarGodotGenerator, replay: Dictionary, baseline: Dictionary) -> void:
 	_check(gen.supports_stepping() and gen.step_generation().status == "idle", "incremental adapter")
 	_check(gen.begin_generation(0xffffffff) and not gen.begin_generation(7), "one active run")
-	_check(gen.is_generating() and gen.generate_layout().is_empty() and gen.generate_layout_with_seed_injection(0).is_empty(), "reject overlapping sync generation")
-	gen.inject_seed(21)
+	_check(gen.is_generating() and gen.generate_layout(21).is_empty() and gen.generate_layout(0).is_empty(), "reject overlapping sync generation")
 	for args in [[0,1],[-1,0],[2147483648,0],[1,-1],[1,2147483648]]:
 		var invalid := gen.step_generation(args[0],args[1])
 		_check(not invalid.done and invalid.status == "invalid_budget" and invalid.iterations == 0, "reject budget without consuming work")
@@ -156,7 +168,7 @@ func _steps(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary)
 			break
 		_check(step.status == "running" and step.layout.is_empty(), "no partial layouts")
 	_check(not gen.is_generating() and gen.step_generation().status == "idle", "terminal report is consumed")
-	_check(gen.begin_generation() and gen.step_generation(10000,0).layout == following, "resume random stream")
+	_check(gen.begin_generation(0) and gen.step_generation(10000, 0).layout == baseline, "stepped zero seed")
 	gen.begin_generation(-2147483648)
 	var first := gen.step_generation(1, 0)
 	gen.cancel_generation()
@@ -164,21 +176,21 @@ func _steps(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary)
 	var cancelled := gen.step_generation()
 	_check(cancelled.status == "cancelled" and cancelled.done and cancelled.iterations == first.iterations, "cancel preserves counters")
 	_check(not gen.is_generating() and gen.step_generation().status == "idle", "idempotent cancel")
-	gen.begin_generation()
+	gen.begin_generation(0)
 	gen.cancel_generation()
-	_check(gen.generate_layout_with_seed_injection(-1) == replay, "restart after cancel")
+	_check(gen.generate_layout(0) == baseline and gen.generate_layout(-1) == replay, "restart after cancel")
 	_check(gen.step_generation().status == "idle", "no stale cancellation")
 	for bad in ["x", true, 1.5, INF, NAN, -2147483649, 4294967296]:
 		_check(not gen._generator.call("begin_generation", bad) and not gen.is_generating(), "raw seed validation")
 
 
-func _async_checks(gen: EdgarGodotGenerator, replay: Dictionary, following: Dictionary) -> void:
+func _async_checks(gen: EdgarGodotGenerator, replay: Dictionary, baseline: Dictionary) -> void:
 	var invalid := await gen.generate_layout_async(1, 0, 1)
 	_check(invalid.is_empty() and not gen.is_generating(), "invalid asynchronous budget")
 	var start := Engine.get_process_frames()
 	var result := await gen.generate_layout_async(-1, 1, 0)
 	_check(result == replay and Engine.get_process_frames() > start, "await uses process frames")
-	_check(await gen.generate_layout_async(null, 1, 1) == following, "asynchronous random stream")
+	_check(await gen.generate_layout_async(0, 1, 1) == baseline, "asynchronous zero seed")
 	var responses := []
 	_collect(gen, responses)
 	_check(gen.is_generating() and responses.is_empty(), "immediately reserved")
@@ -231,7 +243,7 @@ func _finished_signal(gen: EdgarGodotGenerator, expected: Dictionary) -> void:
 		reports.append(report.status)
 		report.layout.clear()
 	gen.generation_finished.connect(listen)
-	_check(gen.generate_layout_with_seed_injection(-1) == expected and reports == ["success"], "synchronous observer cannot change the layout")
+	_check(gen.generate_layout(-1) == expected and reports == ["success"], "synchronous observer cannot change the layout")
 	gen.begin_generation(1)
 	gen.step_generation(0, 1)
 	gen.step_generation(1, 0)
@@ -251,7 +263,7 @@ func _finished_signal(gen: EdgarGodotGenerator, expected: Dictionary) -> void:
 	var next := []
 	var weak: WeakRef = weakref(gen)
 	gen.generation_finished.connect(func(_report):
-		next.append(weak.get_ref().generate_layout_with_seed_injection(17)), CONNECT_ONE_SHOT)
+		next.append(weak.get_ref().generate_layout(17)), CONNECT_ONE_SHOT)
 	_check(await gen.generate_layout_async(-1, 1, 0) == expected and next.size() == 1 and not next[0].is_empty(), "reentrant listener cannot satisfy another await")
 	var east := _link(5)
 	east.doors.remove_at(0)

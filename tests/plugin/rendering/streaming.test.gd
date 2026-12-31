@@ -985,3 +985,50 @@ func test_changing_the_trigger_while_exiting_does_not_register_an_off_tree_liste
 	expect_equal(trigger.body_entered.get_connections().size(), 1)
 	chunk.free()
 	trigger.free()
+
+
+class _GameChunk extends EdgarLoadableRenderer2D:
+	func _enter_tree() -> void: pass
+	func _ready() -> void: pass
+	func _exit_tree() -> void: pass
+	func _notification(_what: int) -> void: pass
+
+
+func test_streaming_subclass_rebinds_triggers_and_releases_every_mount() -> void:
+	var root := Vest.get_tree().root
+	var chunk := _GameChunk.new()
+	chunk.payload_scene = _scene()
+	var area := Area2D.new()
+	chunk.activation_area = area
+	chunk.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+	chunk.generate_on_ready = true
+	var events := []
+	chunk.content_unloaded.connect(func(): events.append(chunk.generate_and_render()))
+	for cycle in 3:
+		root.add_child(chunk)
+		expect_not(chunk.layout.is_empty())
+		expect_not(chunk.is_loaded())
+		expect_not(chunk.is_processing())
+		expect_equal(area.body_entered.get_connections().size(), 1)
+		expect(chunk.load_content())
+		root.remove_child(chunk)
+		expect_not(chunk.is_loaded())
+		expect_empty(chunk.tile_map_layers)
+		expect_not(area.body_entered.has_connections())
+		expect_not(area.tree_exiting.has_connections())
+		expect_equal(events.size(), cycle + 1)
+	expect_equal(events, [false, false, false])
+	chunk.free()
+	area.free()
+
+
+func test_freeing_off_tree_content_notifies_while_layers_are_still_available() -> void:
+	var chunk := EdgarLoadableRenderer2D.new()
+	chunk.payload_scene = _scene()
+	var events := []
+	chunk.content_unloading.connect(func(scene):
+		events.append(chunk.payload == scene and chunk.is_loaded() and chunk.tile_map_layers.size() == 1))
+	chunk.content_unloaded.connect(func(): events.append(chunk.load_content()))
+	expect(chunk.load_content())
+	chunk.free()
+	expect_equal(events, [true, false])
