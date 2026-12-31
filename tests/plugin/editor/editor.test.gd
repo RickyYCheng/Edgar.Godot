@@ -244,7 +244,7 @@ func test_plugin_public_types_keep_the_edgar_prefix_and_script_uids() -> void:
 		EdgarRenderer2D, EdgarLoadableRenderer2D, EdgarMinimap2D,
 		EdgarRoomTransform2D, EdgarRoomInterest, EdgarLayoutGrid,
 		EdgarDesigner2D, EdgarAnchor2D, EdgarBoundary2D, EdgarDoor2D,
-		EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogDataFormat, EdgarFogSync, EdgarFogOfWar2D,
+		EdgarFogGrid, EdgarFogBrush, EdgarFogPartition, EdgarFogDataFormat, EdgarFogOfWar2D,
 		EdgarFogRevealConfig2D, EdgarFogReveal2D, EdgarFogCellSightConfig2D, EdgarFogRadiusConfig2D,
 	]
 	var registered := {}

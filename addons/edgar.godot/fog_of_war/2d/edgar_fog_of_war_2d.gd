@@ -7,6 +7,7 @@ extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
+const _SignalBinding := preload("../../internal/signal_binding.gd")
 const DEFAULT_COLORS := preload("../../internal/colors.tres")
 const FogMask := preload("internal/fog_mask.gd")
 const DEFAULT_SHADER := preload("edgar_fog.gdshader")
@@ -50,7 +51,7 @@ var _extent := Vector2i(1152, 648)
 			return
 		_watch_config(false)
 		reveal_config = value
-		_watch_config(is_inside_tree())
+		_watch_config(_mounted)
 		_reveal_changed()
 @export var dim_explored := true:
 	set(value):
@@ -64,7 +65,7 @@ var _extent := Vector2i(1152, 648)
 			return
 		_watch_walls(false)
 		blocker_layer = value
-		_watch_walls(is_inside_tree())
+		_watch_walls(_mounted)
 		_walls_changed()
 ## Set to a Boolean TileSet custom data layer to only block selected tiles.
 @export var blocker_property: StringName:
@@ -83,7 +84,7 @@ var blocker_query: Callable:
 		if not _uses_blockers:
 			return
 		_forget_observer()
-		_watch_walls(is_inside_tree())
+		_watch_walls(_mounted)
 		notify_property_list_changed()
 
 @export_group("Ink")
@@ -154,7 +155,11 @@ var grid: PackedByteArray:
 	get: return field.snapshot()
 	set(value): field.restore(value)
 
+var _mounted := false
+var _config_binding := _SignalBinding.new()
+var _wall_binding := _SignalBinding.new()
 var _observer_revision := -1
+var _rule_generation := 0
 var _reveal: EdgarFogReveal2D
 var _uses_blockers := false
 var _brush: EdgarFogBrush
@@ -168,28 +173,34 @@ func _init() -> void:
 
 
 func _watch_config(enabled: bool) -> void:
-	if not reveal_config:
-		return
-	var watching := reveal_config.changed.is_connected(_reveal_changed)
-	if enabled and not watching:
-		reveal_config.changed.connect(_reveal_changed)
-	elif not enabled and watching:
-		reveal_config.changed.disconnect(_reveal_changed)
+	if enabled and reveal_config:
+		_config_binding.watch(reveal_config.changed, _config_updated)
+	else:
+		_config_binding.clear()
+
+
+func _config_updated(binding: int) -> void:
+	if binding == _config_binding.revision:
+		_reveal_changed()
 
 
 func _reveal_changed() -> void:
 	var had_layer := _uses_layer()
 	# Non-tool scripts are placeholders in the Inspector and run only in game.
-	_uses_blockers = reveal_config != null and (not Engine.is_editor_hint() \
+	var binding := _config_binding.revision
+	var blockers: bool = reveal_config != null and (not Engine.is_editor_hint() \
 			or reveal_config.get_script().is_tool()) and reveal_config.uses_blockers()
-	_watch_walls(is_inside_tree())
+	if binding != _config_binding.revision:
+		return
+	_uses_blockers = blockers
+	_watch_walls(_mounted)
 	_update_processing()
-	if _uses_layer() != had_layer:
-		notify_property_list_changed()
 	if reveal_config:
 		_forget_observer()
 	else:
 		_end_observer_pass()
+	if _uses_layer() != had_layer:
+		notify_property_list_changed()
 
 
 func _validate_property(property: Dictionary) -> void:
@@ -198,10 +209,11 @@ func _validate_property(property: Dictionary) -> void:
 
 
 func _update_processing() -> void:
-	set_process(not Engine.is_editor_hint() and reveal_config != null and is_instance_valid(observer))
+	set_process(_mounted and not Engine.is_editor_hint() and reveal_config != null and is_instance_valid(observer))
 
 
 func _enter_tree() -> void:
+	_mounted = true
 	_watch_config(true)
 	_reveal_changed()
 	_apply_filter()
@@ -214,6 +226,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_mounted = false
 	_watch_config(false)
 	_watch_walls(false)
 	set_process(false)
@@ -250,7 +263,12 @@ func _update_observer(delta: float, force: bool) -> void:
 		blocker_query = Callable()
 	var fresh := force or not _reveal
 	if fresh:
-		_reveal = reveal_config.create_reveal()
+		# A custom factory can replace the observer or configuration itself.
+		var generation := _rule_generation
+		var created := reveal_config.create_reveal()
+		if generation != _rule_generation:
+			return
+		_reveal = created
 	var rule := _reveal
 	if not rule:
 		_end_observer_pass()
@@ -268,7 +286,8 @@ func _paint_observer(grid: EdgarFogGrid, rule: EdgarFogReveal2D) -> void:
 	if rule.dim_explored:
 		grid.begin_visibility_pass()
 	rule.paint(brush)
-	_observer_revision = grid._edit_revision if rule.dim_explored else -1
+	if grid == _field and rule == _reveal:
+		_observer_revision = grid._edit_revision if rule.dim_explored else -1
 
 
 func _has_walls() -> bool:
@@ -279,6 +298,7 @@ func _has_walls() -> bool:
 
 
 func _forget_observer() -> void:
+	_rule_generation += 1
 	_reveal = null
 
 
@@ -302,14 +322,15 @@ func _uses_layer() -> bool:
 
 
 func _watch_walls(enabled: bool) -> void:
-	if not is_instance_valid(blocker_layer):
-		return
-	var watching := blocker_layer.changed.is_connected(_walls_changed)
-	if enabled and _uses_layer():
-		if not watching:
-			blocker_layer.changed.connect(_walls_changed)
-	elif watching:
-		blocker_layer.changed.disconnect(_walls_changed)
+	if enabled and _uses_layer() and is_instance_valid(blocker_layer):
+		_wall_binding.watch(blocker_layer.changed, _layer_updated)
+	else:
+		_wall_binding.clear()
+
+
+func _layer_updated(binding: int) -> void:
+	if binding == _wall_binding.revision:
+		_walls_changed()
 
 
 func _walls_changed() -> void:

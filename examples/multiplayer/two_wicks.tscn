@@ -16,7 +16,6 @@
 [ext_resource type="Shader" path="res://examples/shared/dungeon/charcoal.gdshader" id="charcoal"]
 [ext_resource type="Script" path="res://examples/shared/dungeon/team_sight.gd" id="team_sight"]
 [ext_resource type="Script" uid="uid://nmm371y0kjra" path="res://addons/edgar.godot/fog_of_war/2d/edgar_fog_of_war_2d.gd" id="fog"]
-[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="fog_sync"]
 [ext_resource type="Script" path="res://examples/shared/network/fog_channel.gd" id="channel"]
 [ext_resource type="Script" path="res://examples/shared/dungeon/stream_config_2d.gd" id="stream_config"]
 [ext_resource type="Script" path="res://examples/multiplayer/actions.gd" id="actions"]
@@ -49,6 +48,8 @@ script = ExtResource("paper")
 script = ExtResource("renderer")
 level = ExtResource("graph")
 seed = 7
+
+[node name="Party" parent="." instance=ExtResource("party")]
 
 [node name="World" type="Node2D" parent="."]
 
@@ -107,22 +108,17 @@ explored_opacity = 0.56
 [node name="Chimes" type="AudioStreamPlayer" parent="."]
 script = ExtResource("chimes")
 
-[node name="Party" parent="." instance=ExtResource("party")]
-
 [node name="TeamSight" type="Node" parent="." node_paths=PackedStringArray("world_view", "minimap")]
 script = ExtResource("team_sight")
 world_view = NodePath("../World/Fog")
 minimap = NodePath("../Minimap")
 
-[node name="FogSync" type="Node" parent="."]
-script = ExtResource("fog_sync")
+[node name="FogSync" type="Node" parent="." node_paths=PackedStringArray("party")]
+script = ExtResource("channel")
+party = NodePath("../Party")
 interval = 0.5
 max_packet_bytes = 128
 max_bytes_per_second = 4096
-
-[node name="Channel" type="Node" parent="FogSync" node_paths=PackedStringArray("party")]
-script = ExtResource("channel")
-party = NodePath("../../Party")
 
 [node name="Actions" type="Node" parent="." node_paths=PackedStringArray("party")]
 script = ExtResource("actions")

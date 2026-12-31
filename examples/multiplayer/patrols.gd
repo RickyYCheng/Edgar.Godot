@@ -42,8 +42,6 @@ func populate(vault: Vault, generation: int) -> void:
 		bat.generation = generation
 		bat.route = path.slice(2)
 		bat.cell = bat.route.front()
-		bat.moved.connect(_track.bind(bat))
-		_track(bat.cell, bat)
 		add_child(bat)
 
 
@@ -60,6 +58,9 @@ func _track(previous: Vector2i, bat: Bat) -> void:
 
 func _spawned(bat: Bat) -> void:
 	bat.can_draw = can_draw
+	if _vault and not bat.route.is_empty():
+		bat.moved.connect(_track.bind(bat))
+		_track(bat.cell, bat)
 
 
 func _despawned(bat: Bat) -> void:

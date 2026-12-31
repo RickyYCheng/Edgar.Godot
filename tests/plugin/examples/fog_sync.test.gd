@@ -3,6 +3,7 @@
 
 extends VestTest
 
+const _FogSync := preload("res://examples/shared/network/fog/fog_sync.gd")
 const State := EdgarFogGrid.State
 
 
@@ -28,37 +29,12 @@ func _same(a: EdgarFogGrid, b: EdgarFogGrid) -> bool:
 	return a.size == b.size and a.snapshot() == b.snapshot() and a.read_region(all, true) == b.read_region(all, true)
 
 
-func test_non_aligned_partial_rows_preserve_neighbors() -> void:
-	var field := _sample()
-	for x in 8:
-		for width in [1, 7, 8, 11, 19, 28]:
-			var area := Rect2i(x, 3, width, 17)
-			var explored := field.read_region(area)
-			var visible := field.read_region(area, true)
-			var copy := EdgarFogGrid.new(field.size)
-			copy.reset(true)
-			expect(copy.restore_region(area, explored, visible))
-			for y in field.size.y:
-				for col in field.size.x:
-					var p := Vector2i(col, y)
-					var expected := field.state_at(p) if area.has_point(p) else State.VISIBLE
-					if copy.state_at(p) != expected:
-						fail("Bit mismatch in %s at %s" % [area, p])
-						return
-			copy.begin_visibility_pass()
-			expect_equal(copy.state_at(Vector2i(40, 1)), State.EXPLORED)
-	expect_empty(field.read_region(Rect2i(-1, 1, 10, 4)))
-	expect_empty(field.read_region(Rect2i(2147483647, 0, 2, 1)))
-	expect_not(field.valid_region(Rect2i(2, 0, 2147483647, 1), PackedByteArray()))
-	expect_not(field.restore_region(Rect2i(2, 1, 2, 2), PackedByteArray([1, 0, 0, 0]), PackedByteArray([3, 0, 0, 0])))
-
-
 func test_unused_mask_bits_never_turn_an_unchanged_reset_into_a_full_transfer() -> void:
 	for size in [Vector2i.ONE, Vector2i(8, 3), Vector2i(16, 2), Vector2i(65, 65)]:
 		var field := EdgarFogGrid.new(size)
-		var sender := EdgarFogSync.new()
+		var sender := _FogSync.new()
 		sender.data_format.compress = false
-		sender.timing = EdgarFogSync.Timing.MANUAL
+		sender.timing = _FogSync.Timing.MANUAL
 		sender.bind_field(field)
 		var rows := PackedInt32Array()
 		for y in size.y:
@@ -87,60 +63,10 @@ func test_unused_mask_bits_never_turn_an_unchanged_reset_into_a_full_transfer() 
 		sender.free()
 
 
-func test_data_format_save_choices_and_current_visibility_lifetime() -> void:
-	var data_format := EdgarFogDataFormat.new()
-	for dense in [false, true]:
-		var source := _sample()
-		if dense:
-			source.reset(true)
-			source.paint_circle(Vector2i(8, 3), 3, false)
-			source.begin_visibility_pass()
-			source.paint_circle(Vector2i(20, 19), 2)
-		for visible in [true, false]:
-			data_format.include_visibility = visible
-			for compressed in [true, false]:
-				data_format.compress = compressed
-				var data := data_format.encode(source)
-				var raw := 24 + source.snapshot().size() * (2 if visible else 1)
-				expect(data.size() < raw if compressed else data.size() == raw)
-				var copy := EdgarFogGrid.new(source.size)
-				expect(data_format.apply(copy, data))
-				expect_equal(copy.snapshot(), source.snapshot())
-				if visible:
-					expect(_same(source, copy))
-				else:
-					expect_equal(copy.state_at(Vector2i(21, 15)), State.EXPLORED)
-				copy.begin_visibility_pass()
-				var mask := copy.read_region(Rect2i(Vector2i.ZERO, copy.size), true)
-				expect_equal(mask.count(0), mask.size())
-
-
-func test_wrong_shape_and_truncated_or_corrupt_batch_cannot_partially_apply() -> void:
-	var source := _sample()
-	var copy := EdgarFogGrid.new(source.size)
-	var data_format := EdgarFogDataFormat.new()
-	data_format.compress = false
-	var data := data_format.encode(source, [Rect2i(3, 3, 8, 8), Rect2i(20, 9, 11, 8)])
-	expect_not(data_format.apply(EdgarFogGrid.new(Vector2i(29, 43)), data))
-	for length in data.size():
-		expect_not(data_format.apply(copy, data.slice(0, length)))
-	var invalid := data.duplicate()
-	invalid.encode_u16(40, 500)
-	expect_not(data_format.apply(copy, invalid))
-	invalid = data.duplicate()
-	invalid[-1] = 255
-	expect_not(data_format.apply(copy, invalid))
-	expect_equal(copy.uniform_state, State.HIDDEN)
-	expect(data_format.apply(copy, data))
-	expect_equal(copy.state_at(Vector2i(6, 8)), State.EXPLORED)
-	expect_equal(copy.state_at(Vector2i(21, 12)), State.VISIBLE)
-	expect_equal(copy.state_at(Vector2i(35, 20)), State.HIDDEN)
-
-
 func test_fragment_cap_atomic_delivery_gaps_and_stale_map_id() -> void:
 	var source := _sample()
-	var sender := EdgarFogSync.new()
-	var receiver := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var receiver := _FogSync.new()
 	sender.data_format.compress = false
 	sender.max_packet_bytes = 64
 	sender.bind_field(source, 13)
@@ -190,8 +116,8 @@ func test_fragment_cap_atomic_delivery_gaps_and_stale_map_id() -> void:
 
 
 func test_manual_interval_and_per_frame_coalescing() -> void:
-	var clock := EdgarFogSync.new()
-	clock.timing = EdgarFogSync.Timing.MANUAL
+	var clock := _FogSync.new()
+	clock.timing = _FogSync.Timing.MANUAL
 	var field := _sample()
 	clock.bind_field(field, 1)
 	Vest.get_tree().root.add_child(clock)
@@ -200,7 +126,7 @@ func test_manual_interval_and_per_frame_coalescing() -> void:
 	expect_not(clock.is_processing())
 	expect(clock.flush() > 0)
 	expect_equal(clock.flush(), 0)
-	clock.timing = EdgarFogSync.Timing.INTERVAL
+	clock.timing = _FogSync.Timing.INTERVAL
 	clock.interval = 1.0
 	field.begin_visibility_pass()
 	field.paint_circle(Vector2i(24, 10), 1)
@@ -209,7 +135,7 @@ func test_manual_interval_and_per_frame_coalescing() -> void:
 	clock._process(0.3)
 	expect_equal(clock.revision, 2)
 	expect_not(clock.is_processing())
-	clock.timing = EdgarFogSync.Timing.ON_CHANGE
+	clock.timing = _FogSync.Timing.ON_CHANGE
 	field.paint_circle(Vector2i(2, 11), 2)
 	field.paint_circle(Vector2i(35, 26), 2)
 	expect(clock.pending)
@@ -228,8 +154,8 @@ func test_manual_interval_and_per_frame_coalescing() -> void:
 
 func test_one_snapshot_request_per_broken_frame_and_recovery_after_gap() -> void:
 	var source := _sample()
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	sender.max_packet_bytes = 64
 	sender.data_format.compress = false
 	sender.bind_field(source)
@@ -258,8 +184,8 @@ func test_one_snapshot_request_per_broken_frame_and_recovery_after_gap() -> void
 
 
 func test_packet_listener_can_edit_without_interleaving_revisions_or_old_maps() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := _sample()
 	sender.max_packet_bytes = 64
 	sender.data_format.compress = false
@@ -294,9 +220,9 @@ func test_packet_listener_can_edit_without_interleaving_revisions_or_old_maps() 
 
 
 func test_late_join_does_not_consume_another_readers_pending_pass() -> void:
-	var sender := EdgarFogSync.new()
-	var a := EdgarFogSync.new()
-	var b := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var a := _FogSync.new()
+	var b := _FogSync.new()
 	var field := _sample(Vector2i(1033, 35))
 	sender.bind_field(field)
 	a.bind_field(EdgarFogGrid.new(field.size), 0, false)
@@ -321,50 +247,10 @@ func test_late_join_does_not_consume_another_readers_pending_pass() -> void:
 	b.free()
 
 
-func test_sparse_updates_are_absolute_bounded_and_atomic() -> void:
-	var grid := EdgarFogGrid.new(Vector2i(16384, 5))
-	var far := Vector2i(16383, 4)
-	var middle := Vector2i(8190, 1)
-	grid.paint_circle(far)
-	grid.begin_visibility_pass()
-	grid.paint_circle(middle)
-	var cells: Array[Rect2i] = [Rect2i(far, Vector2i.ONE), Rect2i(0, 0, 1, 1), Rect2i(middle, Vector2i.ONE)]
-	var data_format := EdgarFogDataFormat.new()
-	var frame := data_format.encode(grid, cells)
-	expect(frame.size() < 24)
-	var copy := EdgarFogGrid.new(grid.size)
-	copy.reset(true)
-	var before := data_format.encode(copy)
-	for length in frame.size():
-		expect_not(data_format.apply(copy, frame.slice(0, length)))
-	var bad_state := frame.duplicate()
-	bad_state[EdgarFogDataFormat.HEADER] |= 3
-	expect_not(data_format.apply(copy, bad_state))
-	var bad_end := frame.duplicate()
-	bad_end[-1] = 127
-	expect_not(data_format.apply(copy, bad_end))
-	var bad_count := frame.duplicate()
-	bad_count.encode_u16(10, 2)
-	expect_not(data_format.apply(copy, bad_count))
-	expect_equal(before, data_format.encode(copy))
-	expect(data_format.apply(copy, frame))
-	expect_equal(copy.state_at(Vector2i.ZERO), State.HIDDEN)
-	expect_equal(copy.state_at(middle), State.VISIBLE)
-	expect_equal(copy.state_at(far), State.EXPLORED)
-	expect_equal(copy.state_at(Vector2i.ONE), State.VISIBLE)
-	data_format.include_visibility = false
-	expect(data_format.apply(copy, data_format.encode(grid, cells)))
-	expect_equal(copy.state_at(middle), State.EXPLORED)
-	copy.begin_visibility_pass()
-	expect_equal(copy.state_at(Vector2i.ZERO), State.HIDDEN)
-	expect_equal(copy.state_at(far), State.EXPLORED)
-	expect_empty(data_format.encode(grid, [cells[0], cells[0]]))
-
-
 func test_delta_tracks_net_changes_and_omits_visibility_for_exploration_only() -> void:
 	for visibility in [true, false]:
-		var sender := EdgarFogSync.new()
-		var reader := EdgarFogSync.new()
+		var sender := _FogSync.new()
+		var reader := _FogSync.new()
 		var grid := EdgarFogGrid.new(Vector2i(1031, 57))
 		grid.paint_circle(Vector2i(127, 4), 3)
 		sender.data_format.include_visibility = visibility
@@ -398,9 +284,9 @@ func test_delta_tracks_net_changes_and_omits_visibility_for_exploration_only() -
 
 func test_late_join_sees_a_pending_change_that_is_undone_before_flush() -> void:
 	var source := EdgarFogGrid.new(Vector2i(135, 9))
-	var sender := EdgarFogSync.new()
-	var a := EdgarFogSync.new()
-	var b := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var a := _FogSync.new()
+	var b := _FogSync.new()
 	sender.bind_field(source, 3)
 	a.bind_field(EdgarFogGrid.new(source.size), 3, false)
 	b.bind_field(EdgarFogGrid.new(source.size), 3, false)
@@ -422,8 +308,8 @@ func test_late_join_sees_a_pending_change_that_is_undone_before_flush() -> void:
 
 
 func test_custom_format_and_explicit_snapshots_survive_unchanged_passes() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	sender.data_format = TaggedFormat.new()
 	reader.data_format = TaggedFormat.new()
 	var grid := EdgarFogGrid.new(Vector2i(31, 9))
@@ -465,8 +351,8 @@ func test_data_format_chooses_the_delta_limit_independently_of_compression() -> 
 	var source := EdgarFogGrid.new(Vector2i(48, 32))
 	var data_format := PairFormat.new()
 	data_format.compress = false
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	sender.data_format = data_format
 	reader.data_format = data_format
 	sender.bind_field(source)
@@ -476,12 +362,12 @@ func test_data_format_chooses_the_delta_limit_independently_of_compression() -> 
 	source.paint_circle(Vector2i(1, 2))
 	source.paint_circle(Vector2i(29, 10))
 	var cells: Array[Rect2i] = [Rect2i(1, 2, 1, 1), Rect2i(29, 10, 1, 1)]
-	expect_equal(sender.flush(), EdgarFogSync.HEADER + data_format.encode(source, cells).size())
+	expect_equal(sender.flush(), _FogSync.HEADER + data_format.encode(source, cells).size())
 	expect(_same(source, reader.field))
 	source.paint_circle(Vector2i(1, 3))
 	source.paint_circle(Vector2i(29, 11))
 	source.paint_circle(Vector2i(6, 6))
-	expect_equal(sender.flush(), EdgarFogSync.HEADER + data_format.encode(source, [Rect2i(1, 3, 29, 9)]).size())
+	expect_equal(sender.flush(), _FogSync.HEADER + data_format.encode(source, [Rect2i(1, 3, 29, 9)]).size())
 	expect(_same(source, reader.field))
 	sender.free()
 	reader.free()
@@ -490,7 +376,7 @@ func test_data_format_chooses_the_delta_limit_independently_of_compression() -> 
 func test_changing_a_format_during_delta_selection_requires_a_new_snapshot() -> void:
 	var source := _sample()
 	var previous := PairFormat.new()
-	var sender := EdgarFogSync.new()
+	var sender := _FogSync.new()
 	sender.data_format = previous
 	sender.bind_field(source)
 	expect(sender.flush() > 0)
@@ -501,7 +387,7 @@ func test_changing_a_format_during_delta_selection_requires_a_new_snapshot() -> 
 	expect_equal(sender.flush(), 0)
 	expect_equal(sender.revision, 1)
 	expect(sender.pending)
-	expect_equal(sender.flush(), EdgarFogSync.HEADER + replacement.encode(source).size())
+	expect_equal(sender.flush(), _FogSync.HEADER + replacement.encode(source).size())
 	expect_equal(sender.revision, 2)
 	previous.include_visibility = false
 	expect_not(sender.pending)
@@ -510,7 +396,7 @@ func test_changing_a_format_during_delta_selection_requires_a_new_snapshot() -> 
 	sender.free()
 
 
-class MeteredSender extends EdgarFogSync:
+class MeteredSender extends _FogSync:
 	var now := 0
 
 	func _clock_usec() -> int:
@@ -525,7 +411,7 @@ func _metered(source: EdgarFogGrid) -> MeteredSender:
 	var sender := MeteredSender.new()
 	sender.max_packet_bytes = 64
 	sender.max_bytes_per_second = 640
-	sender.timing = EdgarFogSync.Timing.MANUAL
+	sender.timing = _FogSync.Timing.MANUAL
 	sender.data_format.compress = false
 	sender.bind_field(source)
 	return sender
@@ -534,7 +420,7 @@ func _metered(source: EdgarFogGrid) -> MeteredSender:
 func test_a_format_switch_discards_unsent_fragments_and_restarts_with_a_snapshot() -> void:
 	var source := _sample()
 	var sender := _metered(source)
-	var reader := EdgarFogSync.new()
+	var reader := _FogSync.new()
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
 	var sent: Array[int] = []
 	var applied: Array[int] = []
@@ -561,7 +447,7 @@ func test_paced_manual_flush_is_atomic_and_keeps_later_edits_pending() -> void:
 	var source := _sample()
 	var initial := _sample()
 	var sender := _metered(source)
-	var reader := EdgarFogSync.new()
+	var reader := _FogSync.new()
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
 	var packets: Array[PackedByteArray] = []
 	var reports := []
@@ -604,7 +490,7 @@ func test_paced_manual_flush_is_atomic_and_keeps_later_edits_pending() -> void:
 func test_busy_publisher_coalesces_updates_and_paces_requested_snapshots() -> void:
 	var field := _sample()
 	var sender := _metered(field)
-	var reader := EdgarFogSync.new()
+	var reader := _FogSync.new()
 	reader.bind_field(EdgarFogGrid.new(field.size), 0, false)
 	var packets: Array[PackedByteArray] = []
 	sender.packet_ready.connect(packets.append)
@@ -630,7 +516,7 @@ func test_busy_publisher_coalesces_updates_and_paces_requested_snapshots() -> vo
 		var next := packet.decode_u32(8)
 		expect(next >= serial)
 		serial = next
-		expect(bool(packet.decode_u32(12) & EdgarFogSync.FULL))
+		expect(bool(packet.decode_u32(12) & _FogSync.FULL))
 	sender.free()
 	reader.free()
 
@@ -639,7 +525,7 @@ func test_switch_streams_and_change_budget_while_fragmented() -> void:
 	var field := _sample()
 	var sender := _metered(field)
 	var packets: Array[PackedByteArray] = []
-	var reader := EdgarFogSync.new()
+	var reader := _FogSync.new()
 	reader.bind_field(EdgarFogGrid.new(field.size), 0, false)
 	sender.packet_ready.connect(packets.append)
 	sender.packet_ready.connect(reader.receive_packet)
@@ -667,12 +553,12 @@ func test_switch_streams_and_change_budget_while_fragmented() -> void:
 func test_late_join_mid_transfer_and_interval_edits_converge() -> void:
 	var field := _sample()
 	var sender := _metered(field)
-	var a := EdgarFogSync.new()
-	var b := EdgarFogSync.new()
+	var a := _FogSync.new()
+	var b := _FogSync.new()
 	a.bind_field(EdgarFogGrid.new(field.size), 0, false)
 	b.bind_field(EdgarFogGrid.new(field.size), 0, false)
 	sender.packet_ready.connect(a.receive_packet)
-	sender.timing = EdgarFogSync.Timing.INTERVAL
+	sender.timing = _FogSync.Timing.INTERVAL
 	sender.interval = 0.5
 	sender.tick(500)
 	expect(sender.transmitting)
@@ -697,8 +583,8 @@ func test_late_join_mid_transfer_and_interval_edits_converge() -> void:
 
 
 func test_32_bit_revision_wrap_rejects_the_previous_snapshot() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := _sample()
 	sender.bind_field(source)
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
@@ -718,8 +604,8 @@ func test_32_bit_revision_wrap_rejects_the_previous_snapshot() -> void:
 
 
 func test_rebind_during_restore_never_advances_the_new_map() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := _sample()
 	var next := EdgarFogGrid.new(source.size)
 	sender.bind_field(source)
@@ -742,8 +628,8 @@ func test_rebind_during_restore_never_advances_the_new_map() -> void:
 
 
 func test_edits_spanning_the_whole_field_still_send_only_changed_cells() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var grid := EdgarFogGrid.new(Vector2i(96, 72))
 	sender.bind_field(grid, 7)
 	reader.bind_field(EdgarFogGrid.new(grid.size), 7, false)
@@ -758,19 +644,19 @@ func test_edits_spanning_the_whole_field_still_send_only_changed_cells() -> void
 	expect(grid.set_cells(edits))
 	var count := sender.flush()
 	expect(count > 0 and count < 44)
-	expect_not(bool(packets[0].decode_u32(12) & EdgarFogSync.FULL))
+	expect_not(bool(packets[0].decode_u32(12) & _FogSync.FULL))
 	expect(_same(grid, reader.field))
 	grid.reset()
 	expect(sender.flush() > 0)
-	expect(bool(packets[1].decode_u32(12) & EdgarFogSync.FULL))
+	expect(bool(packets[1].decode_u32(12) & _FogSync.FULL))
 	expect(_same(grid, reader.field))
 	sender.free()
 	reader.free()
 
 
 func test_a_changed_listener_can_supply_the_next_packet_without_interleaving_revisions() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := EdgarFogGrid.new(Vector2i(12, 5))
 	source.paint_circle(Vector2i.ZERO)
 	sender.bind_field(source)
@@ -797,8 +683,8 @@ func test_a_changed_listener_can_supply_the_next_packet_without_interleaving_rev
 
 
 func test_revision_zero_retains_its_order_after_a_gap() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := _sample()
 	sender.bind_field(source)
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
@@ -830,8 +716,8 @@ func test_revision_zero_retains_its_order_after_a_gap() -> void:
 
 
 func test_stale_or_duplicate_fragments_cannot_interrupt_a_newer_snapshot() -> void:
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var source := _sample()
 	sender.data_format.compress = false
 	sender.max_packet_bytes = 64
@@ -867,7 +753,7 @@ class InteractiveFormat extends EdgarFogDataFormat:
 
 
 func test_a_data_format_cannot_publish_the_previous_map_under_a_new_stream_id() -> void:
-	var sender := EdgarFogSync.new()
+	var sender := _FogSync.new()
 	var data_format := InteractiveFormat.new()
 	sender.data_format = data_format
 	var first := _sample()
@@ -880,7 +766,7 @@ func test_a_data_format_cannot_publish_the_previous_map_under_a_new_stream_id() 
 	expect_empty(packets)
 	expect_equal(sender.revision, 0)
 	expect(sender.pending)
-	var reader := EdgarFogSync.new()
+	var reader := _FogSync.new()
 	reader.bind_field(EdgarFogGrid.new(second.size), 2, false)
 	sender.packet_ready.connect(reader.receive_packet)
 	expect(sender.flush() > 0)
@@ -895,8 +781,8 @@ func test_a_data_format_cannot_publish_the_previous_map_under_a_new_stream_id() 
 func test_an_edit_during_encoding_is_kept_for_the_next_publication() -> void:
 	var data_format := InteractiveFormat.new()
 	var source := _sample()
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	sender.data_format = data_format
 	sender.bind_field(source)
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
@@ -915,8 +801,8 @@ func test_an_edit_during_encoding_is_kept_for_the_next_publication() -> void:
 
 func test_a_repair_can_arrive_synchronously_from_snapshot_needed() -> void:
 	var source := _sample()
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	sender.bind_field(source)
 	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
 	sender.data_format.compress = false
@@ -937,10 +823,10 @@ func test_a_repair_can_arrive_synchronously_from_snapshot_needed() -> void:
 
 func test_a_manual_flush_on_the_first_change_includes_the_whole_pass() -> void:
 	var source := EdgarFogGrid.new(Vector2i(800, 8))
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
 	var sizes: Array[int] = []
-	sender.timing = EdgarFogSync.Timing.MANUAL
+	sender.timing = _FogSync.Timing.MANUAL
 	# Register before the publisher. Listener order must not delay the second region.
 	source.changed.connect(func(_area): sizes.append(sender.flush()))
 	sender.bind_field(source)
@@ -963,8 +849,8 @@ func test_a_manual_flush_on_the_first_change_includes_the_whole_pass() -> void:
 
 func test_a_partial_team_pass_cannot_escape_in_a_forced_or_late_join_snapshot() -> void:
 	var source := EdgarFogGrid.new(Vector2i(800, 8))
-	var sender := EdgarFogSync.new()
-	sender.timing = EdgarFogSync.Timing.MANUAL
+	var sender := _FogSync.new()
+	sender.timing = _FogSync.Timing.MANUAL
 	sender.bind_field(source)
 	source.batch_update(func(field: EdgarFogGrid):
 		field.paint_circle(Vector2i.ONE)
@@ -977,3 +863,233 @@ func test_a_partial_team_pass_cannot_escape_in_a_forced_or_late_join_snapshot() 
 	expect(sender.flush() > 0)
 	expect_equal(sender.revision, 1)
 	sender.free()
+
+
+func test_rebind_during_a_grid_notification_does_not_dirty_the_next_stream() -> void:
+	var old := _sample()
+	var next := _sample()
+	var sender := _FogSync.new()
+	old.regions_changed.connect(func(_areas, _generation):
+		sender.bind_field(next, 2)
+		sender.flush()
+	, CONNECT_ONE_SHOT)
+	sender.bind_field(old, 1)
+	sender.flush()
+	old.paint_circle(Vector2i.ZERO)
+	expect_equal(sender.field, next)
+	expect_equal(sender.revision, 1)
+	expect_not(sender.pending)
+	expect_not(old.regions_changed.has_connections())
+	sender.free()
+	expect_not(next.regions_changed.has_connections())
+
+
+func test_a_previous_format_notification_cannot_cancel_a_replacement_snapshot() -> void:
+	var sender := _metered(_sample())
+	var previous := EdgarFogDataFormat.new()
+	var current := EdgarFogDataFormat.new()
+	current.compress = false
+	previous.changed.connect(func():
+		sender.data_format = current
+		sender.flush()
+	, CONNECT_ONE_SHOT)
+	sender.data_format = previous
+	previous.include_visibility = false
+	expect(sender.transmitting)
+	expect_not(previous.changed.has_connections())
+	sender.free()
+	expect_not(current.changed.has_connections())
+
+
+func test_returning_to_the_same_grid_cannot_revive_its_old_callback() -> void:
+	var sender := _FogSync.new()
+	var source := _sample()
+	var old_grid: WeakRef = weakref(source)
+	var old_format: WeakRef = weakref(sender.data_format)
+	source.regions_changed.connect(func(_areas, _generation):
+		var current := sender.field
+		sender.bind_field(null)
+		sender.bind_field(current, 11)
+		sender.flush()
+	, CONNECT_ONE_SHOT)
+	sender.bind_field(source, 10)
+	sender.flush()
+	source.paint_circle(Vector2i.ZERO)
+	expect_not(sender.pending)
+	expect_equal(sender.revision, 1)
+	source = null
+	sender.bind_field(null)
+	sender.data_format = EdgarFogDataFormat.new()
+	expect_equal(old_grid.get_ref(), null)
+	expect_equal(old_format.get_ref(), null)
+	sender.free()
+
+
+func test_a_reader_cannot_join_fragments_across_data_format_changes() -> void:
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
+	var source := _sample()
+	sender.data_format.compress = false
+	sender.max_packet_bytes = 64
+	sender.bind_field(source)
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	var fragments := sender.snapshot_packets()
+	expect(fragments.size() > 1)
+	expect(reader.receive_packet(fragments.front()))
+	reader.data_format = EdgarFogDataFormat.new()
+	for fragment in fragments.slice(1):
+		reader.receive_packet(fragment)
+	expect_equal(reader.field.uniform_state, State.HIDDEN)
+	for fragment in fragments:
+		expect(reader.receive_packet(fragment))
+	expect(_same(source, reader.field))
+	reader.free()
+	sender.free()
+
+
+func test_unmounted_publisher_releases_subscriptions_and_resumes_with_a_new_baseline() -> void:
+	var root := Vest.get_tree().root
+	var source := _sample()
+	var sender := _metered(source)
+	var packets: Array[PackedByteArray] = []
+	sender.packet_ready.connect(packets.append)
+	root.add_child(sender)
+	sender.flush()
+	expect(sender.transmitting)
+	var revision := sender.revision
+	root.remove_child(sender)
+	expect_not(source.regions_changed.has_connections())
+	expect_not(sender.data_format.changed.has_connections())
+	expect_not(sender.transmitting)
+	expect_not(sender.is_processing())
+	expect_empty(sender.snapshot_packets())
+	source.paint_circle(Vector2i.ZERO)
+	sender.data_format = EdgarFogDataFormat.new()
+	expect_not(sender.data_format.changed.has_connections())
+	packets.clear()
+	sender.max_bytes_per_second = 0
+	root.add_child(sender)
+	expect_equal(source.regions_changed.get_connections().size(), 1)
+	sender.flush()
+	expect_equal(sender.revision, revision + 1)
+	var reader := _FogSync.new()
+	reader.bind_field(EdgarFogGrid.new(source.size), 0, false)
+	for packet in packets:
+		expect(reader.receive_packet(packet))
+	expect(_same(source, reader.field))
+	sender.free()
+	reader.free()
+
+
+func test_continuous_trail_replays_over_fragmented_updates_and_save_restore() -> void:
+	var field := EdgarFogGrid.new(Vector2i(243, 85))
+	var brush := EdgarFogBrush.new(field, Rect2(-1920, -600, 3840, 1200))
+	var peer := EdgarFogGrid.new(field.size)
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
+	sender.max_packet_bytes = 64
+	sender.bind_field(field, 65)
+	reader.bind_field(peer, 65, false)
+	sender.packet_ready.connect(reader.receive_packet)
+	brush.paint_stroke(Vector2(-1800, -350), Vector2(620, 212), 115.75)
+	expect(sender.flush() > 64)
+	for i in 8:
+		field.begin_visibility_pass()
+		brush.paint_circle(Vector2(620 + 33.5 * i, 212 + 16.2 * i), 180.25)
+		brush.paint_circle(Vector2(-400, 282 - 42.75 * i), 200.5)
+		expect(sender.flush() > 0)
+		expect_equal(peer.snapshot(), field.snapshot())
+		var all := Rect2i(Vector2i.ZERO, field.size)
+		expect_equal(field.read_region(all, true), peer.read_region(all, true))
+	var saved := field.snapshot()
+	field.reset()
+	expect(field.restore(saved, false))
+	expect_equal(brush.state_at(Vector2(-1800, -350)), State.EXPLORED)
+	sender.free()
+	reader.free()
+
+
+func test_send_only_the_coarse_field_and_skip_changes_within_a_block() -> void:
+	var source := EdgarFogGrid.new(Vector2i(98, 67))
+	var map := EdgarFogPartition.new(source, Vector2i(4, 3))
+	var replica := EdgarFogGrid.new(map.field.size)
+	var host := _FogSync.new()
+	var guest := _FogSync.new()
+	host.bind_field(map.field, 20)
+	guest.bind_field(replica, 20, false)
+	host.packet_ready.connect(guest.receive_packet)
+	source.paint_circle(Vector2i(4, 3))
+	expect(host.flush() > 0)
+	expect_equal(replica.state_at(Vector2i.ONE), State.VISIBLE)
+	expect(map.field.snapshot().size() * 10 < source.snapshot().size())
+	source.paint_circle(Vector2i(5, 4))
+	expect_not(host.pending)
+	expect_equal(host.flush(), 0)
+	source.begin_visibility_pass()
+	expect(host.flush() > 0)
+	expect_equal(replica.state_at(Vector2i.ONE), State.EXPLORED)
+	host.free()
+	guest.free()
+
+
+func test_first_display_field_read_can_bind_a_coarse_publisher() -> void:
+	var view := EdgarFogOfWar2D.new()
+	view.tile_size = 4
+	view.width = 33
+	view.height = 23
+	view.partition_size = Vector2i(4, 3)
+	var sender := _FogSync.new()
+	sender.bind_field(view.display_field, 16)
+	expect_equal(sender.field.size, Vector2i(3, 2))
+	expect_equal(sender.field, view.display_field)
+	expect_not_equal(sender.field, view.field)
+	view.field.paint_circle(Vector2i(8, 5))
+	expect_equal(sender.field.state_at(Vector2i(2, 1)), State.VISIBLE)
+	sender.free()
+	view.free()
+
+
+func test_remounted_reader_keeps_its_revision_but_requires_a_fresh_snapshot() -> void:
+	var root := Vest.get_tree().root
+	var sender := _FogSync.new()
+	var reader := _FogSync.new()
+	var source := _sample()
+	var copy := EdgarFogGrid.new(source.size)
+	sender.bind_field(source)
+	reader.bind_field(copy, 0, false)
+	root.add_child(reader)
+	var repair := []
+	reader.snapshot_needed.connect(func(): repair.append(reader.revision))
+	var packets: Array[PackedByteArray] = []
+	sender.packet_ready.connect(packets.append)
+	sender.flush()
+	var old := packets.duplicate()
+	for packet in packets:
+		expect(reader.receive_packet(packet))
+	packets.clear()
+	source.paint_circle(Vector2i.ZERO)
+	sender.flush()
+	for packet in packets:
+		expect(reader.receive_packet(packet))
+	root.remove_child(reader)
+	expect_not(reader.data_format.changed.has_connections())
+	packets.clear()
+	source.paint_circle(Vector2i(3, 1))
+	sender.flush()
+	for packet in packets:
+		expect_not(reader.receive_packet(packet))
+	expect_empty(repair)
+	root.add_child(reader)
+	for packet in old:
+		expect_not(reader.receive_packet(packet))
+	for packet in packets:
+		expect_not(reader.receive_packet(packet))
+	expect_equal(repair, [2])
+	expect_equal(reader.revision, 2)
+	expect_not(_same(copy, source))
+	for packet in sender.snapshot_packets():
+		expect(reader.receive_packet(packet))
+	expect_equal(reader.revision, sender.revision)
+	expect(_same(copy, source))
+	sender.free()
+	reader.free()

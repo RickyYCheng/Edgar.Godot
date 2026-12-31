@@ -28,7 +28,7 @@ The generator returns room positions, outlines, transformations and door connect
 | ![The player's room and three neighbors are loaded. Dashed outlines mark unloaded rooms.](.github/room-streaming.png) | ![The current room is lit, the previous room is shaded and the minimap remembers the explored route.](.github/fog-of-war.png) |
 | Preload rooms a few doors ahead of each player. Keep rooms inside the camera view or an `Area2D` loaded. Set an unload delay or supply your own rules. | Reveal a circle around the player or let walls block sight. A clickable minimap can share the world's exploration history at a lower resolution. |
 
-In **multiplayer**, each player can load a different part of the level. [Check which actors share their rooms](addons/edgar.godot/reference.md#multiplayer-actors) and use that information with your own networking system. [Share fog](addons/edgar.godot/reference.md#saves-and-multiplayer) on change, at fixed intervals or on demand, with limits on packet size and bandwidth.
+For **multiplayer**, extend the renderer to receive a seed or a complete layout. Your game decides [which actors share a room](addons/edgar.godot/reference.md#room-interest) and whose [fog data](addons/edgar.godot/reference.md#fog-data-and-saves) to share. The [network examples](examples/shared/network/README.md) use Godot RPCs and handle packet limits, retries and delivery outside the plugin.
 
 ## Installation
 

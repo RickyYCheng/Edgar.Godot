@@ -11,7 +11,7 @@ func _ready() -> void:
 	var renderer := EdgarRenderer2D.new()
 	renderer.level = FLOOR
 	renderer.seed = 27
-	var valid := _check(renderer)
+	var valid := _check(renderer) and _check_fog()
 	renderer.free()
 	print("Startup graph ", "PASS" if valid else "FAIL")
 	get_tree().quit(0 if valid else 1)
@@ -34,5 +34,16 @@ func _check(renderer: EdgarRenderer2D) -> bool:
 		room.is_pivot = room.room == "Entry"
 	if renderer.generate_layout() != expected or not FLOOR.nodes.Exit.is_empty():
 		push_error("The renderer must use the same defaults without modifying the graph.")
+		return false
+	return true
+
+
+func _check_fog() -> bool:
+	var field := EdgarFogGrid.new(Vector2i(13, 9))
+	field.paint_circle(Vector2i(5, 5), 3)
+	var data := EdgarFogDataFormat.new()
+	var restored := EdgarFogGrid.new(field.size)
+	if not data.apply(restored, data.encode(field)) or data.encode(restored) != data.encode(field):
+		push_error("Fog data must round-trip in a project with only the plugin installed.")
 		return false
 	return true

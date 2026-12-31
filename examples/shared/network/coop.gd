@@ -11,8 +11,7 @@ const FogChannel := preload("fog_channel.gd")
 @onready var party: Party = $Party
 @onready var companion := $World/Rook
 @onready var fog: TeamSight = get_node_or_null("TeamSight")
-@onready var channel: FogChannel = get_node_or_null("FogSync/Channel")
-@onready var sync: EdgarFogSync = get_node_or_null("FogSync")
+@onready var sync: FogChannel = get_node_or_null("FogSync")
 
 var remote_cell := Vector2i.ZERO
 
@@ -30,9 +29,21 @@ func _ready() -> void:
 	party.move_requested.connect(_request)
 	party.map_received.connect(_receive_map)
 	party.state_received.connect(_receive_state)
-	if channel:
-		channel.status_changed.connect(_guide)
+	if sync:
+		sync.status_changed.connect(_guide)
 	super()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(sync):
+		sync.reset()
+
+
+func _notification(what: int) -> void:
+	# Party closes silently on exit. Restore solo play once all child nodes
+	# are back, including the local patrols that were absent on a guest.
+	if what == NOTIFICATION_POST_ENTER_TREE and is_node_ready() and not party.peer:
+		_left("OFFLINE")
 
 
 func _place() -> void:
@@ -41,8 +52,8 @@ func _place() -> void:
 	companion.place(Vault.pixel(remote_cell) + FEET)
 	if fog:
 		fog.build(vault)
-		if channel:
-			channel.field = fog.field
+		if sync:
+			sync.shared_field = fog.field
 	# Guests receive the authoritative cells after the layout is verified.
 	if not party.guest:
 		_players_changed()
@@ -127,7 +138,7 @@ func _receive_state(host: Vector2i, other: Vector2i, keys: int, won: bool, ack: 
 
 
 func _players_changed() -> void:
-	if not fog or (party.guest and channel):
+	if not fog or (party.guest and sync):
 		return
 	var observers: Array[Vector2i] = [cell]
 	if companion.visible:
@@ -155,7 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					fog.toggle_brush()
 			KEY_T:
 				if sync and not party.guest:
-					sync.timing = (int(sync.timing) + 1) % 3 as EdgarFogSync.Timing
+					sync.timing = (int(sync.timing) + 1) % 3 as FogChannel.Timing
 			KEY_P:
 				if sync and not party.guest:
 					sync.flush()
@@ -223,12 +234,12 @@ func _guide() -> void:
 	if party.peer:
 		info.append("C LEAVE")
 	if sync:
-		if party.paired and channel:
-			hud.detail += "    " + ("FOG REV %d" % sync.revision if party.guest else channel.transfer)
+		if party.paired:
+			hud.detail += "    " + ("FOG REV %d" % sync.revision if party.guest else sync.transfer)
 		var period := "INTERVAL" if party.guest else String.num(sync.interval, 3) + " S"
 		var mode: String = ["ON CHANGE", period, "MANUAL"][sync.timing]
 		info.append(("T " if not party.guest else "") + mode)
-		if not party.guest and sync.timing == EdgarFogSync.Timing.MANUAL:
+		if not party.guest and sync.timing == FogChannel.Timing.MANUAL:
 			info.append("P SEND")
 	if party.guest:
 		hud.hints.erase("G NEW SEED")

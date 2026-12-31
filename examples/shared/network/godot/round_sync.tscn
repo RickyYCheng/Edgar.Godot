@@ -35,3 +35,4 @@ script = ExtResource("1")
 root_path = NodePath("../..")
 replication_config = SubResource("RoundProperties")
 visibility_update_mode = 2
+public_visibility = false

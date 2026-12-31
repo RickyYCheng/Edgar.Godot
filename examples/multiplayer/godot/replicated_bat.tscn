@@ -18,3 +18,4 @@ properties/2/replication_mode = 2
 [node name="Sync" type="MultiplayerSynchronizer" parent="."]
 replication_config = SubResource("BatProperties")
 visibility_update_mode = 2
+public_visibility = false

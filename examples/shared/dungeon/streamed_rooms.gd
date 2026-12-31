@@ -16,15 +16,35 @@ var stream_config: StreamConfig2D:
 	set(value):
 		if stream_config == value:
 			return
-		if stream_config:
+		if stream_config and _mounted:
 			stream_config.changed.disconnect(_apply_config)
 		stream_config = value if value else StreamConfig2D.new()
-		stream_config.changed.connect(_apply_config)
-		_apply_config()
+		if _mounted:
+			stream_config.changed.connect(_apply_config)
+			_apply_config()
 var sight_mask := 0
+var _mounted := false
 var _observers: Array[Vector2i] = []
 var _origins := PackedStringArray()
 var _hops := -1
+
+
+func _enter_tree() -> void:
+	_mounted = true
+	if stream_config:
+		stream_config.changed.connect(_apply_config)
+
+
+func _ready() -> void:
+	if stream_config:
+		_apply_config()
+
+
+func _exit_tree() -> void:
+	_mounted = false
+	if stream_config:
+		stream_config.changed.disconnect(_apply_config)
+	request_ready()
 
 
 func build(model: Vault, renderer: EdgarRenderer2D) -> void:
@@ -71,6 +91,8 @@ func _add_trigger(chunk: EdgarLoadableRenderer2D, id: String) -> void:
 
 
 func _apply_config() -> void:
+	if not _mounted:
+		return
 	for chunk in chunks.values():
 		stream_config.apply(chunk, Vault.TILE)
 	if _hops >= 0:

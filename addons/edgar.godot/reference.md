@@ -101,7 +101,7 @@ chunk.interest_policy = func(room, hits):
 
 [The Belfry](../../examples/physics_streaming/the_belfry.tscn) uses [separate loaders](../../examples/physics_streaming/streamed_room.tscn) for scenery and collision. The player requests both. Beetles request only collision. Both sides of a door stay solid while a body crosses. Press **F** to follow a beetle or **M** for the overview. The camera has no effect on loading.
 
-## Multiplayer actors
+## Room interest
 
 `EdgarRoomInterest` tracks which actors share a room with each observer. Your game supplies stable IDs, decides which rooms to allow and chooses when to send state. The same index works without nodes or a network connection.
 
@@ -121,15 +121,9 @@ func update_guard(in_doorway: bool) -> void:
 
 - **Batch** both sides of a tick with `interest.update_rooms({player: ["Vault"]}, {&"Guard": ["Vault"]})`. A player and guard crossing together stay visible throughout. Omitted IDs keep their rooms.
 - **Snapshot** `actors_for(player)` or `observers_for(actor)` at the tick you want to publish. Results are unordered. Each ID appears once, including at doorways.
-- **Filter** one pair with `is_visible(player, actor)`. For example, a Netfox visibility filter can take `interest.is_visible.bind(&"Guard")`. Choose its update mode in Netfox.
+- **Filter** one pair with `is_visible(player, actor)`. A visibility filter can use `interest.is_visible.bind(&"Guard")`.
 - **Subscribe** to `visibility_changed(player, actor, visible)` for changes in overlap. Refresh cached filters in your networking layer.
 - **Remove** an actor or observer by passing an empty room list. `clear_observers()` keeps the actors. Losing visibility leaves simulation, ownership and rollback history under your control.
-
-[Two Wicks](../../examples/multiplayer/two_wicks.tscn) intersects each guest request with the rooms the host allows. **U** switches between local and team loading. The host keeps simulating the bats. The [Godot spawner](../../examples/multiplayer/godot/room_spawner.tscn) creates replicas with current cell and health. Replace its scene and the [round synchronizer](../../examples/shared/network/godot/round_sync.tscn) to use another replication system.
-
-In a custom adapter, write a complete [round](../../examples/shared/network/round_state.gd) and call `party.apply_round(tick)` on the guest. The tick must increase within a map. Omit it for reliable, ordered delivery.
-
-With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/classes/class_multiplayersynchronizer.html), replicate a value such as `.:stats:hp` when each peer already owns a local `stats` object. Godot cannot replicate the `RefCounted` or `Resource` instance itself.
 
 ## Fog
 
@@ -154,7 +148,7 @@ var walls := {Vector2i(4, 2): true, Vector2i(4, 3): true}
 fog.blocker_query = func(cell: Vector2i) -> bool: return walls.has(cell)
 ```
 
-For multiple observers leave **Observer** empty. Use one synchronous pass per turn so the minimap and delta sender see the whole team together.
+For multiple observers leave **Observer** empty. Use one synchronous pass per turn so all observers contribute to the same minimap update.
 
 ```gdscript
 field.batch_update(func(grid: EdgarFogGrid):
@@ -166,7 +160,7 @@ field.batch_update(func(grid: EdgarFogGrid):
 
 Use `grid.paint_circle(cell, radius)` for unobstructed sight. `field.state_at(cell)` returns hidden, explored or visible. Save `field.size` with `field.snapshot()` and load exploration with `field.restore(bytes, false)`.
 
-In Lantern Light and Two Wicks, [TeamSight](../../examples/shared/dungeon/team_sight.gd) owns the field. **World/Fog** and **Minimap/Veil** are independent views. Keep **FogSync** for shared history, or remove it on both peers to compute sight locally from replicated player positions. Local history starts when the guest joins.
+Changing the local reveal config rebuilds the observer's rule. The field keeps its exploration history. Decide who owns visibility and which players may share history when creating the field. Use a separate field for each team with independent knowledge.
 
 To add a rule, extend `EdgarFogRevealConfig2D` and return a fresh `EdgarFogReveal2D` from `create_reveal()`. Give the config a `class_name` for the resource picker. Emit `changed` when its parameters change. For wall queries, use a config with `@tool` and return `true` from `uses_blockers()` to expose the layer in the Inspector.
 
@@ -187,7 +181,7 @@ brush.paint_circle(current, radius)
 
 Assign the same field to a world view and minimap. **Partition Size** groups source samples for display. At `(2, 2)` a minimap cell covers up to four source cells. A visible sample lights the block, then any exploration keeps it dim. Use `field` for gameplay and saves. `display_field` is the read-only projection and can change when you adjust the partition. Views with the same partition size share a GPU mask. **Soft Edges**, **Fog Color** and **Explored Opacity** stay local. For a custom finish, define `vec4 fog_ink(vec4 fog, vec2 pixel)` and include the fog shader as in [Lantern Light](../../examples/shared/dungeon/charcoal.gdshader). Visibility queries and saves work without a renderer.
 
-## Saves and multiplayer
+## Fog data and saves
 
 **EdgarFogDataFormat** converts a fog grid to bytes and applies saved bytes to a grid of the same size. Disable **Include Visibility** to keep only exploration. The project chooses the format. Use `FileAccess` for save files outside the project. The file contains only the encoded grid.
 
@@ -210,25 +204,8 @@ func restore_fog(field: EdgarFogGrid) -> bool:
     return EdgarFogDataFormat.new().apply(field, bytes)
 ```
 
-For multiplayer, assign matching **Data Format** resources on the publisher and readers. Override `encode()` and `apply()` together to support a different format. Override `sparse_edit_limit()` to choose when to send whole regions instead of single cells. A limit of zero requests regions only. The sync node handles timing and packet delivery. Switching formats discards unsent fragments and starts the next publication with a complete snapshot.
+For incremental saves, `regions_changed(areas, generation)` provides one read-only list of rectangles per completed edit or batch. It fires before the individual `changed` signals. A reset or resize invalidates earlier regions. Compare `generation` with `field.reset_revision` before using a retained list.
 
-For a map-only feed, keep `var map := EdgarFogPartition.new(field, Vector2i(4, 3))` alive and sync `map.field`. An optional third argument is a reducer `(source, rect) -> EdgarFogGrid.State` for mixed blocks. A client that already receives the full field can project it locally.
+`encode(field, areas)` saves the absolute states in disjoint regions. `apply(field, bytes)` checks the size and the entire payload before changing cells. Override `encode()` and `apply()` together to define another format. If you already track individual cell changes, `encode_delta(field, areas, edits)` compares the two representations. Override `sparse_edit_limit()` to set the cell cutoff. Zero selects rectangles only.
 
-Use one **EdgarFogSync** per shared field. Bind the publisher and readers to grids of the same size. Use a new generation ID on both sides when replacing a map or changing its resolution. `bind_field(null)` releases the grid and discards queued packets. Send packets only to team members over a reliable ordered channel.
-
-```gdscript
-publisher.bind_field(team_field, generation)
-publisher.packet_ready.connect(send_to_team)
-reader.bind_field(local_field, generation, false)
-# Feed received bytes to reader.receive_packet(packet).
-```
-
-**Send Deltas** keeps the last published masks on the sender, using one bit per cell for exploration and another for optional visibility. Unchanged passes send nothing. With **Compress** enabled, sparse edits use absolute cell states and dense edits can use compressed rectangles. Disable **Send Deltas** for full snapshots without a comparison copy.
-
-**On Change** batches edits per frame. Choose **Interval** to set the time between updates in game seconds. **Manual** waits for `flush()`. **Max Packet Bytes** includes the fragment header. **Max Bytes Per Second** paces packets in real time. Zero sends immediately. The budget allows one initial packet and up to 100 ms of catch-up.
-
-Call `flush()` or `snapshot_packets()` after `batch_update` returns. During the update they return zero or an empty array. `flush()` returns the framed size of a new revision. While `transmitting` is true, another request returns zero and coalesces edits until the current transfer finishes. Even in manual mode, let the node process to drain a paced transfer. The `published` signal reports the revision, packet count and bytes before transport overhead.
-
-For a late join or `snapshot_needed`, use `flush(true)` to send a paced baseline to the team. For one reader, `snapshot_packets()` returns immediate packets that your transport schedules separately.
-
-In **Two Wicks**, **T** changes the host's timing and **P** sends pending changes. **U** toggles local and team loading. **F** toggles the optional hatching shader without changing the field.
+To store a coarser map, keep `var map := EdgarFogPartition.new(field, Vector2i(4, 3))` alive and encode `map.field`. An optional third argument supplies a reducer `(source, rect) -> EdgarFogGrid.State` for mixed blocks.

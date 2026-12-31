@@ -5,11 +5,12 @@
 extends RefCounted
 ## Exercise the actual Inspector in a disposable project, including a fresh editor process.
 
+const _FogSync := preload("res://examples/shared/network/fog/fog_sync.gd")
 const SCENE := "res://inspector_modes.tscn"
 const CELL_PRESET := "res://cell_sight.tres"
 const Source := EdgarLoadableRenderer2D.StreamMode
 const Clock := EdgarLoadableRenderer2D.UnloadClock
-const Timing := EdgarFogSync.Timing
+const Timing := _FogSync.Timing
 
 var _check: Callable
 var _frames: Callable
@@ -47,7 +48,7 @@ func _make_scene() -> bool:
 	var view := EdgarFogOfWar2D.new()
 	var custom := EdgarFogOfWar2D.new()
 	var stream := EdgarLoadableRenderer2D.new()
-	var sync := EdgarFogSync.new()
+	var sync := _FogSync.new()
 	var walls := TileMapLayer.new()
 	var eye := Node2D.new()
 	for child: Node in [view, custom, stream, sync, walls, eye]:
@@ -182,7 +183,7 @@ func _check_stream(stream: EdgarLoadableRenderer2D, create: bool) -> void:
 		_check.call(stream.unload_clock == Clock.MANUAL, "hidden clock restored")
 
 
-func _check_schedule(sync: EdgarFogSync, create: bool) -> void:
+func _check_schedule(sync: _FogSync, create: bool) -> void:
 	await _select(sync)
 	_check.call(sync.timing == (Timing.ON_CHANGE if create else Timing.MANUAL), "initial schedule")
 	_fields(sync, [&"timing", &"data_format"], [&"interval"])

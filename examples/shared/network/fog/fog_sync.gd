@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-class_name EdgarFogSync
 extends Node
 ## A single authoritative field and its readers. Route packet_ready over an
 ## ordered, reliable channel to authorized peers. Bind a separate field per team.
@@ -18,7 +17,8 @@ signal schedule_changed
 ## A missing baseline or gap requires a fresh snapshot from the publisher.
 signal snapshot_needed
 
-const FogPackets := preload("internal/fog_packets.gd")
+const _FogBaseline := preload("fog_baseline.gd")
+const FogPackets := preload("fog_packets.gd")
 const Outgoing := FogPackets.Outgoing
 const MAGIC := FogPackets.MAGIC
 const HEADER := FogPackets.HEADER
@@ -30,11 +30,10 @@ const MAX_FRAME := FogPackets.MAX_FRAME
 	set(value):
 		if data_format == value:
 			return
-		if data_format and data_format.changed.is_connected(_format_changed):
-			data_format.changed.disconnect(_format_changed)
+		_unwatch()
 		data_format = value if value else EdgarFogDataFormat.new()
-		data_format.changed.connect(_format_changed)
-		_format_changed()
+		_watch()
+		_restart_transfer()
 @export var timing := Timing.ON_CHANGE:
 	set(value):
 		if timing == value:
@@ -83,6 +82,9 @@ var pending: bool:
 var transmitting: bool:
 	get: return _outgoing != null
 
+# A newly constructed sync can be driven manually without a SceneTree.
+var _suspended := false
+var _binding := 0
 var _field: EdgarFogGrid
 var _stream := 0
 var _publishing := false
@@ -98,15 +100,26 @@ var _field_reset := 0
 var _full := false
 var _dirty: Dictionary[Vector2i, Rect2i] = {}
 var _elapsed := 0.0
-var _sent: EdgarFogGrid.Baseline
+var _sent: _FogBaseline
 var _reader: FogPackets.Incoming
 var _receiving := false
 var _queued: Array[PackedByteArray] = []
 
 
-func _init() -> void:
-	if not data_format.changed.is_connected(_format_changed):
-		data_format.changed.connect(_format_changed)
+func _watch() -> void:
+	if _field and not _suspended:
+		data_format.changed.connect(_format_updated.bind(_binding))
+		if _publishing:
+			_field.regions_changed.connect(_mark.bind(_binding))
+
+
+func _unwatch() -> void:
+	if _field and not _suspended:
+		data_format.changed.disconnect(_format_updated.bind(_binding))
+		if _publishing:
+			_field.regions_changed.disconnect(_mark.bind(_binding))
+	# An old signal may already be in flight, even after a round trip to the same grid.
+	_binding += 1
 
 
 func _validate_property(property: Dictionary) -> void:
@@ -114,15 +127,29 @@ func _validate_property(property: Dictionary) -> void:
 		property.usage &= ~PROPERTY_USAGE_EDITOR
 
 
+func _enter_tree() -> void:
+	if _suspended:
+		_suspended = false
+		_watch()
+		_update_clock()
+
+
 func _ready() -> void:
 	_update_clock()
+
+
+func _exit_tree() -> void:
+	_unwatch()
+	_suspended = true
+	_requested = false
+	_elapsed = 0.0
+	_restart_transfer()
 
 
 ## Give a new generation a distinct id on both sides, even for equal sizes.
 ## Passing null releases the field. No view or MultiplayerAPI is required.
 func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
-	if _field and _field._regions_committed.is_connected(_mark):
-		_field._regions_committed.disconnect(_mark)
+	_unwatch()
 	_field = value
 	_stream = stream_id & 0xffffffff
 	_publishing = publish and value != null
@@ -132,15 +159,22 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 	_requested = false
 	_outgoing = null
 	_elapsed = 0.0
-	if _publishing:
-		_field._regions_committed.connect(_mark)
+	_watch()
 	_request_full()
 
 
-func _format_changed() -> void:
+func _format_updated(binding: int) -> void:
+	if binding == _binding:
+		_restart_transfer()
+
+
+func _restart_transfer() -> void:
 	# A partial frame cannot be completed by a reader using the new format.
 	# Keep the revision so the next full snapshot supersedes its fragments.
 	_outgoing = null
+	if _reader:
+		_reader = _reader.restart()
+		_queued.clear()
 	_request_full()
 
 
@@ -152,8 +186,8 @@ func _request_full() -> void:
 	_update_clock()
 
 
-func _mark(areas: Array[Rect2i], generation: int) -> void:
-	if not _publishing or generation != _field.reset_revision:
+func _mark(areas: Array[Rect2i], generation: int, binding: int) -> void:
+	if binding != _binding or not _publishing or generation != _field.reset_revision:
 		return
 	_source_version += 1
 	if _full:
@@ -169,7 +203,7 @@ func _mark(areas: Array[Rect2i], generation: int) -> void:
 
 func _update_clock() -> void:
 	var active := _outgoing != null or _requested or (pending and timing != Timing.MANUAL)
-	set_process(not Engine.is_editor_hint() and active)
+	set_process(not _suspended and not Engine.is_editor_hint() and active)
 
 
 func _process(delta: float) -> void:
@@ -188,7 +222,7 @@ func _process(delta: float) -> void:
 ## coalesces further requests and returns zero. published marks completion.
 ## Call after batch_update returns. No packets are built from a partial pass.
 func flush(force_full := false) -> int:
-	if not _publishing or _field.updating:
+	if _suspended or not _publishing or _field.updating:
 		return 0
 	if _sending or _outgoing or _encoding:
 		if force_full:
@@ -213,7 +247,7 @@ func flush(force_full := false) -> int:
 		return 0
 	if send_deltas:
 		if full or not _sent:
-			_sent = EdgarFogGrid.Baseline.new(field, data_format.include_visibility)
+			_sent = _FogBaseline.new(field, data_format.include_visibility)
 		else:
 			_sent.update(field, areas)
 	_revision = (_revision + 1) & 0xffffffff
@@ -226,7 +260,7 @@ func flush(force_full := false) -> int:
 
 # A custom data format can run callbacks. Never advance the baseline or stamp old
 # bytes with a new stream ID if the source changed during encoding.
-func _encode(areas: Array[Rect2i] = [], baseline: EdgarFogGrid.Baseline = null) -> PackedByteArray:
+func _encode(areas: Array[Rect2i] = [], baseline: _FogBaseline = null) -> PackedByteArray:
 	var version := _source_version
 	_encoding = true
 	var data := PackedByteArray()
@@ -296,7 +330,7 @@ func _clock_usec() -> int:
 ## controls delivery. To pace a snapshot for the whole group use flush(true).
 func snapshot_packets() -> Array[PackedByteArray]:
 	var packets: Array[PackedByteArray] = []
-	if not _publishing or _encoding or _field.updating:
+	if _suspended or not _publishing or _encoding or _field.updating:
 		return packets
 	var data := _encode()
 	if data.is_empty():
@@ -314,7 +348,7 @@ func snapshot_packets() -> Array[PackedByteArray]:
 ## No changes are visible until the entire revision is received and validated.
 ## A packet supplied by a listener is queued until the current notification ends.
 func receive_packet(packet: PackedByteArray) -> bool:
-	if not _reader or not _reader.belongs(packet):
+	if _suspended or not _reader or not _reader.belongs(packet):
 		return false
 	if _receiving:
 		_queued.append(packet.duplicate())

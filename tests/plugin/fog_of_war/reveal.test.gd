@@ -7,6 +7,29 @@ const State := EdgarFogGrid.State
 const BeamConfig := preload("res://tests/kernel_contract/editor/beam_config_2d.gd")
 
 
+class SwitchingConfig extends EdgarFogCellSightConfig2D:
+	var during_creation: Callable
+	var during_paint: Callable
+
+	func create_reveal() -> EdgarFogReveal2D:
+		if during_creation.is_valid():
+			during_creation.call()
+		if during_paint.is_valid():
+			return SwitchingRule.new(during_paint)
+		return super.create_reveal()
+
+
+class SwitchingRule extends EdgarFogReveal2D:
+	var _after_stroke: Callable
+
+	func _init(after_stroke: Callable) -> void:
+		_after_stroke = after_stroke
+
+	func paint(brush: EdgarFogBrush) -> void:
+		brush.field.paint_circle(cell)
+		_after_stroke.call()
+
+
 func _view() -> EdgarFogOfWar2D:
 	var view := EdgarFogOfWar2D.new()
 	view.tile_size = 10
@@ -92,7 +115,7 @@ func test_config_connections_stop_outside_the_tree_and_resume_with_fresh_setting
 	view._process(0.0)
 	expect_equal(view.field.state_at(Vector2i.RIGHT), State.VISIBLE)
 	root.remove_child(view)
-	expect_not(sight.changed.is_connected(view._reveal_changed))
+	expect_not(sight.changed.has_connections())
 	sight.vision_radius = 0
 	root.add_child(view)
 	view._process(0.0)
@@ -101,7 +124,7 @@ func test_config_connections_stop_outside_the_tree_and_resume_with_fresh_setting
 	view._process(0.0)
 	expect_equal(view.field.state_at(Vector2i.RIGHT), State.VISIBLE)
 	view.reveal_config = EdgarFogRadiusConfig2D.new()
-	expect_not(sight.changed.is_connected(view._reveal_changed))
+	expect_not(sight.changed.has_connections())
 	view.free()
 
 
@@ -155,3 +178,81 @@ func test_offscreen_observers_add_to_a_single_pass_and_only_sample_their_own_wal
 	a.paint(brush)
 	expect_equal(field.state_at(Vector2i(4, 0)), State.VISIBLE)
 	expect_equal(field.state_at(Vector2i(12, 0)), State.VISIBLE)
+
+
+func test_a_previous_config_notification_cannot_restart_the_new_stroke() -> void:
+	var view := _view()
+	var old := EdgarFogCellSightConfig2D.new()
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 1
+	old.changed.connect(func():
+		view.reveal_config = disk
+		view.refresh_observer()
+	, CONNECT_ONE_SHOT)
+	view.reveal_config = old
+	Vest.get_tree().root.add_child(view)
+	old.vision_radius = 0
+	view.observer.position.x += 60
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i(3, 0)), State.EXPLORED)
+	expect_not(old.changed.has_connections())
+	view.free()
+	expect_not(disk.changed.has_connections())
+
+
+func test_config_replaced_inside_a_factory_cannot_publish_its_old_rule() -> void:
+	var view := _view()
+	var previous := SwitchingConfig.new()
+	var current := EdgarFogCellSightConfig2D.new()
+	current.vision_radius = 0
+	previous.during_creation = func():
+		view.reveal_config = current
+		view.refresh_observer()
+	view.reveal_config = previous
+	Vest.get_tree().root.add_child(view)
+	view.refresh_observer()
+	expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
+	expect_equal(view.field.state_at(Vector2i.RIGHT), State.HIDDEN)
+	view.observer.position.x += 10
+	view._process(0)
+	expect_equal(view.field.state_at(Vector2i.RIGHT), State.VISIBLE)
+	expect_equal(view.field.state_at(Vector2i(2, 0)), State.HIDDEN)
+	view.free()
+
+
+func test_replacing_the_grid_during_a_stroke_does_not_claim_the_next_grids_sight() -> void:
+	var view := _view()
+	var previous := SwitchingConfig.new()
+	var current := EdgarFogGrid.new(view.field.size)
+	var manual := Vector2i(8, 0)
+	current.paint_circle(manual)
+	previous.during_paint = func(): view.field = current
+	view.reveal_config = previous
+	Vest.get_tree().root.add_child(view)
+	view.refresh_observer()
+	view.observer = null
+	expect_equal(view.field, current)
+	expect_equal(current.state_at(manual), State.VISIBLE)
+	view.free()
+
+
+func test_retiring_sight_cannot_reconnect_a_view_during_tree_exit() -> void:
+	var root := Vest.get_tree().root
+	var view := _view()
+	var config := EdgarFogCellSightConfig2D.new()
+	var layer := TileMapLayer.new()
+	root.add_child(view)
+	view.refresh_observer()
+	view.field.changed.connect(func(_cells): view.reveal_config = config, CONNECT_ONE_SHOT)
+	view.tree_exiting.connect(func(): view.blocker_layer = layer, CONNECT_ONE_SHOT)
+	root.remove_child(view)
+	expect_equal(view.reveal_config, config)
+	expect_equal(view.blocker_layer, layer)
+	expect_not(config.changed.has_connections())
+	expect_not(layer.changed.has_connections())
+	expect_not(view.is_processing())
+	root.add_child(view)
+	expect_equal(config.changed.get_connections().size(), 1)
+	expect_equal(layer.changed.get_connections().size(), 1)
+	view.free()
+	layer.free()

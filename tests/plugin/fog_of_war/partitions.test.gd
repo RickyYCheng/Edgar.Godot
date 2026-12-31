@@ -187,29 +187,6 @@ func test_custom_reducer_can_require_every_sample_to_be_seen() -> void:
 	expect_equal(map.field.state_at(Vector2i.ZERO), State.EXPLORED)
 
 
-func test_send_only_the_coarse_field_and_skip_changes_within_a_block() -> void:
-	var source := EdgarFogGrid.new(Vector2i(98, 67))
-	var map := EdgarFogPartition.new(source, Vector2i(4, 3))
-	var replica := EdgarFogGrid.new(map.field.size)
-	var host := EdgarFogSync.new()
-	var guest := EdgarFogSync.new()
-	host.bind_field(map.field, 20)
-	guest.bind_field(replica, 20, false)
-	host.packet_ready.connect(guest.receive_packet)
-	source.paint_circle(Vector2i(4, 3))
-	expect(host.flush() > 0)
-	expect_equal(replica.state_at(Vector2i.ONE), State.VISIBLE)
-	expect(map.field.snapshot().size() * 10 < source.snapshot().size())
-	source.paint_circle(Vector2i(5, 4))
-	expect_not(host.pending)
-	expect_equal(host.flush(), 0)
-	source.begin_visibility_pass()
-	expect(host.flush() > 0)
-	expect_equal(replica.state_at(Vector2i.ONE), State.EXPLORED)
-	host.free()
-	guest.free()
-
-
 func test_partitioned_gpu_view_clips_last_sample_and_preserves_aspect_ratio() -> void:
 	var field := EdgarFogGrid.new(Vector2i(259, 8))
 	var view := EdgarFogOfWar2D.new()
@@ -274,23 +251,6 @@ func test_full_size_edits_keep_the_minimap_texture_until_reset() -> void:
 	expect_equal(map.grid_cols, 11)
 	expect_equal(map.grid_rows, 7)
 	map.free()
-
-
-func test_first_display_field_read_can_bind_a_coarse_publisher() -> void:
-	var view := EdgarFogOfWar2D.new()
-	view.tile_size = 4
-	view.width = 33
-	view.height = 23
-	view.partition_size = Vector2i(4, 3)
-	var sender := EdgarFogSync.new()
-	sender.bind_field(view.display_field, 16)
-	expect_equal(sender.field.size, Vector2i(3, 2))
-	expect_equal(sender.field, view.display_field)
-	expect_not_equal(sender.field, view.field)
-	view.field.paint_circle(Vector2i(8, 5))
-	expect_equal(sender.field.state_at(Vector2i(2, 1)), State.VISIBLE)
-	sender.free()
-	view.free()
 
 
 func test_changing_the_display_partition_preserves_the_gameplay_brush() -> void:

@@ -19,7 +19,7 @@ func _process(_delta: float) -> void:
 	if EditorInterface.get_resource_filesystem().is_scanning():
 		return
 	var pending := [&"EdgarGodotGenerator", &"EdgarRenderer2D", &"EdgarGodot", &"EdgarGraphResource",
-		&"EdgarFogOfWar2D", &"EdgarFogSync", &"EdgarLoadableRenderer2D"]
+		&"EdgarFogOfWar2D", &"EdgarFogDataFormat", &"EdgarLoadableRenderer2D"]
 	for entry in ProjectSettings.get_global_class_list():
 		pending.erase(StringName(entry["class"]))
 	if not pending.is_empty():

@@ -58,7 +58,7 @@ func _init(grid: EdgarFogGrid, block: Vector2i, reducer := Callable()) -> void:
 				if value & (1 << bit):
 					_fold[value] |= 1 << (bit / _span.x)
 	_field = EdgarFogGrid.new(_dimensions())
-	source._regions_committed.connect(_on_changed)
+	source.regions_changed.connect(_on_changed)
 	_rebuild()
 
 

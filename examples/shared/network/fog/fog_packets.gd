@@ -54,10 +54,18 @@ class Incoming:
 	var _stream: int
 	var _size_flags := 0
 	var _last := -1
+	var _has_baseline := false
 	var _repair_pending := false
 
 	func _init(stream: int) -> void:
 		_stream = stream
+
+	# Keep the replay boundary, but do not splice old fragments or apply
+	# a delta to a field that has changed format or missed a publication.
+	func restart() -> Incoming:
+		var next := Incoming.new(_stream)
+		next._last = _last
+		return next
 
 	func belongs(packet: PackedByteArray) -> bool:
 		return packet.size() > HEADER and packet.size() <= MAX_PACKET \
@@ -73,11 +81,11 @@ class Incoming:
 			return Result.REJECTED
 
 		var distance := (sequence - _last) & 0xffffffff
-		if _last >= 0 and (distance >= FULL or (distance == 0 and not _repair_pending)):
+		if _last >= 0 and (distance >= FULL or (distance == 0 and _has_baseline and not _repair_pending)):
 			return Result.REJECTED
 		if serial >= 0 and ((sequence - serial) & 0xffffffff) >= FULL:
 			return Result.REJECTED
-		if not (size_flags & FULL) and (_last < 0 or _repair_pending or distance != 1):
+		if not (size_flags & FULL) and (not _has_baseline or _repair_pending or distance != 1):
 			return reject()
 
 		# A retransmission of already assembled bytes cannot invalidate the
@@ -96,6 +104,7 @@ class Incoming:
 
 	func commit() -> int:
 		_last = serial
+		_has_baseline = true
 		_repair_pending = false
 		_clear()
 		return _last

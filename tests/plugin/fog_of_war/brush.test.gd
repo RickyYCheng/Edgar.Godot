@@ -162,31 +162,3 @@ func test_cell_options_and_repeated_assignments_do_not_break_a_radius_stroke() -
 		expect_equal(view.brush.state_at(eye.position - Vector2(10, 0)), State.EXPLORED)
 		expect_equal(view.brush.state_at(eye.position), State.VISIBLE)
 	view.free()
-
-
-func test_continuous_trail_replays_over_fragmented_updates_and_save_restore() -> void:
-	var field := EdgarFogGrid.new(Vector2i(243, 85))
-	var brush := EdgarFogBrush.new(field, Rect2(-1920, -600, 3840, 1200))
-	var peer := EdgarFogGrid.new(field.size)
-	var sender := EdgarFogSync.new()
-	var reader := EdgarFogSync.new()
-	sender.max_packet_bytes = 64
-	sender.bind_field(field, 65)
-	reader.bind_field(peer, 65, false)
-	sender.packet_ready.connect(reader.receive_packet)
-	brush.paint_stroke(Vector2(-1800, -350), Vector2(620, 212), 115.75)
-	expect(sender.flush() > 64)
-	for i in 8:
-		field.begin_visibility_pass()
-		brush.paint_circle(Vector2(620 + 33.5 * i, 212 + 16.2 * i), 180.25)
-		brush.paint_circle(Vector2(-400, 282 - 42.75 * i), 200.5)
-		expect(sender.flush() > 0)
-		expect_equal(peer.snapshot(), field.snapshot())
-		var all := Rect2i(Vector2i.ZERO, field.size)
-		expect_equal(field.read_region(all, true), peer.read_region(all, true))
-	var saved := field.snapshot()
-	field.reset()
-	expect(field.restore(saved, false))
-	expect_equal(brush.state_at(Vector2(-1800, -350)), State.EXPLORED)
-	sender.free()
-	reader.free()

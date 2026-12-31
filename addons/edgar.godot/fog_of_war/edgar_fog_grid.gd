@@ -11,9 +11,9 @@ extends RefCounted
 enum State { HIDDEN, EXPLORED, VISIBLE }
 
 signal changed(cells: Rect2i)
-# Dependent fields and delta publishers need the entire set before any
-# per-region listener can read a projection or flush a snapshot.
-signal _regions_committed(areas: Array[Rect2i], generation: int)
+## One read-only list per completed edit or batch, before individual changed
+## signals. A resize or reset invalidates earlier lists via reset_revision.
+signal regions_changed(areas: Array[Rect2i], generation: int)
 
 const REGION_SIDE := 128
 const MASK_WORDS := [0, 0xff, 0xffff]
@@ -329,9 +329,9 @@ func _record_changes(areas: Array[Rect2i]) -> void:
 
 func _emit_regions(areas: Array[Rect2i]) -> void:
 	var generation := _reset_revision
-	if _regions_committed.has_connections():
+	if regions_changed.has_connections():
 		areas.make_read_only()
-		_regions_committed.emit(areas, generation)
+		regions_changed.emit(areas, generation)
 	for area in areas:
 		if generation != _reset_revision:
 			break
@@ -622,52 +622,3 @@ func _paint(index: int, reveal: bool) -> bool:
 		_visible[byte] &= ~bit
 		_explored[byte] &= ~bit
 	return true
-
-
-## A bit-packed reference for comparing successive visibility passes.
-## Keep one per publisher, independent of the number of readers.
-class Baseline:
-	var _explored: PackedByteArray
-	var _visible: PackedByteArray
-	var _size: Vector2i
-
-	func _init(grid: EdgarFogGrid, visibility: bool) -> void:
-		_size = grid.size
-		_explored = grid._explored.duplicate()
-		if visibility:
-			_visible = grid._visible.duplicate()
-
-	func matches(grid: EdgarFogGrid) -> bool:
-		return _size == grid.size and _explored == grid._explored \
-			and (_visible.is_empty() or _visible == grid._visible)
-
-	## Return single-cell edits for sparse changes, retaining rectangles for
-	## dense updates. Empty means the final masks match the last publication.
-	func changes(grid: EdgarFogGrid, areas: Array[Rect2i], limit: int) -> Array[Rect2i]:
-		var result: Array[Rect2i] = []
-		for area in areas:
-			for y in range(area.position.y, area.end.y):
-				var row := y * _size.x
-				var first := row + area.position.x
-				var last := row + area.end.x
-				for byte in range(first >> 3, (last + 7) >> 3):
-					var changed := _explored[byte] ^ grid._explored[byte]
-					if not _visible.is_empty():
-						changed |= _visible[byte] ^ grid._visible[byte]
-					if not changed:
-						continue
-					for i in 8:
-						var index := 8 * byte + i
-						if changed & (1 << i) and index >= first and index < last:
-							result.append(Rect2i(index - row, y, 1, 1))
-							if result.size() > limit:
-								return areas
-		return result
-
-	func update(grid: EdgarFogGrid, areas: Array[Rect2i]) -> void:
-		for area in areas:
-			EdgarFogGrid._copy_rows(grid._explored, _size.x, area.position,
-				_explored, _size.x, area.position, area.size)
-			if not _visible.is_empty():
-				EdgarFogGrid._copy_rows(grid._visible, _size.x, area.position,
-					_visible, _size.x, area.position, area.size)

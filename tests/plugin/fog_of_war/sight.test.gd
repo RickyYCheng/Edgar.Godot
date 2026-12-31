@@ -126,7 +126,7 @@ func test_custom_blocker_matches_a_grid_without_a_tile_layer_and_tracks_changes(
 	view.blocker_property = &"opaque"
 	walls.changed.emit()
 	view._process(0)
-	expect_not(walls.changed.is_connected(view._walls_changed))
+	expect_not(_watching(view, walls))
 	expect_equal(map.calls, calls)
 	view.reveal_config = EdgarFogRadiusConfig2D.new()
 	view.refresh_observer()
@@ -156,14 +156,14 @@ func test_clearing_or_losing_a_custom_blocker_restores_the_live_layer() -> void:
 	for release in [false, true]:
 		view.blocker_query = map.opaque
 		view._process(0)
-		expect_not(layer.changed.is_connected(view._walls_changed))
+		expect_not(_watching(view, layer))
 		expect_equal(view.field.state_at(Vector2i(2, 0)), State.EXPLORED if release else State.HIDDEN)
 		if release:
 			map.free()
 		else:
 			view.blocker_query = Callable()
 		view._process(0)
-		expect(layer.changed.is_connected(view._walls_changed))
+		expect(_watching(view, layer))
 		expect_equal(view.field.state_at(Vector2i(2, 0)), State.VISIBLE)
 		expect_equal(view.field.state_at(Vector2i(3, 0)), State.VISIBLE)
 		expect_equal(view.field.state_at(Vector2i(4, 0)), State.HIDDEN)
@@ -431,23 +431,23 @@ func test_switching_reveal_config_rebinds_walls_without_reusing_old_motion() -> 
 	var root := Vest.get_tree().root
 	root.add_child(view)
 	view._process(0)
-	expect(walls.changed.is_connected(view._walls_changed))
+	expect(_watching(view, walls))
 	view.field.paint_circle(Vector2i(9, 0), 0)
 	disk.brush_radius = 2.0
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(9, 0)), State.VISIBLE)
 	view.reveal_config = disk
-	expect_not(walls.changed.is_connected(view._walls_changed))
+	expect_not(_watching(view, walls))
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(9, 0)), State.EXPLORED)
 	view.blocker_layer = replacement
 	root.remove_child(view)
 	root.add_child(view)
-	expect_not(replacement.changed.is_connected(view._walls_changed))
+	expect_not(_watching(view, replacement))
 	view._process(0)
 	view.reveal_config = sight
-	expect(replacement.changed.is_connected(view._walls_changed))
-	expect_not(walls.changed.is_connected(view._walls_changed))
+	expect(_watching(view, replacement))
+	expect_not(_watching(view, walls))
 	eye.position.x += 60
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(6, 0)), State.VISIBLE)
@@ -464,17 +464,25 @@ func test_view_reconnects_to_the_current_wall_layer_after_reentering() -> void:
 	var fog := EdgarFogOfWar2D.new()
 	fog.blocker_layer = first
 	root.add_child(fog)
-	expect(first.changed.is_connected(fog._walls_changed))
+	expect(_watching(fog, first))
 	root.remove_child(fog)
-	expect_not(first.changed.is_connected(fog._walls_changed))
+	expect_not(_watching(fog, first))
 	fog.blocker_layer = second
 	fog.soft_edges = false
-	expect_not(second.changed.is_connected(fog._walls_changed))
+	expect_not(_watching(fog, second))
 	root.add_child(fog)
-	expect(second.changed.is_connected(fog._walls_changed))
-	expect_not(first.changed.is_connected(fog._walls_changed))
+	expect(_watching(fog, second))
+	expect_not(_watching(fog, first))
 	if DisplayServer.get_name() != "headless":
 		expect_equal(fog.get_instance_shader_parameter(&"soft_edges"), false)
 	fog.free()
 	first.free()
 	second.free()
+
+
+func _watching(view: EdgarFogOfWar2D, layer: TileMapLayer) -> bool:
+	for connection in layer.changed.get_connections():
+		var listener: Callable = connection.callable
+		if listener.get_object() == view:
+			return true
+	return false

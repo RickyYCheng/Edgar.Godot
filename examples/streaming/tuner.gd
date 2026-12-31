@@ -25,10 +25,23 @@ const RUST := Color("a33e28")
 const GREEN := Color("206351")
 
 var expanded := false
+var _mounted := false
 var _config: StreamConfig2D
 var _initial_config: StreamConfig2D
 var _hover := -1
 var _tab_rect: Rect2
+
+
+func _enter_tree() -> void:
+	_mounted = true
+	if _config:
+		_config.changed.connect(_refresh)
+
+
+func _exit_tree() -> void:
+	_mounted = false
+	if _config:
+		_config.changed.disconnect(_refresh)
 
 
 func _ready() -> void:
@@ -39,12 +52,13 @@ func _ready() -> void:
 func bind_config(config: StreamConfig2D) -> void:
 	if _config == config:
 		return
-	if _config:
+	if _config and _mounted:
 		_config.changed.disconnect(_refresh)
 	_config = config
 	_initial_config = config.duplicate()
-	_config.changed.connect(_refresh)
-	_refresh()
+	if _mounted:
+		_config.changed.connect(_refresh)
+		_refresh()
 
 
 func toggle() -> void:

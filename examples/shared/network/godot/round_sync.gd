@@ -30,9 +30,18 @@ static func _release_scope(tree: SceneTree, scope: NodePath, api: MultiplayerAPI
 
 func _ready() -> void:
 	sync.add_visibility_filter(_can_send)
+	sync.public_visibility = true
 	sync.delta_synchronized.connect(party.apply_round)
 	# Let the host fill the round before publishing it to a new guest.
 	party.connected.connect(_share_round, CONNECT_DEFERRED)
+
+
+func _exit_tree() -> void:
+	party.connected.disconnect(_share_round)
+	sync.delta_synchronized.disconnect(party.apply_round)
+	sync.public_visibility = false
+	sync.remove_visibility_filter(_can_send)
+	request_ready()
 
 
 func _can_send(id: int) -> bool:

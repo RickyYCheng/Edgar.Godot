@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-extends Node
+@tool
+extends "fog/fog_sync.gd"
 ## Reliable transport for one shared fog field. This scene has one guest.
-## Every snapshot and retry goes through the normal EdgarFogSync byte budget.
+## Every snapshot and retry goes through the same byte budget.
 
 signal status_changed
 
@@ -11,9 +12,8 @@ const Party := preload("party.gd")
 const RETRY_MS := 500
 
 @export var party: Party
-@onready var sync: EdgarFogSync = get_parent()
 
-var field: EdgarFogGrid
+var shared_field: EdgarFogGrid
 var pending_request := false
 var transfer := ""
 var _next_retry := 0
@@ -21,46 +21,74 @@ var _last_timing := -1
 
 
 func _ready() -> void:
+	super()
 	set_physics_process(false)
-	party.map_offered.connect(_reset)
+	if Engine.is_editor_hint():
+		return
+	party.map_offered.connect(reset)
 	party.map_accepted.connect(_begin)
-	party.disconnected.connect(_reset.unbind(1))
-	sync.packet_ready.connect(_send)
-	sync.published.connect(_published)
-	sync.snapshot_needed.connect(request_snapshot)
-	sync.applied.connect(status_changed.emit.unbind(1))
-	sync.schedule_changed.connect(_schedule)
+	party.disconnected.connect(reset.unbind(1))
+	packet_ready.connect(_send)
+	published.connect(_published)
+	snapshot_needed.connect(request_snapshot)
+	applied.connect(status_changed.emit.unbind(1))
+	schedule_changed.connect(_schedule)
+	if party.map_ready:
+		_begin()
+		if party.guest:
+			request_snapshot()
 
 
-func _reset() -> void:
+func _exit_tree() -> void:
+	super()
+	if Engine.is_editor_hint():
+		return
+	if is_instance_valid(party):
+		party.map_offered.disconnect(reset)
+		party.map_accepted.disconnect(_begin)
+		party.disconnected.disconnect(reset.unbind(1))
+	packet_ready.disconnect(_send)
+	published.disconnect(_published)
+	snapshot_needed.disconnect(request_snapshot)
+	applied.disconnect(status_changed.emit.unbind(1))
+	schedule_changed.disconnect(_schedule)
+	set_physics_process(false)
+	pending_request = false
+	_last_timing = -1
+	request_ready()
+
+
+func reset() -> void:
 	set_physics_process(false)
 	pending_request = false
 	_next_retry = 0
 	_last_timing = -1
 	transfer = ""
-	sync.bind_field(null)
+	bind_field(null)
 
 
 func _begin() -> void:
 	# Both sides have verified the same walkable map. Even manual mode
 	# starts with a complete snapshot before sending any deltas.
-	sync.bind_field(field, party.generation, party.hosting)
+	# A temporarily detached transport can resume the same stream.
+	if field != shared_field or _stream != party.generation or _publishing != party.hosting:
+		bind_field(shared_field, party.generation, party.hosting)
 	_schedule()
 	if party.hosting:
-		sync.flush()
+		flush(true)
 
 
 func _schedule() -> void:
-	if party.hosting and party.map_ready and _last_timing != sync.timing:
-		_last_timing = sync.timing
-		_set_timing.rpc_id(party.remote_id, party.generation, sync.timing)
+	if party.hosting and party.map_ready and _last_timing != timing:
+		_last_timing = timing
+		_set_timing.rpc_id(party.remote_id, party.generation, timing)
 	status_changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _set_timing(epoch: int, timing: int) -> void:
-	if party.guest and party.map_ready and epoch == party.generation and timing in EdgarFogSync.Timing.values():
-		sync.timing = timing as EdgarFogSync.Timing
+func _set_timing(epoch: int, value: int) -> void:
+	if party.guest and party.map_ready and epoch == party.generation and value in Timing.values():
+		timing = value as Timing
 
 
 func _send(bytes: PackedByteArray) -> void:
@@ -71,7 +99,7 @@ func _send(bytes: PackedByteArray) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _fog(bytes: PackedByteArray) -> void:
 	if party.guest and party.map_ready:
-		sync.receive_packet(bytes)
+		receive_packet(bytes)
 
 
 func request_snapshot() -> void:
@@ -89,14 +117,14 @@ func _snapshot(epoch: int) -> void:
 func _physics_process(_delta: float) -> void:
 	# Keep one outstanding request through cooldown or a slow transfer.
 	var now := Time.get_ticks_msec()
-	if sync.transmitting or now < _next_retry:
+	if transmitting or now < _next_retry:
 		return
 	set_physics_process(false)
 	pending_request = false
 	_next_retry = now + RETRY_MS
-	sync.flush(true)
+	flush(true)
 
 
-func _published(_revision: int, packet_count: int, byte_count: int) -> void:
+func _published(_serial: int, packet_count: int, byte_count: int) -> void:
 	transfer = "FOG %d B / %d PKT" % [byte_count, packet_count]
 	status_changed.emit()

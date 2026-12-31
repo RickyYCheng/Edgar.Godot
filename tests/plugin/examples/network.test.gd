@@ -3,6 +3,7 @@
 
 extends VestTest
 
+const _FogSync := preload("res://examples/shared/network/fog/fog_sync.gd")
 const Guide := preload("res://examples/shared/guide.gd")
 
 
@@ -268,7 +269,7 @@ func test_replication_of_player_cells_can_drive_local_sight_without_a_fog_transp
 func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> void:
 	var host := _peer("Server", 1)
 	var guest := _peer("Client", 1)
-	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.timing = _FogSync.Timing.MANUAL
 	host.sync.max_packet_bytes = 64
 	host.sync.data_format.compress = false
 	var joined := await _join(host, guest)
@@ -294,7 +295,7 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 		expect_equal(host.chart.veil.field, host.fog.field)
 		expect_equal(guest.chart.veil.field, guest.fog.field)
 		expect_equal(host.chart.veil.field.snapshot(), guest.chart.veil.field.snapshot())
-		host.sync.timing = EdgarFogSync.Timing.INTERVAL
+		host.sync.timing = _FogSync.Timing.INTERVAL
 		host.sync.interval = 0.06
 		var next: int = host.sync.revision + 1
 		host._step(Vector2i.DOWN)
@@ -351,7 +352,7 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 func test_guest_can_continue_offline_and_host_after_server_disconnects() -> void:
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
-	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.timing = _FogSync.Timing.MANUAL
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -511,7 +512,7 @@ func test_slow_snapshot_does_not_block_steps_or_survive_a_reroll() -> void:
 	var guest := _peer("Client", 6)
 	host.sync.max_packet_bytes = 64
 	host.sync.max_bytes_per_second = 64
-	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.timing = _FogSync.Timing.MANUAL
 	host.sync.data_format.compress = false
 	var joined := await _join(host, guest)
 	expect(joined)
@@ -534,7 +535,7 @@ func test_slow_snapshot_does_not_block_steps_or_survive_a_reroll() -> void:
 func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> void:
 	var host := _peer("Server", 1)
 	var guest := _peer("Client", 1)
-	host.sync.timing = EdgarFogSync.Timing.MANUAL
+	host.sync.timing = _FogSync.Timing.MANUAL
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -546,10 +547,10 @@ func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> voi
 		expect(await _wait_for(func(): return guest.sync.revision == 3))
 		expect(_equal_fog(host, guest))
 		for i in 12:
-			guest.channel.request_snapshot()
+			guest.sync.request_snapshot()
 		expect(await _wait_for(func(): return guest.sync.revision == 4))
 		expect_not(host.sync.pending)
-		expect_not(host.channel.pending_request)
+		expect_not(host.sync.pending_request)
 		expect(_equal_fog(host, guest))
 	_release_peers(host, guest)
 
@@ -726,3 +727,295 @@ func test_a_patrol_crosses_two_doors_without_respawning_for_a_continuous_observe
 	else:
 		fail("Missing patrol.")
 	_release_peers(host, guest)
+
+
+func test_delayed_disconnect_cannot_close_a_replacement_connection() -> void:
+	var game := _peer("Replacement", 1)
+	var party: Node = game.party
+	var server := ENetMultiplayerPeer.new()
+	expect_equal(server.create_server(0, 1), OK)
+	party.port = server.host.get_local_port()
+	var api := game.multiplayer
+	# Godot can still deliver the remaining slots after the first listener
+	# has disconnected them and opened another session on the same API.
+	api.server_disconnected.connect(func():
+		party.close("")
+		party.port = 0
+		expect_equal(party.start(true), OK)
+	, CONNECT_ONE_SHOT)
+	expect_equal(party.start(false), OK)
+	var old: MultiplayerPeer = party.peer
+	api.server_disconnected.emit()
+	server.close()
+	expect(party.hosting)
+	expect_not_equal(party.peer, old)
+	expect_equal(api.multiplayer_peer, party.peer)
+	game.get_parent().free()
+
+
+func test_two_wicks_reenters_with_a_fresh_session_and_live_patrols() -> void:
+	var host := _peer("Remount", 6)
+	var guest := _peer("Partner", 6)
+	_only_current_room(host)
+	_only_current_room(guest)
+	var branch := host.get_parent()
+	var bat: Node = host.bats.get_node("EntryBat")
+	bat.set_physics_process(false)
+	bat.health = 1
+	var adapter: Node = host.party.get_node("Round/Sync")
+	var properties := adapter.get_node("Properties")
+	var old_api: WeakRef = weakref(host.multiplayer)
+	branch.remove_child(host)
+	expect_not(properties.delta_synchronized.is_connected(host.party.apply_round))
+	expect_not(properties.public_visibility)
+	expect_not(host.party.map_accepted.has_connections())
+	expect_not(host.sync.packet_ready.has_connections())
+	expect_not(host.bats.interest.visibility_changed.has_connections())
+	expect_not(host.stream_config.changed.has_connections())
+	expect_not(bat.moved.has_connections())
+	expect_equal(old_api.get_ref(), null)
+	branch.add_child(host)
+	bat.set_physics_process(false)
+	expect_equal(bat.moved.get_connections().size(), 1)
+	expect_equal(host.party.map_accepted.get_connections().size(), 1)
+	expect_equal(host.sync.packet_ready.get_connections().size(), 1)
+	expect_equal(host.get_node("Spawner").get_spawnable_scene_count(), 1)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return guest.bats.has_node("EntryBat") and _equal_fog(host, guest)))
+		if guest.bats.has_node("EntryBat"):
+			expect_equal(guest.bats.get_node("EntryBat").health, 1)
+	_release_peers(host, guest)
+
+
+func test_reentering_a_connected_scene_restores_solo_play_before_reconnecting() -> void:
+	var host := _peer("LiveHost", 6)
+	var guest := _peer("LiveGuest", 6)
+	var joined := await _join(host, guest)
+	expect(joined)
+	for game: Node in [guest, host]:
+		if not joined:
+			break
+		expect(await _wait_for(func(): return guest.sync.revision > 0 and guest.bats.get_child_count() > 0))
+		var parent := game.get_parent()
+		var old_peer: MultiplayerPeer = game.party.peer
+		parent.remove_child(game)
+		expect_equal(old_peer.get_connection_status(), MultiplayerPeer.CONNECTION_DISCONNECTED)
+		expect_equal(game.sync.field, null)
+		parent.add_child(game)
+		expect_not(game.companion.visible)
+		expect_not(game.player.guest)
+		expect_equal(game.bats.get_child_count(), 3)
+		expect(await _wait_for(func(): return not host.party.paired and not guest.party.paired))
+		joined = await _join(host, guest)
+		expect(joined)
+	_release_peers(host, guest)
+
+
+func test_removing_the_spawn_adapter_cannot_publish_a_despawned_actors_properties() -> void:
+	var host := _peer("ScopedHost", 6)
+	var guest := _peer("ScopedGuest", 6)
+	_only_current_room(host)
+	_only_current_room(guest)
+	for bat in host.bats.get_children():
+		bat.set_physics_process(false)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		expect(await _wait_for(func(): return guest.bats.has_node("EntryBat")))
+		var adapter := host.get_node("Spawner")
+		var authority := host.get_node("World/Bats/EntryBat")
+		var sync := authority.get_node("Sync") as MultiplayerSynchronizer
+		host.remove_child(adapter)
+		expect_not(sync.public_visibility)
+		expect_not(host.bats.interest.visibility_changed.has_connections())
+		expect(await _wait_for(func(): return guest.bats.get_child_count() == 0))
+		authority.health = 1
+		# A wrongly retained synchronizer would still send a property delta.
+		host.party.send_state(host.cell, host.remote_cell, 1, false, false)
+		expect(await _wait_for(func(): return guest.vault.collected == 1))
+		expect_equal(guest.bats.get_child_count(), 0)
+		host.add_child(adapter)
+		expect(await _wait_for(func():
+			return guest.bats.has_node("EntryBat") and guest.bats.get_node("EntryBat").health == 1
+		))
+	_release_peers(host, guest)
+
+
+class _RemoteRenderer extends EdgarRenderer2D:
+	const MINE := preload("res://examples/scene_rooms/mine.edgar-graph")
+
+	@rpc("authority", "call_remote", "reliable")
+	func receive_seed(value: int) -> void:
+		level = MINE
+		seed = value
+		generate_and_render()
+
+	@rpc("authority", "call_remote", "reliable")
+	func apply_layout(value: Dictionary) -> bool:
+		# Only templates from this project can be used, even by the host.
+		if not value.get("rooms") is Array or value.rooms.size() != MINE.nodes.size():
+			return false
+		for room in value.rooms:
+			if not room is Dictionary or room.get("room") not in MINE.nodes or room.get("template") not in MINE.layers[0]:
+				return false
+		if not super(value):
+			return false
+		if is_multiplayer_authority():
+			apply_layout.rpc(value)
+		return true
+
+
+func test_extending_the_renderer_supports_both_seed_and_layout_rpcs() -> void:
+	var host := _peer("Server", 1)
+	var guest := _peer("Client", 1)
+	var sender := _RemoteRenderer.new()
+	var receiver := _RemoteRenderer.new()
+	sender.name = "SharedMap"
+	receiver.name = "SharedMap"
+	host.add_child(sender)
+	guest.add_child(receiver)
+	sender.level = _RemoteRenderer.MINE
+	sender.seed = 42
+	var events := []
+	receiver.layout_generated.connect(func(_layout): events.append("layout"))
+	receiver.render_completed.connect(func(): events.append("draw"))
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		var peer: int = host.party.remote_id
+		# A regular local search enters the override, which forwards only the accepted layout.
+		receiver.layout_generated.connect(receiver.render.unbind(1), CONNECT_ONE_SHOT)
+		var data := sender.generate_layout()
+		expect_not(data.is_empty())
+		expect(await _wait_for(func(): return events.size() >= 2))
+		expect_equal(events, ["layout", "draw"])
+		expect_equal(receiver.level, null)
+		expect_equal(receiver.generator, null)
+		expect_equal(receiver.layout, data)
+		expect_equal(receiver.anchor_offset, sender.anchor_offset)
+		var unknown := data.duplicate(true)
+		unknown.rooms[0].template = "res://unknown.tscn"
+		expect_equal(sender.rpc_id(peer, &"apply_layout", unknown), OK)
+		sender.seed = 17
+		expect_equal(sender.rpc_id(peer, &"receive_seed", sender.seed), OK)
+		expect(await _wait_for(func(): return events.size() >= 4))
+		expect_equal(events, ["layout", "draw", "layout", "draw"])
+		expect_equal(receiver.seed, 17)
+		var local := EdgarRenderer2D.new()
+		local.level = sender.level
+		local.seed = sender.seed
+		expect_equal(receiver.layout, local.generate_layout())
+		local.free()
+	_release_peers(host, guest)
+
+
+class _MapView extends EdgarFogOfWar2D:
+	var data_format := EdgarFogDataFormat.new()
+
+	@rpc("authority", "call_remote", "reliable")
+	func restore_map(bytes: PackedByteArray) -> void:
+		data_format.apply(field, bytes)
+
+
+func test_a_fog_view_subclass_can_share_exploration_without_the_example_channel() -> void:
+	var host := _peer("Server", 1, [^"FogSync"])
+	var guest := _peer("Client", 1, [^"FogSync"])
+	var sender := _MapView.new()
+	var receiver := _MapView.new()
+	for view in [sender, receiver]:
+		view.name = "Exploration"
+		view.field = EdgarFogGrid.new(Vector2i(11, 7))
+	host.add_child(sender)
+	guest.add_child(receiver)
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		sender.field.paint_circle(Vector2i.ONE)
+		sender.data_format.include_visibility = false
+		var data := sender.data_format.encode(sender.field)
+		expect_equal(sender.rpc_id(host.party.remote_id, &"restore_map", data), OK)
+		expect(await _wait_for(func(): return sender.field.snapshot() == receiver.field.snapshot()))
+		expect_equal(receiver.field.state_at(Vector2i.ONE), EdgarFogGrid.State.EXPLORED)
+		expect_equal(sender.field.state_at(Vector2i.ONE), EdgarFogGrid.State.VISIBLE)
+	_release_peers(host, guest)
+
+
+class _SharedRenderer extends EdgarRenderer2D:
+	@rpc("authority", "call_local", "reliable")
+	func generate_and_render() -> bool:
+		return super()
+
+	@rpc("authority", "call_local", "reliable")
+	func apply_layout(value: Dictionary) -> bool:
+		return super(value)
+
+
+class _SharedFog extends EdgarFogOfWar2D:
+	@rpc("authority", "call_local", "reliable")
+	func unfog(coord: Vector2i, radius: int = 0) -> void:
+		super(coord, radius)
+
+
+func test_rpc_overrides_can_forward_directly_to_super_on_both_peers() -> void:
+	var host := _peer("Server", 1, [^"FogSync"])
+	var guest := _peer("Client", 1, [^"FogSync"])
+	var maps: Array[_SharedRenderer] = []
+	var views: Array[_SharedFog] = []
+	var events := [[], []]
+	for i in 2:
+		var game := host if i == 0 else guest
+		var map := _SharedRenderer.new()
+		map.name = "Dungeon"
+		map.level = preload("res://examples/scene_rooms/mine.edgar-graph")
+		map.seed = 42
+		game.add_child(map)
+		maps.append(map)
+		var view := _SharedFog.new()
+		view.name = "Sight"
+		view.field = EdgarFogGrid.new(Vector2i(11, 7))
+		game.add_child(view)
+		views.append(view)
+		var log: Array = events[i]
+		map.layout_generated.connect(func(_layout): log.append("layout"))
+		map.render_completed.connect(func(): log.append("render"))
+		view.field.regions_changed.connect(func(_regions, _generation): log.append("sight"))
+	var joined := await _join(host, guest)
+	expect(joined)
+	if joined:
+		maps[0].generate_and_render.rpc()
+		expect(await _wait_for(func(): return events[1].size() >= 2))
+		expect_equal(maps[1].layout, maps[0].layout)
+		expect_not(maps[1].layout.is_empty())
+		maps[1].level = null
+		var supplied := maps[0].layout.duplicate(true)
+		supplied.rooms[0].position += Vector2(2, 1)
+		maps[0].apply_layout.rpc(supplied)
+		views[0].unfog.rpc(Vector2i(4, 3), 2)
+		expect(await _wait_for(func(): return events[1].size() >= 4))
+		for i in 2:
+			expect_equal(events[i], ["layout", "render", "layout", "sight"])
+			expect_equal(maps[i].layout, supplied)
+			expect_equal(views[i].field.state_at(Vector2i(6, 3)), EdgarFogGrid.State.VISIBLE)
+		expect_equal(maps[1].generator, null)
+	_release_peers(host, guest)
+
+
+func test_streaming_example_rebinds_its_current_preset_once_after_exit_callbacks() -> void:
+	var game := _peer("SwitchConfig", 2)
+	var branch := game.get_parent()
+	var original: Resource = game.stream_config
+	var next: Resource = original.duplicate()
+	var replacement: Resource = original.duplicate()
+	game.tuner.tree_exiting.connect(func(): game.stream_config = next, CONNECT_ONE_SHOT)
+	game.rooms.tree_exiting.connect(func(): game.stream_config = replacement, CONNECT_ONE_SHOT)
+	branch.remove_child(game)
+	for config in [original, next, replacement]:
+		expect_not(config.changed.has_connections())
+	branch.add_child(game)
+	expect_equal(game.stream_config, replacement)
+	expect_equal(replacement.changed.get_connections().size(), 2)
+	expect_not(original.changed.has_connections())
+	expect_not(next.changed.has_connections())
+	branch.free()

@@ -36,7 +36,7 @@ static func acquire(grid: EdgarFogGrid):
 
 func _init(grid: EdgarFogGrid) -> void:
 	_grid = grid
-	grid._regions_committed.connect(_on_changed)
+	grid.regions_changed.connect(_on_changed)
 	_reset()
 
 
