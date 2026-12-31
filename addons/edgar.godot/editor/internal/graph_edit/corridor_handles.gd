@@ -38,11 +38,10 @@ class Handle extends GraphElement:
 			pivot_marker.visible = enabled
 
 	func _refresh_icons() -> void:
-		var has_add := has_theme_icon("Add", "EditorIcons")
-		button.icon = get_theme_icon("Add", "EditorIcons") if has_add else null
-		button.text = "" if has_add else "+"
+		button.icon = get_theme_icon("NavigationLink2D", "EditorIcons") if has_theme_icon("NavigationLink2D", "EditorIcons") else null
+		button.text = "" if button.icon else "›"
 		if pivot_marker:
-			pivot_marker.texture = get_theme_icon("Pin", "EditorIcons") if has_theme_icon("Pin", "EditorIcons") else null
+			pivot_marker.texture = get_theme_icon("Anchor", "EditorIcons") if has_theme_icon("Anchor", "EditorIcons") else null
 			pivot_marker.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
 			pivot_marker.position.y = -pivot_marker.size.y - 2.0
 
@@ -61,6 +60,7 @@ func _ready() -> void:
 	graph.scroll_offset_changed.connect(func(_value): request_layout())
 	graph.draw.connect(_on_graph_draw)
 	resized.connect(request_layout)
+	visibility_changed.connect(request_layout)
 	theme_changed.connect(request_layout)
 
 
@@ -127,7 +127,7 @@ func request_layout() -> void:
 
 func _layout() -> void:
 	_queued = false
-	if not is_inside_tree():
+	if not is_visible_in_tree():
 		return
 	_zoom = graph.zoom
 	_offset = graph.scroll_offset

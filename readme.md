@@ -54,16 +54,17 @@ Use **Save** in Edgar or the Inspector to write both the canvas and Inspector ed
 
 Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/shared/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
 
-![The Edgar workspace with template layers on the left and seven connected rooms on the canvas. The pin marks Entry as the pivot.](.github/vault-editor.png)
+![The Edgar workspace with template layers on the left and seven connected rooms on the canvas. The anchor marks Entry as the layout pivot.](.github/vault-editor.png)
 
-- Right-click a connection and choose **Insert corridor**. Click the line to edit its properties or **+** to expand it. Click **−** to fold it back into the line.
+- Select a room and enable **Pivot** to place its anchor at the layout origin. Choosing another pivot clears the previous one.
+- Right-click a connection and choose **Insert corridor**. Click the line to edit the corridor or its link icon to expand it. Use the collapse button in the corridor title bar to fold it back into the line.
 - Use **Flip sides** to move a connection to the other side of each room. Rearranging the graph leaves the generated layout unchanged.
 - Right-click a folded corridor and choose **Replace with direct connection** to keep the rooms linked, or **Delete corridor and disconnect** to break the link.
 
 ### Your first level
 
 1. **Make a room.** Choose **Project → Tools → Create Edgar Room Template Scene 2D**. Assign a tile set to `col` and paint the floor. Under `lnk`, mark the boundary and add doors on opposite walls. Save the scene.
-2. **Connect two rooms.** In **Edgar**, choose **New** and save an `.edgar-graph` file. Use **Add template** to put the scene in the first layer. Set **Level Properties → Repeat Default** to **AllowRepeat** so both rooms can use it. Click **Add room** twice, drag between the ports and save.
+2. **Connect two rooms.** In **Edgar**, choose **New** and save an `.edgar-graph` file. Use **Add template** to put the scene in the first layer. In the Inspector, set **Room Template Repeat → Default** to **Allow Repeat** so both rooms can use it. Click **Add room** twice, drag between the ports and save.
 3. **Render the level.** Add an `EdgarRenderer2D` and a `TileMapLayer` named `col` to your scene. Give `col` the same tile set. Assign the graph to **Level**, add `col` to **Tile Map Layers** and enable **Generate On Ready**.
 
 ## Async generation

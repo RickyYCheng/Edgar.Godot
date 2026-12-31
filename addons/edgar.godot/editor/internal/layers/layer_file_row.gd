@@ -14,14 +14,12 @@ signal remove_pressed(layer_index: int, file_index: int)
 
 var layer_index: int = -1
 var file_index: int = -1
+var _available := true
 
 
 func _ready() -> void:
-	file_icon.texture = get_theme_icon("File", "EditorIcons")
-	browse_button.icon = get_theme_icon("Folder", "EditorIcons")
-	browse_button.tooltip_text = "Browse"
-	remove_button.icon = get_theme_icon("Remove", "EditorIcons")
-	remove_button.tooltip_text = "Remove"
+	_update_theme()
+	theme_changed.connect(_update_theme, CONNECT_DEFERRED)
 	browse_button.pressed.connect(_on_browse)
 	remove_button.pressed.connect(_on_remove)
 
@@ -31,23 +29,23 @@ func setup(p_layer_index: int, p_file_index: int, path: String, file_exists: boo
 	file_index = p_file_index
 	path_label.text = path.get_file()
 	path_label.tooltip_text = path
-	if not file_exists:
+	_available = file_exists
+	_update_theme()
+
+
+func _update_theme() -> void:
+	browse_button.icon = get_theme_icon("Folder", "EditorIcons")
+	remove_button.icon = get_theme_icon("Remove", "EditorIcons")
+	if not _available:
 		path_label.add_theme_color_override("font_color", get_theme_color(&"error_color", &"Editor"))
 		file_icon.texture = get_theme_icon("FileBroken", "EditorIcons")
-	else:
-		path_label.remove_theme_color_override("font_color")
-		file_icon.texture = _get_file_icon(path)
-
-
-func _get_file_icon(path: String) -> Texture2D:
-	var ext := path.get_extension().to_lower()
-	match ext:
-		"tscn", "scn":
-			return get_theme_icon("PackedScene", "EditorIcons")
-		"tmj", "tmx":
-			return get_theme_icon("File", "EditorIcons")
+		return
+	path_label.remove_theme_color_override("font_color")
+	match path_label.text.get_extension().to_lower():
+		"tscn", "scn", "tmj", "tmx":
+			file_icon.texture = get_theme_icon("PackedScene", "EditorIcons")
 		_:
-			return get_theme_icon("File", "EditorIcons")
+			file_icon.texture = get_theme_icon("File", "EditorIcons")
 
 
 func _on_browse() -> void:

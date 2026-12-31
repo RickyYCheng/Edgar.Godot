@@ -23,7 +23,6 @@ func _ready() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.add_child(icon)
 	bar.move_child(type_icon, 0)
-	collapse.text = "−"
 	collapse.flat = true
 	collapse.focus_mode = Control.FOCUS_NONE
 	collapse.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -42,7 +41,9 @@ func _refresh_theme() -> void:
 	$Layer.custom_minimum_size.x = summary.get_theme_font_size("font_size") * 7
 	_icon(type_icon, "NavigationLink2D" if _corridor else "GraphNode")
 	_icon(layer_icon, "CanvasLayer")
-	_icon(pivot_marker, "Pin")
+	_icon(pivot_marker, "Anchor")
+	collapse.icon = get_theme_icon("CollapseTree", "EditorIcons") if has_theme_icon("CollapseTree", "EditorIcons") else null
+	collapse.text = "" if collapse.icon else "⌄"
 
 
 func _icon(rect: TextureRect, icon: StringName) -> void:

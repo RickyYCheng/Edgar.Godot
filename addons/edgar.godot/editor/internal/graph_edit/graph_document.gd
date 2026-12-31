@@ -175,10 +175,6 @@ func _commit(label: String, changes: Dictionary) -> void:
 	history.commit_action()
 
 
-func set_option(key: String, value: int) -> void:
-	_commit("Change graph settings", {key: value})
-
-
 func set_layers(layers: Array, names: Array, deleted := -1) -> void:
 	var changes := {"layers": layers.duplicate(true), "layer_names": names.duplicate()}
 	if deleted >= 0:

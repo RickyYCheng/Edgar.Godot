@@ -17,7 +17,8 @@ const ROOM_SCENE := preload("graph_node_view.tscn")
 @onready var graph_edit: GraphEdit = $GraphEdit
 @onready var handles: CorridorHandles = $GraphEdit/Corridors
 @onready var inspector: RoomInspector = $Inspector
-@onready var _hint: Label = $Hint
+@onready var _selection_hint: HBoxContainer = $SelectionHint
+@onready var _hint: Label = $SelectionHint/Hint
 @onready var _actions: PopupMenu = $Actions
 
 var graph_nodes: Dictionary[String, GraphNodeView] = {}
@@ -69,8 +70,23 @@ func _ready() -> void:
 	handles.popup_requested.connect(_on_handle_popup)
 	inspector.rename_requested.connect(_rename_node)
 	inspector.property_changed.connect(_on_property_changed)
-	_hint.custom_minimum_size.y = inspector.room_name.get_combined_minimum_size().y
+	resized.connect(_size_selection_hint)
+	inspector.minimum_size_changed.connect(_size_selection_hint)
+	theme_changed.connect(_update_selection_theme, CONNECT_DEFERRED)
+	_update_selection_theme()
 	_open_graph()
+
+
+func _size_selection_hint() -> void:
+	# Hidden controls do not signal minimum size changes on resize.
+	inspector.fit_width(size.x)
+	_selection_hint.custom_minimum_size.y = inspector.get_combined_minimum_size().y
+
+
+func _update_selection_theme() -> void:
+	_size_selection_hint()
+	if has_theme_icon("Mouse", "EditorIcons"):
+		$SelectionHint/Cursor.texture = get_theme_icon("Mouse", "EditorIcons")
 
 
 func _update_port_margin() -> void:
@@ -266,9 +282,11 @@ func _update_selection() -> void:
 		return
 	var selected := _selected()
 	inspector.inspect(selected[0] if selected.size() == 1 else "", document.data)
-	_hint.visible = not inspector.visible
-	if selected.is_empty():
-		_hint.text = "Click a room or a corridor line to edit it. Click + to expand."
+	_selection_hint.visible = not inspector.visible
+	if document.data.nodes.is_empty():
+		_hint.text = "Add a room to begin"
+	elif selected.is_empty():
+		_hint.text = "Select a room to edit" if projection.corridors.is_empty() else "Select a room or corridor to edit"
 	elif selected.size() > 1:
 		_hint.text = "%d selected" % selected.size()
 

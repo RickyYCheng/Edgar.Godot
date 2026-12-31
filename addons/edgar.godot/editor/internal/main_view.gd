@@ -31,12 +31,6 @@ enum OpenAction { FILE = 100, QUICK }
 @onready var graph_view: GraphView = %GraphView
 @onready var graph_toolbar: GraphToolbar = %GraphToolbar
 @onready var layers_panel: LayersPanel = $"Margin/MainVBox/Content/SidePanel/LayersSplit/LayersPanel"
-@onready var minimum_room_distance_spinbox: SpinBox = %MinimumRoomDistanceSpinBox
-@onready var repeat_default_option: OptionButton = %RepeatDefaultOption
-@onready var repeat_override_option: OptionButton = %RepeatOverrideOption
-@onready var property_collapse_button: Button = %PropertyCollapseButton
-@onready var property_content: MarginContainer = %PropertyContent
-@onready var property_header: PanelContainer = %PropertyHeader
 @onready var layers_scroll: ScrollContainer = %LayersScroll
 
 # Context menu
@@ -66,11 +60,7 @@ func _ready() -> void:
 	_update_visibility()
 	open_button.get_popup().id_pressed.connect(_on_open_menu_id_pressed)
 	layers_panel.layers_changed.connect(_on_layers_changed)
-	graph_view.settings_changed.connect(_refresh_settings)
-	minimum_room_distance_spinbox.value_changed.connect(_on_room_distance_changed)
-	repeat_default_option.item_selected.connect(_on_repeat_default_changed)
-	repeat_override_option.item_selected.connect(_on_repeat_override_changed)
-	property_collapse_button.pressed.connect(_on_property_collapse_toggle)
+	graph_view.settings_changed.connect(_refresh_layers)
 	if Engine.is_editor_hint():
 		EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
 
@@ -104,22 +94,8 @@ func _apply_theme() -> void:
 		item_list.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "Panel"))
 
 	if is_instance_valid(layers_scroll):
+		layers_scroll.custom_minimum_size.x = 17 * filter_edit.get_theme_font_size("font_size")
 		layers_scroll.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "Panel"))
-
-	if is_instance_valid(property_collapse_button):
-		property_collapse_button.icon = get_theme_icon("GuiTreeArrowRight", "EditorIcons")
-
-	if is_instance_valid(property_header):
-		var base := get_theme_color("base_color", "Editor")
-		var contrast := get_theme_color("contrast_color", "Editor")
-		var header_style := StyleBoxFlat.new()
-		header_style.content_margin_left = 6
-		header_style.content_margin_top = 2
-		header_style.content_margin_right = 6
-		header_style.content_margin_bottom = 2
-		header_style.bg_color = base.lerp(contrast, 0.1)
-		header_style.set_corner_radius_all(3)
-		property_header.add_theme_stylebox_override("panel", header_style)
 	_applying_theme = false
 
 
@@ -132,17 +108,14 @@ func open_resource(resource: EdgarGraphResource) -> void:
 	_active_path = resource.resource_path
 	if _active_path not in open_files:
 		open_files.append(_active_path)
-	_refresh_settings()
+	_refresh_layers()
 	_refresh_files_list()
 	_update_visibility()
 
 
-func _refresh_settings() -> void:
+func _refresh_layers() -> void:
 	var data := graph_view.document.data
 	layers_panel.refresh(data.layers, data.layer_names)
-	minimum_room_distance_spinbox.set_value_no_signal(data.minimum_room_distance)
-	repeat_default_option.select(int(data.room_template_repeat_mode_default) + 1)
-	repeat_override_option.select(int(data.room_template_repeat_mode_override) + 1)
 
 
 func _update_visibility() -> void:
@@ -178,32 +151,6 @@ func _on_layers_changed(layers: Array, names: Array, deleted: int) -> void:
 		graph_view.save_current_graph()
 
 
-func _on_room_distance_changed(value: float) -> void:
-	_change_setting("minimum_room_distance", int(value))
-
-
-func _on_repeat_default_changed(index: int) -> void:
-	_change_setting("room_template_repeat_mode_default", index - 1)
-
-
-func _on_repeat_override_changed(index: int) -> void:
-	_change_setting("room_template_repeat_mode_override", index - 1)
-
-
-func _change_setting(key: String, value: int) -> void:
-	if graph_view.document:
-		graph_view.document.set_option(key, value)
-		graph_view.save_current_graph()
-
-
-func _on_property_collapse_toggle() -> void:
-	property_content.visible = not property_content.visible
-	if property_content.visible:
-		property_collapse_button.icon = get_theme_icon("GuiTreeArrowDown", "EditorIcons")
-	else:
-		property_collapse_button.icon = get_theme_icon("GuiTreeArrowRight", "EditorIcons")
-
-
 func unsaved_status() -> String:
 	if not graph_view.has_pending_edits():
 		return ""
@@ -235,6 +182,8 @@ func _close_files(paths: Array[String]) -> void:
 	if paths.is_empty():
 		return
 	var closing_current := _active_path in paths
+	var inspecting_current := closing_current and Engine.is_editor_hint() \
+			and EditorInterface.get_inspector().get_edited_object() == graph_view.graph_resource
 	if closing_current:
 		var exists := FileAccess.file_exists(_active_path)
 		if not exists and graph_view.has_pending_edits() and not recover_draft():
@@ -261,10 +210,14 @@ func _close_files(paths: Array[String]) -> void:
 			var resource := _load_graph(next)
 			if resource:
 				open_resource(resource)
+				if inspecting_current:
+					EditorInterface.inspect_object(resource, "", true)
 				return
 			open_files.remove_at(index)
 			graph_view.forget_graph(next)
 		layers_panel.refresh()
+		if inspecting_current:
+			EditorInterface.inspect_object(null)
 	_refresh_files_list()
 	_update_visibility()
 

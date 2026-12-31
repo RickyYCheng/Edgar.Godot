@@ -140,7 +140,8 @@ func test_pivots_are_scoped_to_each_graph_and_changes_are_idempotent() -> void:
 	first.save_current_graph()
 	first.save_current_graph()
 	expect_equal(updates.size(), 1)
-	first.document.set_option("minimum_room_distance", 2)
+	first.graph_resource.minimum_room_distance = 2
+	expect_equal(first.document.data.minimum_room_distance, 2)
 	first.save_current_graph()
 	expect_equal(updates.size(), 2)
 	first.free()
@@ -577,7 +578,8 @@ func test_inspector_edits_preserve_unsaved_rooms_undo_and_the_live_graph() -> vo
 	var key := doc.add_room(Vector2.ZERO)
 	graph.minimum_room_distance = 6
 	expect_equal(doc.data.minimum_room_distance, 6)
-	expect_equal(editor.minimum_room_distance_spinbox.value, 6.0)
+	expect_equal(view.graph_resource.minimum_room_distance, 6)
+	expect(doc.is_dirty())
 	graph.minimum_room_distance = 0
 	expect_equal(doc.data.minimum_room_distance, 0)
 	graph.minimum_room_distance = 8

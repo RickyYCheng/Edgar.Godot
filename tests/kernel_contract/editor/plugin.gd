@@ -97,18 +97,42 @@ func _check_graph(create: bool) -> void:
 	if create:
 		var property: EditorProperty = rows.minimum_room_distance
 		property.emit_changed(&"minimum_room_distance", 9)
+		rows.room_template_repeat_mode_default.emit_changed(&"room_template_repeat_mode_default", 0)
+		rows.room_template_repeat_mode_override.emit_changed(&"room_template_repeat_mode_override", 1)
 		await _frames(3)
 		_check(graph.get("minimum_room_distance") == 9, "Inspector applied edit")
 		_check_draft(graph)
 		_check(ResourceSaver.save(graph) == OK, "save existing graph")
 	_check(graph.get("minimum_room_distance") == 9, "Inspector value after save or restart")
+	_check(graph.get("room_template_repeat_mode_default") == 0 and graph.get("room_template_repeat_mode_override") == 1,
+			"Inspector repeat policies after save or restart")
 	var document: Variant = JSON.parse_string(FileAccess.get_file_as_string(GRAPH_PATH))
 	_check(document is Dictionary and document.get("minimum_room_distance") == 9, "one JSON source")
 	_check(graph.get("nodes").size() == 1 and document.nodes.size() == 1, "canvas and Inspector edit saved together")
 	if create:
+		await _check_graph_selection(graph)
 		await _check_conflict_on_disable()
 	EditorInterface.inspect_object(null)
 	await _frames(2)
+
+
+func _check_graph_selection(graph: Resource) -> void:
+	var other := load("res://examples/physics_streaming/belfry.edgar-graph")
+	EditorInterface.edit_resource(other)
+	await _frames(6)
+	var inspector := EditorInterface.get_inspector()
+	_check(inspector.get_edited_object() == other, "opening a graph follows its Inspector")
+	for list: ItemList in EditorInterface.get_base_control().find_children("ItemList", "ItemList", true, false):
+		if list.item_count != 2 or list.get_item_metadata(1) != other.resource_path:
+			continue
+		list.item_clicked.emit(1, Vector2.ZERO, MOUSE_BUTTON_MIDDLE)
+		await _frames(4)
+		_check(inspector.get_edited_object() == graph, "closing the current graph inspects its replacement")
+		list.item_clicked.emit(0, Vector2.ZERO, MOUSE_BUTTON_MIDDLE)
+		await _frames(4)
+		_check(inspector.get_edited_object() == null, "closing the last graph clears its Inspector")
+		return
+	_check(false, "open graph list")
 
 
 func _add_room() -> bool:

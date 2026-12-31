@@ -38,6 +38,7 @@ func _enter_tree() -> void:
 		_main_dock.default_slot = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN")
 		_main_dock.available_layouts = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_LAYOUT_MAIN_SCREEN")
 		call(&"add_dock", _main_dock)
+		_main_dock.theme_changed.connect(_refresh_dock_icon, CONNECT_DEFERRED)
 		_main_dock.visibility_changed.connect(_on_dock_visibility_changed)
 		_on_dock_visibility_changed.call_deferred()
 
@@ -77,6 +78,7 @@ func _exit_tree() -> void:
 		_room_template_2d_file_dialog.queue_free()
 
 	if is_instance_valid(_main_dock):
+		_main_dock.theme_changed.disconnect(_refresh_dock_icon)
 		_main_dock.visibility_changed.disconnect(_on_dock_visibility_changed)
 		call(&"remove_dock", _main_dock)
 		_main_dock.queue_free()
@@ -146,7 +148,17 @@ func _get_plugin_name() -> String:
 
 
 func _get_plugin_icon() -> Texture2D:
-	return preload("res://addons/edgar.godot/icons/edgar_graph.svg")
+	# Use the main screen's current SVG palette, including live theme changes.
+	var icon: Texture2D = preload("icons/edgar.svg")
+	var native := EditorInterface.get_editor_theme().get_icon("2D", "EditorIcons") as DPITexture
+	if native and icon is DPITexture:
+		return DPITexture.create_from_string(icon.get_source(), native.base_scale, native.saturation, native.color_map)
+	return icon
+
+
+func _refresh_dock_icon() -> void:
+	if is_instance_valid(_main_dock):
+		_main_dock.dock_icon = _get_plugin_icon()
 
 
 func _handles(object: Object) -> bool:

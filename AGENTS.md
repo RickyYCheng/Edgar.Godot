@@ -36,7 +36,7 @@ Edgar 根据房间连接图和手工制作的房间模板生成布局。生成�
 
 ## 资源与编辑
 
-- .edgar-graph 是房间图的 JSON 源文件。通过专用 ResourceFormatLoader 和 ResourceFormatSaver 接入 Godot，支持 load、preload、编辑和原文件保存。不依赖 JRes，不另存一份导入资源
+- .edgar-graph 是房间图的 JSON 源文件。通过专用 ResourceFormatLoader 和 ResourceFormatSaver 接入 Godot，支持 load、preload、编辑和原文件保存。每张图只维护一份源文件
 - 图资源、图编辑器和生成器使用一致的数据定义。区分可以保存的编辑草稿与可以生成布局的完整配置。保留房间标识、连接、模板、图上位置和编辑信息，避免仅因保存和重开而改变生成结果
 - 遵循 Godot 的资源缓存、UID 和依赖管理。编辑器处理新建、撤销、重做、移动、外部变更和未保存内容。禁止静默覆盖冲突或丢弃未保存的修改
 - 数据文件只描述数据。校验结构、类型、范围和引用，禁止由文件指定执行脚本或任意实例化对象。工程资源与外部文件的访问权限分开，外部文件通过 FileAccess 读取

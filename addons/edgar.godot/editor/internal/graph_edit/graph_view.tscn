@@ -31,24 +31,42 @@ script = ExtResource("3_handles")
 
 [node name="Actions" type="PopupMenu" parent="."]
 
-[node name="Hint" type="Label" parent="."]
+[node name="SelectionHint" type="HBoxContainer" parent="."]
+modulate = Color(1, 1, 1, 0.75)
 layout_mode = 2
+
+[node name="Cursor" type="TextureRect" parent="SelectionHint"]
+layout_mode = 2
+stretch_mode = 3
+
+[node name="Hint" type="Label" parent="SelectionHint"]
+layout_mode = 2
+size_flags_horizontal = 3
 text_overrun_behavior = 3
 
-[node name="Inspector" type="HFlowContainer" parent="."]
+[node name="Inspector" type="BoxContainer" parent="."]
 visible = false
 layout_mode = 2
 script = ExtResource("2_inspector")
 
-[node name="Name" type="LineEdit" parent="Inspector"]
+[node name="Identity" type="HBoxContainer" parent="Inspector"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.8
+
+[node name="Name" type="LineEdit" parent="Inspector/Identity"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/minimum_character_width = 4
 tooltip_text = "Room name"
 placeholder_text = "Room name"
 
-[node name="Type" type="OptionButton" parent="Inspector"]
+[node name="Type" type="OptionButton" parent="Inspector/Identity"]
 layout_mode = 2
+size_flags_horizontal = 3
 tooltip_text = "Room type"
+text_overrun_behavior = 3
+fit_to_longest_item = false
 selected = 0
 item_count = 2
 popup/item_0/text = "Room"
@@ -56,13 +74,29 @@ popup/item_0/id = 0
 popup/item_1/text = "Corridor"
 popup/item_1/id = 1
 
-[node name="Layer" type="OptionButton" parent="Inspector"]
+[node name="Placement" type="HBoxContainer" parent="Inspector"]
 layout_mode = 2
-tooltip_text = "Template layer"
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.2
 
-[node name="Repeat" type="OptionButton" parent="Inspector"]
+[node name="LayerLabel" type="Label" parent="Inspector/Placement"]
 layout_mode = 2
+text = "Layer"
+
+[node name="Layer" type="OptionButton" parent="Inspector/Placement"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Template layer"
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="Repeat" type="OptionButton" parent="Inspector/Placement"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.2
 tooltip_text = "Template repeat mode"
+text_overrun_behavior = 3
+fit_to_longest_item = false
 selected = 0
 item_count = 4
 popup/item_0/text = "Default repeat"
@@ -74,9 +108,8 @@ popup/item_2/id = 2
 popup/item_3/text = "No repeat"
 popup/item_3/id = 3
 
-[node name="Pivot" type="Button" parent="Inspector"]
+[node name="Pivot" type="Button" parent="Inspector/Placement"]
 layout_mode = 2
-tooltip_text = "Set as layout pivot"
 toggle_mode = true
 text = "Pivot"
 

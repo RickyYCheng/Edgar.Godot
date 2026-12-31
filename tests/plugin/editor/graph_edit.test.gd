@@ -6,6 +6,7 @@ extends VestTest
 const GraphView := preload("res://addons/edgar.godot/editor/internal/graph_edit/graph_view.gd")
 const CorridorProjection := preload("res://addons/edgar.godot/editor/internal/graph_edit/corridor_projection.gd")
 const GRAPH := preload("res://addons/edgar.godot/editor/internal/graph_edit/graph_view.tscn")
+const MAIN := preload("res://addons/edgar.godot/editor/internal/main_view.tscn")
 const VAULT := "res://examples/shared/dungeon/vault.edgar-graph"
 
 var _viewport: SubViewport
@@ -86,6 +87,89 @@ func _pointer(start: Vector2, end: Vector2, button := MOUSE_BUTTON_LEFT) -> void
 	await _wait()
 
 
+func test_selection_keeps_the_canvas_in_place_with_long_layer_names() -> void:
+	var level := _level()
+	level.layer_names[2] = "Passages ".repeat(20)
+	var view := _open(level)
+	for width in [1280, 540, 310, 900]:
+		_viewport.size = Vector2i(width, 600)
+		view.graph_edit.set_selected(null)
+		await _wait()
+		var canvas := view.graph_edit.get_rect()
+		expect_equal(canvas.size.x, float(width))
+		for key in ["A", "H"]:
+			view._select(key)
+			await _wait()
+			expect_equal(view.inspector.key, key)
+			expect_equal(view.graph_edit.get_rect(), canvas)
+			for field in [view.inspector.room_name, view.inspector.room_type, view.inspector.layer,
+					view.inspector.repeat_mode, view.inspector.pivot]:
+				expect(view.get_global_rect().encloses(field.get_global_rect()), field.name)
+		view.graph_nodes.B.selected = true
+		await _wait()
+		expect_not(view.inspector.visible)
+		expect_equal(view.graph_edit.get_rect(), canvas)
+		view.hide()
+		await _wait()
+		view.show()
+		await _wait()
+		expect_equal(view.graph_edit.get_rect(), canvas)
+
+
+func test_layer_rename_reserves_height_and_cancel_never_deletes_or_commits() -> void:
+	var main := MAIN.instantiate()
+	_viewport.add_child(main)
+	main.open_resource(_level())
+	var list: VBoxContainer = main.layers_panel.layers_vbox
+	var first := list.get_child(0)
+	var second := list.get_child(1)
+	# Exercise a theme where the name editor is taller than the title.
+	first.rename_edit.add_theme_font_size_override("font_size", 26)
+	await _wait()
+	for collapsed in [false, true]:
+		if collapsed:
+			var toggle: Vector2 = first.collapse_button.get_global_rect().get_center()
+			await _pointer(toggle, toggle)
+		expect_equal(first.content_margin.visible, not collapsed)
+		var header: Rect2 = first.header_panel.get_global_rect()
+		var next: Vector2 = second.global_position
+		var pencil: Vector2 = first.rename_button.get_global_rect().get_center()
+		await _pointer(pencil, pencil)
+		expect(first.rename_edit.has_focus())
+		expect_not(first.delete_button.visible)
+		first.rename_edit.text = "Changed but not submitted"
+		await _wait()
+		expect_equal(first.header_panel.get_global_rect(), header)
+		expect_equal(second.global_position, next)
+		var cancel: Vector2 = first.cancel_button.get_global_rect().get_center()
+		await _pointer(cancel, cancel)
+		expect_equal(main.graph_view.document.data.layer_names, ["Rooms", "Other", "Halls"])
+		expect_not(main.graph_view.document.history.has_undo())
+		expect_not(first.rename_edit.visible)
+		expect_equal(first.collapse_button.text, "Rooms")
+		expect_equal(second.global_position, next)
+		expect(first.delete_button.visible)
+
+	var next_position: Vector2 = second.global_position
+	var edit: Vector2 = first.rename_button.get_global_rect().get_center()
+	await _pointer(edit, edit)
+	first.rename_edit.text = "Chambers"
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	_viewport.push_input(enter, true)
+	await _wait()
+	expect_equal(main.graph_view.document.data.layer_names[0], "Chambers")
+	expect_equal(first.collapse_button.text, "Chambers")
+	expect_not(first.content_margin.visible)
+	expect_equal(second.global_position, next_position)
+	main.graph_view.undo()
+	await _wait()
+	expect_equal(first.collapse_button.text, "Rooms")
+	expect_not(first.content_margin.visible)
+	expect_equal(second.global_position, next_position)
+
+
 func test_fold_only_unambiguous_two_room_paths() -> void:
 	var nodes: Dictionary = _level().nodes
 	nodes.C = {"is_corridor_room": false}
@@ -132,8 +216,8 @@ func test_real_handles_follow_native_curves_and_leave_history_untouched() -> voi
 	await _wait()
 	for button in view.handles.elements.values():
 		expect(button.visible)
-	var plus := view.handles.elements["Hall 1"].get_global_rect().get_center()
-	await _pointer(plus, plus)
+	var expand := view.handles.elements["Hall 1"].get_global_rect().get_center()
+	await _pointer(expand, expand)
 	expect_equal(view.inspector.key, "Hall 1")
 	expect_equal(view.inspector.layer.selected, 1)
 	expect_equal(view.graph_nodes.size(), 8)
@@ -141,8 +225,8 @@ func test_real_handles_follow_native_curves_and_leave_history_untouched() -> voi
 	if view.graph_nodes.has("Hall 1"):
 		var hall := view.graph_nodes["Hall 1"]
 		expect_equal(hall.position_offset, view.document.position_of("Hall 1"))
-		var minus := hall.collapse.get_global_rect().get_center()
-		await _pointer(minus, minus)
+		var fold := hall.collapse.get_global_rect().get_center()
+		await _pointer(fold, fold)
 		expect_not(view.graph_nodes.has("Hall 1"))
 	view.show_all_corridors(true)
 	expect_equal(view.graph_nodes.size(), 14)
@@ -194,7 +278,9 @@ func test_fit_keeps_rooms_clear_of_the_minimap() -> void:
 func test_hidden_nodes_keep_layer_pivot_and_repeat_metadata_after_undo() -> void:
 	var view := _open(_level())
 	view.expand_corridor("H")
+	expect(view.inspector.pivot.tooltip_text.contains("origin"))
 	view.inspector.pivot.button_pressed = true
+	expect(view.inspector.pivot.tooltip_text.contains("Clear"))
 	expect(view.graph_nodes.H.pivot_marker.visible)
 	expect_equal(view.graph_nodes.H.summary.text, "Halls")
 	view.inspector.repeat_mode.item_selected.emit(2)
@@ -273,7 +359,7 @@ func _choose(popup: PopupMenu, label: String) -> void:
 	expect(false, "Missing action: " + label)
 
 
-func test_short_corridor_keeps_room_ports_wire_and_plus_distinct() -> void:
+func test_short_corridor_keeps_room_ports_wire_and_handle_distinct() -> void:
 	var view := _open(_level())
 	# Simulate the large port hotzone in the scaled editor theme.
 	var skin := Theme.new()
@@ -306,7 +392,7 @@ func test_short_corridor_keeps_room_ports_wire_and_plus_distinct() -> void:
 	expect_not(view.document.data.nodes.H.has("editor_flipped"))
 
 
-func test_wire_edits_a_folded_corridor_and_plus_does_not_start_a_box() -> void:
+func test_wire_edits_a_folded_corridor_and_expanding_it_does_not_start_a_box() -> void:
 	var view := _open(_level())
 	await _wait()
 	var point := _wire_point(view)
@@ -327,8 +413,8 @@ func test_wire_edits_a_folded_corridor_and_plus_does_not_start_a_box() -> void:
 		view.graph_edit.gui_input.connect(func(event):
 			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 				presses.append(event.position))
-		var plus := view.handles.elements.Arch.button.get_global_rect().get_center()
-		await _pointer(plus, plus)
+		var expand := view.handles.elements.Arch.button.get_global_rect().get_center()
+		await _pointer(expand, expand)
 		expect_empty(presses)
 		expect(view.graph_nodes.has("Arch"))
 		expect_equal(view.inspector.key, "Arch")

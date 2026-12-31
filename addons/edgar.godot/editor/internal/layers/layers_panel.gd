@@ -13,7 +13,7 @@ const SECTION_SCENE := preload("layer_section.tscn")
 
 @onready var layers_vbox: VBoxContainer = $"LayersScroll/LayersVBox"
 @onready var layer_file_dialog: FileDialog = $"LayerFileDialog"
-@onready var add_layer_button: Button = $"AddLayerButton"
+@onready var add_layer_button: Button = $LayersHeader/AddLayerButton
 
 var _layers: Array = []
 var _names: Array = []
@@ -24,10 +24,13 @@ var _picker_file := -1
 func _ready() -> void:
 	layer_file_dialog.file_selected.connect(_on_layer_file_selected)
 	layer_file_dialog.canceled.connect(_reset_picker)
-	layers_vbox.add_theme_constant_override("separation", 6)
-	add_layer_button.icon = get_theme_icon("Add", "EditorIcons")
-	add_layer_button.tooltip_text = "Add layer"
 	add_layer_button.pressed.connect(_on_add_layer)
+	_update_theme()
+	theme_changed.connect(_update_theme, CONNECT_DEFERRED)
+
+
+func _update_theme() -> void:
+	add_layer_button.icon = get_theme_icon("Add", "EditorIcons")
 
 
 func refresh(layers: Array = [], names: Array = []) -> void:
@@ -36,10 +39,16 @@ func refresh(layers: Array = [], names: Array = []) -> void:
 	if _picker_layer >= 0 and (not is_same(layers, _layers) or not is_same(names, _names)):
 		_reset_picker()
 		layer_file_dialog.hide()
-	var unchanged := layers == _layers and names == _names
+	var same_rows := layers == _layers and names.size() == _names.size()
+	var old_names := _names
 	_layers = layers
 	_names = names
-	if unchanged:
+	if same_rows:
+		# Renaming a layer (including undo) keeps its fold state and scroll position.
+		for i in names.size():
+			if names[i] != old_names[i]:
+				var section := layers_vbox.get_child(i) as LayerSection
+				section.set_layer_name(names[i])
 		return
 	for child in layers_vbox.get_children():
 		layers_vbox.remove_child(child)
@@ -49,6 +58,7 @@ func refresh(layers: Array = [], names: Array = []) -> void:
 		var section: LayerSection = SECTION_SCENE.instantiate()
 		layers_vbox.add_child(section)
 		section.setup(i, names[i], layers[i] if i < layers.size() else [])
+		section.delete_button.disabled = names.size() == 1
 		section.add_pressed.connect(_on_add_pressed)
 		section.browse_pressed.connect(_on_browse_pressed)
 		section.remove_pressed.connect(_on_remove_pressed)

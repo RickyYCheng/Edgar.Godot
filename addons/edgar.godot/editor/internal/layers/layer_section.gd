@@ -14,12 +14,12 @@ const SceneMetadata := preload("../../../kernel/internal/scene_metadata.gd")
 const LayerFileRow := preload("layer_file_row.gd")
 const FILE_ROW_SCENE := preload("layer_file_row.tscn")
 
-@onready var name_label: Label = $"SectionVBox/Header/HeaderHBox/NameLabel"
 @onready var rename_edit: LineEdit = $"SectionVBox/Header/HeaderHBox/RenameEdit"
 @onready var warn_label: Label = $"SectionVBox/Header/HeaderHBox/WarnLabel"
 @onready var count_label: Label = $"SectionVBox/Header/HeaderHBox/CountLabel"
 @onready var rename_button: Button = $"SectionVBox/Header/HeaderHBox/RenameButton"
 @onready var delete_button: Button = $"SectionVBox/Header/HeaderHBox/DeleteButton"
+@onready var cancel_button: Button = $"SectionVBox/Header/HeaderHBox/CancelButton"
 @onready var files_vbox: VBoxContainer = $"SectionVBox/ContentMargin/ContentVBox/FilesVBox"
 @onready var add_button: Button = $"SectionVBox/ContentMargin/ContentVBox/AddButton"
 @onready var collapse_button: Button = $"SectionVBox/Header/HeaderHBox/CollapseButton"
@@ -29,37 +29,36 @@ const FILE_ROW_SCENE := preload("layer_file_row.tscn")
 var layer_index: int = -1
 var _collapsed: bool = false
 var _renaming: bool = false
-var _applying_theme := false
 
 
 func _ready() -> void:
 	_apply_theme()
-	add_button.text = "Add template"
-	add_button.icon = get_theme_icon("Add", "EditorIcons")
+	theme_changed.connect(_apply_theme, CONNECT_DEFERRED)
 	add_button.pressed.connect(_on_add)
 	collapse_button.pressed.connect(_on_collapse_toggle)
-	rename_button.icon = get_theme_icon("Edit", "EditorIcons")
-	rename_button.tooltip_text = "Rename layer"
 	rename_button.pressed.connect(_on_rename_start)
-	delete_button.icon = get_theme_icon("Close", "EditorIcons")
-	delete_button.tooltip_text = "Delete layer"
 	delete_button.pressed.connect(_on_delete)
+	# Cancel must not take focus and submit the edit before its click arrives.
+	cancel_button.pressed.connect(_cancel_rename)
 	rename_edit.text_submitted.connect(_on_rename_submitted)
 	rename_edit.focus_exited.connect(_on_rename_focus_exited)
-	_update_collapse_icon()
+	rename_edit.gui_input.connect(_on_rename_input)
+	rename_edit.minimum_size_changed.connect(_size_header)
+	collapse_button.minimum_size_changed.connect(_size_header)
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED and is_node_ready():
-		_apply_theme()
+func set_layer_name(layer_name: String) -> void:
+	collapse_button.text = layer_name
+	collapse_button.tooltip_text = layer_name
+	rename_edit.text = layer_name
 
 
 func setup(p_layer_index: int, layer_name: String, files: Array) -> void:
 	layer_index = p_layer_index
-	name_label.text = layer_name
-	rename_edit.text = layer_name
+	set_layer_name(layer_name)
+	_size_header()
 
-	count_label.text = str(files.size())
+	count_label.text = "(%d)" % files.size()
 	for child in files_vbox.get_children():
 		files_vbox.remove_child(child)
 		child.queue_free()
@@ -102,26 +101,44 @@ func _update_collapse_icon() -> void:
 		collapse_button.icon = get_theme_icon("GuiTreeArrowDown", "EditorIcons")
 
 
+func _size_header() -> void:
+	header_panel.custom_minimum_size.y = maxf(
+		collapse_button.get_combined_minimum_size().y, rename_edit.get_combined_minimum_size().y)
+
+
+func _set_renaming(active: bool) -> void:
+	_renaming = active
+	collapse_button.visible = not active
+	rename_button.visible = not active
+	delete_button.visible = not active
+	cancel_button.visible = active
+	rename_edit.visible = active
+
+
 func _on_rename_start() -> void:
-	_renaming = true
-	name_label.visible = false
-	rename_button.visible = false
-	rename_edit.visible = true
-	rename_edit.text = name_label.text
+	_set_renaming(true)
+	rename_edit.text = collapse_button.text
 	rename_edit.grab_focus()
 	rename_edit.select_all()
+
+
+func _cancel_rename() -> void:
+	_set_renaming(false)
+	rename_edit.text = collapse_button.text
+
+
+func _on_rename_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		rename_edit.accept_event()
+		_cancel_rename()
 
 
 func _on_rename_submitted(new_text: String) -> void:
 	if not _renaming:
 		return
-	_renaming = false
-	rename_edit.visible = false
-	rename_button.visible = true
-	name_label.visible = true
+	_set_renaming(false)
 	var text := new_text.strip_edges()
-	if text != "" and text != name_label.text:
-		name_label.text = text
+	if text != "" and text != collapse_button.text:
 		rename_pressed.emit(layer_index, text)
 
 
@@ -135,30 +152,19 @@ func _on_delete() -> void:
 
 
 func _apply_theme() -> void:
-	if _applying_theme:
-		return
-	_applying_theme = true
-
-	var base := get_theme_color("base_color", "Editor")
-	var contrast := get_theme_color("contrast_color", "Editor")
-
-	# Section outer panel
-	var section_style := StyleBoxFlat.new()
-	section_style.content_margin_left = 6
-	section_style.content_margin_top = 6
-	section_style.content_margin_right = 6
-	section_style.content_margin_bottom = 6
-	section_style.bg_color = base
-	section_style.set_corner_radius_all(4)
-	add_theme_stylebox_override("panel", section_style)
-
-	# Header background
-	var header_style := StyleBoxFlat.new()
-	header_style.content_margin_left = 8
-	header_style.content_margin_top = 4
-	header_style.content_margin_right = 8
-	header_style.content_margin_bottom = 4
-	header_style.bg_color = base.lerp(contrast, 0.1)
-	header_style.set_corner_radius_all(3)
-	header_panel.add_theme_stylebox_override("panel", header_style)
-	_applying_theme = false
+	_update_collapse_icon()
+	rename_button.icon = get_theme_icon("Edit", "EditorIcons")
+	delete_button.icon = get_theme_icon("Remove", "EditorIcons")
+	cancel_button.icon = get_theme_icon("Close", "EditorIcons")
+	add_button.icon = get_theme_icon("Add", "EditorIcons")
+	collapse_button.add_theme_font_override("font", get_theme_font("font", "HeaderSmall"))
+	var panel := get_theme_stylebox("panel") as StyleBoxFlat
+	if has_theme_color("base_color", "Editor"):
+		var base := get_theme_color("base_color", "Editor")
+		if panel.bg_color != base:
+			panel.bg_color = base
+	var style := get_theme_stylebox("normal", "Button").duplicate() as StyleBox
+	style.set_content_margin_all(0)
+	header_panel.add_theme_stylebox_override("panel", style)
+	var indent := collapse_button.icon.get_width() + collapse_button.get_theme_constant("h_separation")
+	content_margin.add_theme_constant_override("margin_left", indent)
