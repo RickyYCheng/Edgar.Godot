@@ -110,4 +110,4 @@ godot --headless --script res://tests/gdscript/run.gd
 
 </details>
 
-[MIT license](LICENSE) · [Edgar-DotNet](https://github.com/OndrejNepozitek/Edgar-DotNet) · [YATI](addons/edgar.godot/proxy/yati/runtime/LICENSE)
+[MIT license](LICENSE) · [Edgar-DotNet](https://github.com/OndrejNepozitek/Edgar-DotNet) · [YATI](addons/edgar.godot/third_party/yati/LICENSE)

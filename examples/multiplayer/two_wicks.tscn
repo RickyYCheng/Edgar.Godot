@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://examples/multiplayer/two_wicks.gd" id="main"]
 [ext_resource type="Script" path="res://examples/shared/paper.gd" id="paper"]
-[ext_resource type="Script" path="res://addons/edgar.godot/edgar_renderer_2d.gd" id="renderer"]
+[ext_resource type="Script" uid="uid://cj8jnjw3vox4m" path="res://addons/edgar.godot/rendering/2d/edgar_renderer_2d.gd" id="renderer"]
 [ext_resource type="Resource" uid="uid://dss86uil7won2" path="res://examples/shared/dungeon/vault.edgar-graph" id="graph"]
 [ext_resource type="TileSet" path="res://examples/shared/dungeon/floor.tres" id="floor"]
 [ext_resource type="Script" path="res://examples/shared/dungeon/margins.gd" id="margins"]
@@ -15,7 +15,7 @@
 [ext_resource type="PackedScene" path="res://examples/shared/network/party.tscn" id="party"]
 [ext_resource type="Shader" path="res://examples/shared/dungeon/charcoal.gdshader" id="charcoal"]
 [ext_resource type="Script" path="res://examples/shared/dungeon/team_sight.gd" id="team_sight"]
-[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_of_war_2d.gd" id="fog"]
+[ext_resource type="Script" uid="uid://nmm371y0kjra" path="res://addons/edgar.godot/fog_of_war/2d/edgar_fog_of_war_2d.gd" id="fog"]
 [ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="fog_sync"]
 [ext_resource type="Script" path="res://examples/shared/network/fog_channel.gd" id="channel"]
 [ext_resource type="Script" path="res://examples/shared/dungeon/stream_policy.gd" id="policy"]

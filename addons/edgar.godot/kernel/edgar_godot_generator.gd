@@ -14,6 +14,7 @@ class _FrameRun:
 	signal completed(layout: Dictionary)
 	var tick: Callable
 
+const SceneMetadata := preload("internal/scene_metadata.gd")
 const _INT_MIN := -2147483648
 const _INT_MAX := 2147483647
 
@@ -78,7 +79,7 @@ static func from_resource(level: Resource, backend: StringName = &"") -> EdgarGo
 				push_error("Edgar: invalid or duplicate room template name.")
 				return null
 			if not cache.has(template):
-				var link: Variant = proxy.call(&"get_lnk", template) if proxy else _scene_link(template)
+				var link: Variant = proxy.call(&"get_lnk", template) if proxy else SceneMetadata.get_lnk(template)
 				if not link is Dictionary or link.is_empty():
 					continue
 				cache[template] = link
@@ -88,25 +89,6 @@ static func from_resource(level: Resource, backend: StringName = &"") -> EdgarGo
 			data.get("minimum_room_distance", 0),
 			data.get("room_template_repeat_mode_default", -1),
 			data.get("room_template_repeat_mode_override", -1), backend)
-
-
-static func _scene_link(template: String) -> Dictionary:
-	if template.begins_with("uid://"):
-		var id := ResourceUID.text_to_id(template)
-		if not ResourceUID.has_id(id):
-			return {}
-		template = ResourceUID.get_id_path(id)
-	if not template.begins_with("res://") or template.contains("..") or template.get_extension() not in ["tscn", "scn"] \
-			or not ResourceLoader.exists(template, "PackedScene"):
-		return {}
-	var scene := ResourceLoader.load(template, "PackedScene") as PackedScene
-	if scene != null:
-		var state := scene.get_state()
-		for index in state.get_node_property_count(0):
-			if state.get_node_property_name(0, index) == &"metadata/lnk":
-				var link: Variant = state.get_node_property_value(0, index)
-				return link if link is Dictionary else {}
-	return {}
 
 
 ## The optional backend is an assertion about the installation, never a selector.

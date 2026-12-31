@@ -11,7 +11,7 @@
 [ext_resource type="Script" path="res://examples/shared/platformer/masonry.gd" id="masonry"]
 [ext_resource type="Script" path="res://examples/shared/platformer/dressing.gd" id="dressing"]
 [ext_resource type="Script" path="res://examples/scene_rooms/survey.gd" id="survey"]
-[ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_of_war_2d.gd" id="fog"]
+[ext_resource type="Script" uid="uid://nmm371y0kjra" path="res://addons/edgar.godot/fog_of_war/2d/edgar_fog_of_war_2d.gd" id="fog"]
 [ext_resource type="Texture2D" path="res://examples/scene_rooms/survey.svg" id="rim"]
 
 [node name="TheOldMine" type="Node2D"]

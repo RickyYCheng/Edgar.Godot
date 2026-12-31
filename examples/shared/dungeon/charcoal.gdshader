@@ -29,4 +29,4 @@ vec4 fog_ink(vec4 fog, vec2 pixel) {
 }
 
 #define EDGAR_FOG_INK
-#include "res://addons/edgar.godot/fog_of_war/edgar_fog.gdshaderinc"
+#include "res://addons/edgar.godot/fog_of_war/2d/edgar_fog.gdshaderinc"

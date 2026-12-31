@@ -17,7 +17,7 @@ signal _regions_committed(areas: Array[Rect2i], generation: int)
 
 const REGION_SIDE := 128
 const MASK_WORDS := [0, 0xff, 0xffff]
-const FogSight := preload("fog_sight.gd")
+const FogSight := preload("internal/fog_sight.gd")
 
 var size: Vector2i:
 	get: return _size

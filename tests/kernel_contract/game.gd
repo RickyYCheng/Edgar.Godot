@@ -80,6 +80,11 @@ func _resource() -> void:
 	var result := gen.generate_layout_with_seed_injection(42) if gen else {}
 	_check(not result.is_empty() and result.rooms[0].template == "res://room.tscn"
 			and result.rooms[0].transformation in [0, 3], "scene metadata")
+	level.set_meta("layers", [["res://inherited_room.tscn"]])
+	var inherited := EdgarGodotGenerator.from_resource(level, &"gdscript")
+	var inherited_layout := inherited.generate_layout_with_seed_injection(42) if inherited else {}
+	_check(not inherited_layout.is_empty() and inherited_layout.rooms[0].template == "res://inherited_room.tscn"
+			and inherited_layout.rooms[0].transformation in [0, 3], "inherited scene metadata without an adapter")
 
 
 func _corridor() -> void:

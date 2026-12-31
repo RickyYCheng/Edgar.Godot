@@ -4,17 +4,16 @@
 @tool
 extends EditorPlugin
 
-const Palette := preload("colors.gd")
+const Palette := preload("internal/colors.gd")
 const GraphLoader := preload("graph/edgar_graph_format_loader.gd")
 const GraphSaver := preload("graph/edgar_graph_format_saver.gd")
-const MainView := preload("views/main_view.gd")
-const MAIN_VIEW_SCENE := preload("views/main_view.tscn")
-const KERNEL_PROXY_SETTING := "Edgar/kernel/edgar_kernel_proxy"
-const EDGAR_YATI_PROXY_PATH := "res://addons/edgar.godot/proxy/yati/edgar_yati_proxy.gd"
+const Graph := preload("graph/edgar_graph_resource.gd")
+const MAIN_VIEW_SCENE := "res://addons/edgar.godot/editor/internal/main_view.tscn"
+const Kernel := preload("kernel/edgar_godot.gd")
 
 var _bootstrap: GraphLoader
 var _saver: GraphSaver
-var _main_view: MainView
+var _main_view: Control
 var _main_dock
 var _room_template_2d_file_dialog: EditorFileDialog
 
@@ -28,11 +27,7 @@ func _enter_tree() -> void:
 	_install_saver()
 	EditorInterface.get_resource_filesystem().script_classes_updated.connect(_classes_updated)
 
-	_main_view = MAIN_VIEW_SCENE.instantiate()
-	if _has_main_screen():
-		EditorInterface.get_editor_main_screen().add_child(_main_view)
-		_make_visible(false)
-	else:
+	if not _has_main_screen():
 		# Own the main-screen dock instead of relying on the legacy screen wrapper.
 		_main_dock = ClassDB.instantiate(&"EditorDock")
 		_main_dock.title = _get_plugin_name()
@@ -40,19 +35,20 @@ func _enter_tree() -> void:
 		_main_dock.closable = false
 		_main_dock.default_slot = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN")
 		_main_dock.available_layouts = ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_LAYOUT_MAIN_SCREEN")
-		_main_dock.add_child(_main_view)
 		call(&"add_dock", _main_dock)
+		_main_dock.visibility_changed.connect(_on_dock_visibility_changed)
+		_on_dock_visibility_changed.call_deferred()
 
-	if not ProjectSettings.has_setting(KERNEL_PROXY_SETTING):
-		ProjectSettings.set_setting(KERNEL_PROXY_SETTING, EDGAR_YATI_PROXY_PATH)
+	if not ProjectSettings.has_setting(Kernel.PROXY_SETTING):
+		ProjectSettings.set_setting(Kernel.PROXY_SETTING, Kernel.DEFAULT_PROXY)
 
 	ProjectSettings.add_property_info({
-		"name": KERNEL_PROXY_SETTING,
+		"name": Kernel.PROXY_SETTING,
 		"type": TYPE_STRING,
 		"hint": PROPERTY_HINT_FILE,
 		"hint_string": "*.gd"
 	})
-	ProjectSettings.set_initial_value(KERNEL_PROXY_SETTING, EDGAR_YATI_PROXY_PATH)
+	ProjectSettings.set_initial_value(Kernel.PROXY_SETTING, Kernel.DEFAULT_PROXY)
 
 	add_tool_menu_item("Create Edgar Room Template Scene 2D", _on_create_room_template_2d)
 
@@ -75,11 +71,13 @@ func _exit_tree() -> void:
 		_room_template_2d_file_dialog.queue_free()
 
 	if is_instance_valid(_main_dock):
+		_main_dock.visibility_changed.disconnect(_on_dock_visibility_changed)
 		call(&"remove_dock", _main_dock)
 		_main_dock.queue_free()
 		_main_dock = null
 	elif is_instance_valid(_main_view):
 		_main_view.queue_free()
+	_main_view = null
 
 
 func _classes_updated() -> void:
@@ -101,7 +99,34 @@ func _has_main_screen() -> bool:
 	return not (ClassDB.class_exists(&"EditorDock") and ClassDB.class_has_integer_constant(&"EditorDock", &"DOCK_SLOT_MAIN_SCREEN"))
 
 
+func _on_dock_visibility_changed() -> void:
+	if is_instance_valid(_main_dock) and _main_dock.is_visible_in_tree():
+		_ensure_view()
+
+
+# Load scene dependencies only after the filesystem has indexed their UIDs.
+# In particular, startup may still have paths from a previous installation.
+func _ensure_view() -> void:
+	if is_instance_valid(_main_view) or not is_inside_tree():
+		return
+	var files := EditorInterface.get_resource_filesystem()
+	if files.get_file_type(MAIN_VIEW_SCENE).is_empty():
+		if not files.filesystem_changed.is_connected(_ensure_view):
+			files.filesystem_changed.connect(_ensure_view, CONNECT_ONE_SHOT)
+		return
+	var scene := load(MAIN_VIEW_SCENE) as PackedScene
+	if not scene:
+		return
+	_main_view = scene.instantiate()
+	if is_instance_valid(_main_dock):
+		_main_dock.add_child(_main_view)
+	else:
+		EditorInterface.get_editor_main_screen().add_child(_main_view)
+
+
 func _make_visible(next_visible: bool) -> void:
+	if next_visible:
+		_ensure_view()
 	if is_instance_valid(_main_dock):
 		if next_visible:
 			_main_dock.make_visible()
@@ -118,7 +143,7 @@ func _get_plugin_icon() -> Texture2D:
 
 
 func _handles(object: Object) -> bool:
-	return object is EdgarGraphResource and object.resource_path.ends_with(".edgar-graph")
+	return object is Graph and object.resource_path.ends_with(".edgar-graph")
 
 
 func _apply_changes() -> void:
@@ -127,8 +152,10 @@ func _apply_changes() -> void:
 
 
 func _edit(object: Object) -> void:
-	if _handles(object) and is_instance_valid(_main_view):
-		_main_view.open_resource(object)
+	if _handles(object):
+		_ensure_view()
+		if is_instance_valid(_main_view):
+			_main_view.open_resource(object)
 
 
 func _on_create_room_template_2d() -> void:
@@ -145,7 +172,7 @@ func _on_create_room_template_2d() -> void:
 
 
 func _on_room_template_2d_path_selected(target_path: String) -> void:
-	var template_path := "res://addons/edgar.godot/scene_room_designers/2d/room_scene_2d.tscn"
+	var template_path := "res://addons/edgar.godot/templates/2d/room_scene_2d.tscn"
 
 	var source := FileAccess.open(template_path, FileAccess.READ)
 	if source == null:

@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://examples/physics_streaming/streamed_room.gd" id="1"]
-[ext_resource type="Script" path="res://addons/edgar.godot/renderers/edgar_loadable_renderer_2d.gd" id="2"]
+[ext_resource type="Script" uid="uid://cjess7w71ko5d" path="res://addons/edgar.godot/rendering/2d/edgar_loadable_renderer_2d.gd" id="2"]
 [ext_resource type="PackedScene" path="res://examples/physics_streaming/scenery.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://examples/physics_streaming/solids.tscn" id="4"]
 

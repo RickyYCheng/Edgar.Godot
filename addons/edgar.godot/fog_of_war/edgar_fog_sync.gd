@@ -17,7 +17,7 @@ signal schedule_changed
 ## A missing baseline or gap requires a fresh snapshot from the publisher.
 signal snapshot_needed
 
-const FogPackets := preload("fog_packets.gd")
+const FogPackets := preload("internal/fog_packets.gd")
 const Outgoing := FogPackets.Outgoing
 const MAGIC := FogPackets.MAGIC
 const HEADER := FogPackets.HEADER

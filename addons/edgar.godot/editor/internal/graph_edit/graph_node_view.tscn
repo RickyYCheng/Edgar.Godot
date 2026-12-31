@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://bcrt34q8x2dta"]
+
+[ext_resource type="Script" uid="uid://bf0xdiq7xi6sd" path="res://addons/edgar.godot/editor/internal/graph_edit/graph_node_view.gd" id="1_ompx8"]
+
+[node name="Room" type="GraphNode" unique_id=309511346]
+slot/0/left_enabled = true
+slot/0/left_type = 0
+slot/0/left_color = Color(0.403922, 0.670588, 0.623529, 1)
+slot/0/left_icon = null
+slot/0/right_enabled = true
+slot/0/right_type = 0
+slot/0/right_color = Color(0.917647, 0.419608, 0.4, 1)
+slot/0/right_icon = null
+slot/0/draw_stylebox = true
+script = ExtResource("1_ompx8")
+
+[node name="Layer" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="Icon" type="TextureRect" parent="Layer"]
+layout_mode = 2
+mouse_filter = 2
+stretch_mode = 3
+
+[node name="Summary" type="Label" parent="Layer"]
+layout_mode = 2
+horizontal_alignment = 1
