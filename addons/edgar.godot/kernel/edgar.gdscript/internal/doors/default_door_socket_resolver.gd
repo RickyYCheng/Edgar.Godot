@@ -1,10 +1,10 @@
 extends RefCounted
 
-const DoorSocket := preload("door_socket.gd")
+const _DoorSocket := preload("door_socket.gd")
 
 var error := ""
 
-func are_compatible(first: DoorSocket, second: DoorSocket) -> bool:
+func are_compatible(first: _DoorSocket, second: _DoorSocket) -> bool:
 	if first == null:
 		return second == null or second.is_compatible_with(null)
 	if second == null:

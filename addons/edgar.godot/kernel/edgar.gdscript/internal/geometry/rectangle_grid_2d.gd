@@ -1,7 +1,7 @@
 extends RefCounted
 
-const RectangleGrid2D := preload("rectangle_grid_2d.gd")
-const TransformationGrid2D := preload("transformation_grid_2d.gd")
+const _RectangleGrid2D := preload("rectangle_grid_2d.gd")
+const _TransformationGrid2D := preload("transformation_grid_2d.gd")
 
 var a: Vector2i
 var b: Vector2i
@@ -18,10 +18,10 @@ func _init(first: Vector2i, second: Vector2i) -> void:
 	a = first.min(second)
 	b = first.max(second)
 
-func rotate(degrees: int) -> RectangleGrid2D:
+func rotate(degrees: int) -> _RectangleGrid2D:
 	if degrees % 90:
 		return null
-	return RectangleGrid2D.new(TransformationGrid2D.rotate(a, degrees), TransformationGrid2D.rotate(b, degrees))
+	return _RectangleGrid2D.new(_TransformationGrid2D.rotate(a, degrees), _TransformationGrid2D.rotate(b, degrees))
 
-func translated(offset: Vector2i) -> RectangleGrid2D:
-	return RectangleGrid2D.new(a + offset, b + offset)
+func translated(offset: Vector2i) -> _RectangleGrid2D:
+	return _RectangleGrid2D.new(a + offset, b + offset)

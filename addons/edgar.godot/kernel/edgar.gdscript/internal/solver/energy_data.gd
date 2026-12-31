@@ -1,6 +1,6 @@
 extends RefCounted
 
-const EnergyData := preload("energy_data.gd")
+const _EnergyData := preload("energy_data.gd")
 
 ## Keep the sums as 64-bit integers: overlapping area can exceed a Vector4i
 ## component even when each coordinate is well within Vector2i range.
@@ -15,8 +15,8 @@ func get_energy(sigma: float) -> float:
 	return (exp(overlap / (sigma * 625.0) + move_distance / (sigma * 50.0)) - 1.0) \
 		+ (exp(corridor_distance / (sigma * 50.0)) - 1.0) + wrong_distance_count
 
-func smart_clone() -> EnergyData:
-	var copy := EnergyData.new()
+func smart_clone() -> _EnergyData:
+	var copy := _EnergyData.new()
 	copy.overlap = overlap
 	copy.move_distance = move_distance
 	copy.corridor_distance = corridor_distance

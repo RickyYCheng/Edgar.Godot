@@ -1,14 +1,14 @@
 extends RefCounted
 
-const ConfigurationSpaceSourceGrid2D := preload("configuration_space_source_grid_2d.gd")
-const EdgarRandom := preload("../solver/edgar_random.gd")
-const OrthogonalLineGrid2D := preload("../geometry/orthogonal_line_grid_2d.gd")
+const _ConfigurationSpaceSourceGrid2D := preload("configuration_space_source_grid_2d.gd")
+const _EdgarRandom := preload("../solver/edgar_random.gd")
+const _OrthogonalLineGrid2D := preload("../geometry/orthogonal_line_grid_2d.gd")
 
-var lines: Array[OrthogonalLineGrid2D]
-var reverse_doors: Array[ConfigurationSpaceSourceGrid2D]
+var lines: Array[_OrthogonalLineGrid2D]
+var reverse_doors: Array[_ConfigurationSpaceSourceGrid2D]
 var configurations_satisfied: int
 
-func _init(segments: Array[OrthogonalLineGrid2D] = [], sources: Array[ConfigurationSpaceSourceGrid2D] = [], satisfied: int = 0) -> void:
+func _init(segments: Array[_OrthogonalLineGrid2D] = [], sources: Array[_ConfigurationSpaceSourceGrid2D] = [], satisfied: int = 0) -> void:
 	lines = segments
 	reverse_doors = sources
 	configurations_satisfied = satisfied
@@ -47,8 +47,8 @@ func shuffle_and_sample_positions(max_points_per_line: int, rng: RandomNumberGen
 	if max_points_per_line <= 0:
 		return result
 	var order := lines.duplicate()
-	EdgarRandom.shuffle(order, rng)
-	for line: OrthogonalLineGrid2D in order:
+	_EdgarRandom.shuffle(order, rng)
+	for line: _OrthogonalLineGrid2D in order:
 		if line.length > max_points_per_line:
 			var step := line.length / max_points_per_line
 			for i in max_points_per_line - 1:
@@ -56,6 +56,6 @@ func shuffle_and_sample_positions(max_points_per_line: int, rng: RandomNumberGen
 			result.append(line.to)
 		else:
 			var points := line.get_points()
-			EdgarRandom.shuffle(points, rng)
+			_EdgarRandom.shuffle(points, rng)
 			result.append_array(points)
 	return result

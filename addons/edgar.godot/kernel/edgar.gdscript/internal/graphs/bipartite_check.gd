@@ -1,10 +1,10 @@
 extends RefCounted
 
-const UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
+const _UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
 
 var parts: Array[Array] = []
 
-func is_bipartite(graph: UndirectedAdjacencyListGraph) -> bool:
+func is_bipartite(graph: _UndirectedAdjacencyListGraph) -> bool:
 	parts = [[], []]
 	var color: Dictionary[Variant, int] = {}
 	for root: Variant in graph.vertices:

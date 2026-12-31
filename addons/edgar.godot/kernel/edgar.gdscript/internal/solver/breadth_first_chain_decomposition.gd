@@ -1,44 +1,44 @@
 extends RefCounted
 
-const ChainDecompositionConfig := preload("chain_decomposition_config.gd")
-const EdgarChain := preload("chain.gd")
-const GraphAlgorithms := preload("../graphs/graph_algorithms.gd")
-const GraphUtils := preload("../graphs/graph_utils.gd")
-const UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
+const _ChainDecompositionConfig := preload("chain_decomposition_config.gd")
+const _EdgarChain := preload("chain.gd")
+const _GraphAlgorithms := preload("../graphs/graph_algorithms.gd")
+const _GraphUtils := preload("../graphs/graph_utils.gd")
+const _UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
 
 var error := ""
-var _config: ChainDecompositionConfig
-var _graph: UndirectedAdjacencyListGraph
+var _config: _ChainDecompositionConfig
+var _graph: _UndirectedAdjacencyListGraph
 var _covered: Dictionary[Variant, int] = {}
 var _faces: Array[Array] = []
 
-func _init(config: ChainDecompositionConfig = null) -> void:
-	_config = config if config else ChainDecompositionConfig.new()
+func _init(config: _ChainDecompositionConfig = null) -> void:
+	_config = config if config else _ChainDecompositionConfig.new()
 
-func get_chains(graph: UndirectedAdjacencyListGraph, anchors: Array = []) -> Array[EdgarChain]:
+func get_chains(graph: _UndirectedAdjacencyListGraph, anchors: Array = []) -> Array[_EdgarChain]:
 	error = ""
 	_graph = graph
 	_covered.clear()
-	if not GraphUtils.is_graph_connected(graph) or not graph.vertices_count or _config.max_tree_size <= 0:
+	if not _GraphUtils.is_graph_connected(graph) or not graph.vertices_count or _config.max_tree_size <= 0:
 		error = "Expected a nonempty connected graph and positive tree size."
 		return []
 	_faces.clear()
 	if graph.edges.size() != graph.vertices_count - 1:
-		var utils := GraphUtils.new()
+		var utils := _GraphUtils.new()
 		_faces = utils.get_planar_faces(graph)
 		if not utils.error.is_empty():
 			error = utils.error
 			return []
 		if not _faces.is_empty():
 			_faces.pop_back()
-	var chains: Array[EdgarChain] = []
+	var chains: Array[_EdgarChain] = []
 	var first: Array = []
 	var face := true
 	if not anchors.is_empty():
-		first = GraphAlgorithms.get_shortest_multi_path(graph, anchors)
+		first = _GraphAlgorithms.get_shortest_multi_path(graph, anchors)
 		if first.is_empty():
 			first = anchors.duplicate()
-		first = GraphAlgorithms.order_nodes_by_dfs_distance(graph, first)
+		first = _GraphAlgorithms.order_nodes_by_dfs_distance(graph, first)
 	elif not _faces.is_empty():
 		first = _choose_cycle()
 	else:
@@ -50,7 +50,7 @@ func get_chains(graph: UndirectedAdjacencyListGraph, anchors: Array = []) -> Arr
 	while not first.is_empty():
 		for node: Variant in first:
 			_covered[node] = chains.size()
-		chains.append(EdgarChain.new(first, chains.size(), face))
+		chains.append(_EdgarChain.new(first, chains.size(), face))
 		if _covered.size() == graph.vertices_count:
 			return chains
 		first = _choose_cycle()
@@ -93,7 +93,7 @@ func _tree(starts: Array) -> Array:
 	var nodes := starts.slice(0, _config.max_tree_size)
 	var queue := nodes.duplicate()
 	while not queue.is_empty() and nodes.size() < _config.max_tree_size:
-		var node: Variant = queue.pop_front() if _config.tree_component_strategy == ChainDecompositionConfig.TreeComponentStrategy.BREADTH_FIRST else queue.pop_back()
+		var node: Variant = queue.pop_front() if _config.tree_component_strategy == _ChainDecompositionConfig.TreeComponentStrategy.BREADTH_FIRST else queue.pop_back()
 		if _faces.any(func(face: Array) -> bool: return face.has(node)):
 			continue
 		for neighbor: Variant in _graph.get_neighbors(node):
@@ -105,7 +105,7 @@ func _tree(starts: Array) -> Array:
 	return nodes
 
 func _choose_tree() -> Array:
-	var candidates: Array[EdgarChain] = []
+	var candidates: Array[_EdgarChain] = []
 	var seen: Dictionary = {}
 	for id: Variant in _covered:
 		var starts: Array = []
@@ -117,8 +117,8 @@ func _choose_tree() -> Array:
 			for node: Variant in tree:
 				seen[node] = true
 				starts.erase(node)
-			candidates.append(EdgarChain.new(tree, _covered[id]))
-	candidates.sort_custom(func(a: EdgarChain, b: EdgarChain) -> bool:
+			candidates.append(_EdgarChain.new(tree, _covered[id]))
+	candidates.sort_custom(func(a: _EdgarChain, b: _EdgarChain) -> bool:
 		return a.number < b.number if a.number != b.number else a.nodes.size() > b.nodes.size())
 	var result: Array = []
 	for candidate in candidates:

@@ -1,26 +1,26 @@
 extends RefCounted
 
-const EdgarEdge := preload("edge.gd")
-const GraphAlgorithms := preload("graph_algorithms.gd")
-const UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
+const _EdgarEdge := preload("edge.gd")
+const _GraphAlgorithms := preload("graph_algorithms.gd")
+const _UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
 
 var error := ""
 
-static func is_graph_connected(graph: UndirectedAdjacencyListGraph) -> bool:
+static func is_graph_connected(graph: _UndirectedAdjacencyListGraph) -> bool:
 	return not graph.is_directed and (not graph.vertices_count or \
-		GraphAlgorithms.order_nodes_by_dfs_distance(graph, [graph.vertices[0]]).size() == graph.vertices_count)
+		_GraphAlgorithms.order_nodes_by_dfs_distance(graph, [graph.vertices[0]]).size() == graph.vertices_count)
 
-func is_planar(graph: UndirectedAdjacencyListGraph) -> bool:
+func is_planar(graph: _UndirectedAdjacencyListGraph) -> bool:
 	get_planar_faces(graph)
 	return error.is_empty()
 
-func get_planar_faces(graph: UndirectedAdjacencyListGraph) -> Array[Array]:
+func get_planar_faces(graph: _UndirectedAdjacencyListGraph) -> Array[Array]:
 	error = ""
 	if graph.is_directed:
 		error = "Planarity requires an undirected graph."
 		return []
 	# Attach children to their parent block before processing their descendants.
-	var blocks := GraphAlgorithms.get_blocks(graph)
+	var blocks := _GraphAlgorithms.get_blocks(graph)
 	blocks.reverse()
 	var walks: Array[Array] = []
 	for block in blocks:
@@ -70,13 +70,13 @@ func _incident_face(walks: Array[Array], joint: Variant) -> int:
 ## Incremental planar embedding of a biconnected block. Each unembedded
 ## component (or chord) must fit on a face containing all its attachments.
 func _embed(edges: Array) -> Array[Array]:
-	var remaining := UndirectedAdjacencyListGraph.new()
-	for edge: EdgarEdge in edges:
+	var remaining := _UndirectedAdjacencyListGraph.new()
+	for edge: _EdgarEdge in edges:
 		remaining.add_vertex(edge.from)
 		remaining.add_vertex(edge.to)
 		if edge != edges[0]:
 			remaining.add_edge(edge.from, edge.to)
-	var cycle := GraphAlgorithms.get_shortest_path(remaining, edges[0].from, edges[0].to)
+	var cycle := _GraphAlgorithms.get_shortest_path(remaining, edges[0].from, edges[0].to)
 	var faces: Array[Array] = [cycle, cycle.duplicate()]
 	faces[1].reverse()
 	var used: Dictionary = {}
@@ -123,14 +123,14 @@ func _embed(edges: Array) -> Array[Array]:
 			return []
 		var path: Array = selected[0].slice(0, 2)
 		if not selected[1].is_empty():
-			var sub := GraphAlgorithms.get_induced_subgraph(remaining, selected[1])
+			var sub := _GraphAlgorithms.get_induced_subgraph(remaining, selected[1])
 			var starts: Array = []
 			for neighbor: Variant in remaining.get_neighbors(path[0]):
 				if sub.has_vertex(neighbor):
 					starts.append(neighbor)
 			for last: Variant in remaining.get_neighbors(path[1]):
 				if sub.has_vertex(last):
-					path = [path[0]] + GraphAlgorithms.get_shortest_path(sub, starts, last) + [path[1]]
+					path = [path[0]] + _GraphAlgorithms.get_shortest_path(sub, starts, last) + [path[1]]
 					break
 		_mark_path(path, placed, used)
 		var face := faces[target]

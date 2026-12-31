@@ -1,6 +1,6 @@
 @abstract
 extends RefCounted
 
-const DoorSocket := preload("door_socket.gd")
+const _DoorSocket := preload("door_socket.gd")
 
-@abstract func is_compatible_with(other: DoorSocket) -> bool
+@abstract func is_compatible_with(other: _DoorSocket) -> bool

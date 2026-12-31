@@ -1,25 +1,25 @@
 extends RefCounted
 
-const BagOfEdgesGraph := preload("bag_of_edges_graph.gd")
-const EdgarEdge := preload("edge.gd")
-const UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
+const _BagOfEdgesGraph := preload("bag_of_edges_graph.gd")
+const _EdgarEdge := preload("edge.gd")
+const _UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
 
 ## Input vertices use original IDs. Queries on the graph use dense aliases.
 var vertices: Array:
 	get: return _graph.vertices
-var edges: Array[EdgarEdge]:
+var edges: Array[_EdgarEdge]:
 	get: return _graph.edges
 var vertices_count: int:
 	get: return _graph.vertices_count
 var is_directed: bool:
 	get: return _graph.is_directed
 
-var _graph: UndirectedAdjacencyListGraph
+var _graph: _UndirectedAdjacencyListGraph
 var _aliases: Dictionary[Variant, int] = {}
 var _original: Array = []
 
-func _init(source: UndirectedAdjacencyListGraph = null) -> void:
-	_graph = BagOfEdgesGraph.new() if source and source.is_directed else UndirectedAdjacencyListGraph.new()
+func _init(source: _UndirectedAdjacencyListGraph = null) -> void:
+	_graph = _BagOfEdgesGraph.new() if source and source.is_directed else _UndirectedAdjacencyListGraph.new()
 	if source:
 		for vertex: Variant in source.vertices:
 			add_vertex(vertex)

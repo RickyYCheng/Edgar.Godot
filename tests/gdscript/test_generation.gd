@@ -229,7 +229,7 @@ func test_fixed(check: Callable) -> void:
 	solver = F.generator(level)
 	solver.config.early_stop_if_iterations_exceeded = 30
 	solver.on_simulated_annealing_event.connect(func(event: SimulatedAnnealingEventArgs) -> void: events.append(event.type))
-	check.call(not solver.generate_layout() and solver.error.contains("Iteration") and events.has(SimulatedAnnealingEventArgs.Type.STAGE_TWO_FAILURE), "Stage two rejects a blocked corridor")
+	check.call(not solver.generate_layout() and solver.error.contains("Iteration") and events.has(SimulatedAnnealingEventArgs._Type.STAGE_TWO_FAILURE), "Stage two rejects a blocked corridor")
 
 func test_repeat(check: Callable) -> void:
 	var a := F.template(6,6,[0,1])
@@ -319,7 +319,7 @@ func test_stopping(check: Callable) -> void:
 	var events: Array[int] = []
 	solver.on_simulated_annealing_event.connect(func(event: SimulatedAnnealingEventArgs) -> void: events.append(event.type))
 	solver.config.annealing_config_provider = SimulatedAnnealingConfigProvider.new(SimulatedAnnealingConfig.new(2,3,6,1))
-	check.call(not solver.generate_layout() and solver.iterations_count == 16 and events.has(SimulatedAnnealingEventArgs.Type.OUT_OF_ITERATIONS), "Impossible cycle exhausts schedules and restarts")
+	check.call(not solver.generate_layout() and solver.iterations_count == 16 and events.has(SimulatedAnnealingEventArgs._Type.OUT_OF_ITERATIONS), "Impossible cycle exhausts schedules and restarts")
 
 func test_chains(check: Callable) -> void:
 	var level := F.simple()
@@ -421,7 +421,7 @@ func test_intersection_scoring(check: Callable) -> void:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 12
 			var controller := EdgarLayoutController.new(data, GraphBasedGeneratorConfig.new(), rng)
-			var p := EdgarLayoutController.Placement.new()
+			var p := EdgarLayoutController._Placement.new()
 			controller.advance_placement(p, layout, 0, false)
 			var same := not p.positions.is_empty() and p.satisfied.size() == (2 if x == 8 else 0)
 			for position in p.positions:

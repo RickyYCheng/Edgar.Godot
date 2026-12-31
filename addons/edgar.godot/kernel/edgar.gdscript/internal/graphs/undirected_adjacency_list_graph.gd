@@ -1,13 +1,13 @@
 extends RefCounted
 
-const EdgarEdge := preload("edge.gd")
+const _EdgarEdge := preload("edge.gd")
 
 var is_directed := false
 var vertices: Array:
 	get: return _adjacency.keys()
 var vertices_count: int:
 	get: return _adjacency.size()
-var edges: Array[EdgarEdge] = []
+var edges: Array[_EdgarEdge] = []
 var _adjacency: Dictionary[Variant, Array] = {}
 var _outgoing: Dictionary[Variant, Dictionary] = {}
 
@@ -31,7 +31,7 @@ func add_vertices_range(start: int, count: int) -> bool:
 func add_edge(from: Variant, to: Variant) -> bool:
 	if not has_vertex(from) or not has_vertex(to) or is_same(from, to) or has_edge(from, to):
 		return false
-	edges.append(EdgarEdge.new(from, to))
+	edges.append(_EdgarEdge.new(from, to))
 	_outgoing[from][to] = true
 	if not _adjacency[from].has(to):
 		_adjacency[from].append(to)

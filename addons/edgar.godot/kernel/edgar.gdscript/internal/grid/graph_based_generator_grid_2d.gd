@@ -1,30 +1,30 @@
 extends RefCounted
 
-const BasicLayoutConverterGrid2D := preload("../solver/basic_layout_converter_grid_2d.gd")
-const EdgarChain := preload("../solver/chain.gd")
-const EdgarLayoutController := preload("../solver/layout_controller.gd")
-const GraphBasedGeneratorConfig := preload("../solver/graph_based_generator_config.gd")
-const LayoutGrid2D := preload("layout_grid_2d.gd")
-const LevelDescriptionGrid2D := preload("level_description_grid_2d.gd")
-const LevelGeometryData := preload("../solver/level_geometry_data.gd")
-const SimulatedAnnealingEventArgs := preload("../solver/simulated_annealing_event_args.gd")
+const _BasicLayoutConverterGrid2D := preload("../solver/basic_layout_converter_grid_2d.gd")
+const _EdgarChain := preload("../solver/chain.gd")
+const _EdgarLayoutController := preload("../solver/layout_controller.gd")
+const _GraphBasedGeneratorConfig := preload("../solver/graph_based_generator_config.gd")
+const _LayoutGrid2D := preload("layout_grid_2d.gd")
+const _LevelDescriptionGrid2D := preload("level_description_grid_2d.gd")
+const _LevelGeometryData := preload("../solver/level_geometry_data.gd")
+const _SimulatedAnnealingEventArgs := preload("../solver/simulated_annealing_event_args.gd")
 
-signal on_perturbed(layout: LayoutGrid2D)
-signal on_partial_valid(layout: LayoutGrid2D)
-signal on_valid(layout: LayoutGrid2D)
-signal on_simulated_annealing_event(event: SimulatedAnnealingEventArgs)
+signal on_perturbed(layout: _LayoutGrid2D)
+signal on_partial_valid(layout: _LayoutGrid2D)
+signal on_valid(layout: _LayoutGrid2D)
+signal on_simulated_annealing_event(event: _SimulatedAnnealingEventArgs)
 
 const _ChainSearch := preload("../solver/chain_search.gd")
 
 var time_total := 0
 var iterations_count := 0
 var error := ""
-var config: GraphBasedGeneratorConfig
-var _level: LevelDescriptionGrid2D
-var _data: LevelGeometryData
-var _chains: Array[EdgarChain]
-var _controller: EdgarLayoutController
-var _converter: BasicLayoutConverterGrid2D
+var config: _GraphBasedGeneratorConfig
+var _level: _LevelDescriptionGrid2D
+var _data: _LevelGeometryData
+var _chains: Array[_EdgarChain]
+var _controller: _EdgarLayoutController
+var _converter: _BasicLayoutConverterGrid2D
 var _rng := RandomNumberGenerator.new()
 var _token: Callable
 var _running := false
@@ -36,15 +36,15 @@ var _slice_start := 0
 var _deadline := 0
 var _remaining := 0
 var _path: Array[_ChainSearch] = []
-var _validation: EdgarLayoutController._EnergyScan
-var _build: BasicLayoutConverterGrid2D._Build
+var _validation: _EdgarLayoutController._EnergyScan
+var _build: _BasicLayoutConverterGrid2D._Build
 var _build_rng_state: int
-var _valid_snapshot: LayoutGrid2D
-var _result: LayoutGrid2D
+var _valid_snapshot: _LayoutGrid2D
+var _result: _LayoutGrid2D
 
-func _init(level_description: LevelDescriptionGrid2D, generator_config: GraphBasedGeneratorConfig = null) -> void:
+func _init(level_description: _LevelDescriptionGrid2D, generator_config: _GraphBasedGeneratorConfig = null) -> void:
 	_level = level_description
-	config = generator_config if generator_config else GraphBasedGeneratorConfig.new()
+	config = generator_config if generator_config else _GraphBasedGeneratorConfig.new()
 
 func inject_random_generator(random: RandomNumberGenerator) -> void:
 	if not _running and random:
@@ -62,7 +62,7 @@ func set_cancellation_token(token: Callable) -> bool:
 func _early_stop_enabled() -> bool:
 	return config.early_stop_if_iterations_exceeded >= 0 or config.early_stop_if_time_exceeded >= 0
 
-func generate_layout() -> LayoutGrid2D:
+func generate_layout() -> _LayoutGrid2D:
 	if not begin_generation():
 		return null
 	var report := step(0x7fffffff, 0)
@@ -129,7 +129,7 @@ func step(max_iterations: int = 64, max_milliseconds: int = 2) -> Dictionary:
 		_release()
 	return report
 
-func _report(status: String, done: bool, layout: LayoutGrid2D = null, message := "") -> Dictionary:
+func _report(status: String, done: bool, layout: _LayoutGrid2D = null, message := "") -> Dictionary:
 	var report := {"done": done, "status": status, "iterations": iterations_count, "elapsed_ms": time_total, "layout": layout}
 	if not message.is_empty():
 		report.error = message
@@ -175,14 +175,14 @@ func _advance() -> void:
 		_push(_data.fixed)
 	var frame := _path.back() as _ChainSearch
 	match frame.advance():
-		_ChainSearch.Result.FOUND:
+		_ChainSearch._Result.FOUND:
 			if _stopped():
 				return
 			if _path.size() == _chains.size():
 				_finish(frame.result)
 			else:
 				_push(frame.result)
-		_ChainSearch.Result.EXHAUSTED:
+		_ChainSearch._Result.EXHAUSTED:
 			_path.pop_back()
 
 func _push(initial: Dictionary) -> void:
@@ -236,7 +236,7 @@ func _convert_next() -> void:
 	_status = "success"
 
 ## Observers receive independent objects without advancing the search RNG.
-func _snapshot(layout: Dictionary, doors: bool) -> LayoutGrid2D:
+func _snapshot(layout: Dictionary, doors: bool) -> _LayoutGrid2D:
 	var state := _rng.state
 	var snapshot := _converter.convert(layout, doors)
 	_rng.state = state
@@ -254,9 +254,9 @@ func _partial(layout: Dictionary) -> void:
 	if on_partial_valid.has_connections():
 		on_partial_valid.emit(_snapshot(layout, true))
 
-func _event(kind: SimulatedAnnealingEventArgs.Type, chain: EdgarChain, iterations: int, previous: int, generated: int) -> void:
+func _event(kind: _SimulatedAnnealingEventArgs._Type, chain: _EdgarChain, iterations: int, previous: int, generated: int) -> void:
 	if _status == "running" and on_simulated_annealing_event.has_connections():
-		on_simulated_annealing_event.emit(SimulatedAnnealingEventArgs.new(kind, chain.number, iterations, previous, generated))
+		on_simulated_annealing_event.emit(_SimulatedAnnealingEventArgs.new(kind, chain.number, iterations, previous, generated))
 
 func _setup() -> String:
 	if not _data:
@@ -264,7 +264,7 @@ func _setup() -> String:
 			return "Cancellation and early stopping cannot be combined."
 		if not config.annealing_config_provider or config.simulated_annealing_max_branching < 1:
 			return "Invalid annealing settings."
-		_data = LevelGeometryData.new(_level, true)
+		_data = _LevelGeometryData.new(_level, true)
 		return _data.error
 	if not _data.prepare_next():
 		return ""
@@ -278,10 +278,10 @@ func _setup() -> String:
 		if not annealing_config or annealing_config.cycles < 1 or annealing_config.trials_per_cycle < 1 \
 				or annealing_config.max_iterations_without_success < 0 or annealing_config.max_stage_two_failures < 0:
 			return "Invalid or missing annealing settings for chain %d." % chain.number
-	_controller = EdgarLayoutController.new(_data, config, _rng)
-	_converter = BasicLayoutConverterGrid2D.new(_data, _rng)
+	_controller = _EdgarLayoutController.new(_data, config, _rng)
+	_converter = _BasicLayoutConverterGrid2D.new(_data, _rng)
 	_validation = _controller._start_scan(_data.fixed)
 	return _data.spaces.error
 
-func _make_chains() -> Array[EdgarChain]:
+func _make_chains() -> Array[_EdgarChain]:
 	return _data.get_chains(config)

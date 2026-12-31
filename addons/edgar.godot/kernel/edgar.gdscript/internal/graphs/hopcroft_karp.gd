@@ -1,22 +1,22 @@
 extends RefCounted
 
-const BipartiteCheck := preload("bipartite_check.gd")
-const EdgarEdge := preload("edge.gd")
-const UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
+const _BipartiteCheck := preload("bipartite_check.gd")
+const _EdgarEdge := preload("edge.gd")
+const _UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
 
-var _graph: UndirectedAdjacencyListGraph
+var _graph: _UndirectedAdjacencyListGraph
 var _left: Array
 var _mate: Dictionary = {}
 var _depth: Dictionary[Variant, int] = {}
 var _distance: int
 
-func get_maximum_matching(graph: UndirectedAdjacencyListGraph) -> Array[EdgarEdge]:
-	var check := BipartiteCheck.new()
+func get_maximum_matching(graph: _UndirectedAdjacencyListGraph) -> Array[_EdgarEdge]:
+	var check := _BipartiteCheck.new()
 	if not check.is_bipartite(graph):
 		return []
 	return match_from(graph, check.parts[0])
 
-func match_from(graph: UndirectedAdjacencyListGraph, left: Array) -> Array[EdgarEdge]:
+func match_from(graph: _UndirectedAdjacencyListGraph, left: Array) -> Array[_EdgarEdge]:
 	_graph = graph
 	_left = left
 	_mate.clear()
@@ -24,10 +24,10 @@ func match_from(graph: UndirectedAdjacencyListGraph, left: Array) -> Array[Edgar
 		for u: Variant in left:
 			if not _mate.has(u):
 				_augment(u)
-	var result: Array[EdgarEdge] = []
+	var result: Array[_EdgarEdge] = []
 	for u: Variant in left:
 		if _mate.has(u):
-			result.append(EdgarEdge.new(u, _mate[u]))
+			result.append(_EdgarEdge.new(u, _mate[u]))
 	return result
 
 func _layers() -> bool:

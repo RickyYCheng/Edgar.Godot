@@ -1,10 +1,10 @@
 extends RefCounted
 
-const BagOfEdgesGraph := preload("bag_of_edges_graph.gd")
-const EdgarEdge := preload("edge.gd")
-const UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
+const _BagOfEdgesGraph := preload("bag_of_edges_graph.gd")
+const _EdgarEdge := preload("edge.gd")
+const _UndirectedAdjacencyListGraph := preload("undirected_adjacency_list_graph.gd")
 
-static func order_nodes_by_dfs_distance(graph: UndirectedAdjacencyListGraph, starts: Array, nodes: Variant = null) -> Array:
+static func order_nodes_by_dfs_distance(graph: _UndirectedAdjacencyListGraph, starts: Array, nodes: Variant = null) -> Array:
 	var remaining := {}
 	for id: Variant in (graph.vertices if nodes == null else nodes):
 		remaining[id] = true
@@ -19,8 +19,8 @@ static func order_nodes_by_dfs_distance(graph: UndirectedAdjacencyListGraph, sta
 		i += 1
 	return result
 
-static func get_induced_subgraph(graph: UndirectedAdjacencyListGraph, nodes: Array) -> UndirectedAdjacencyListGraph:
-	var result := BagOfEdgesGraph.new() if graph.is_directed else UndirectedAdjacencyListGraph.new()
+static func get_induced_subgraph(graph: _UndirectedAdjacencyListGraph, nodes: Array) -> _UndirectedAdjacencyListGraph:
+	var result := _BagOfEdgesGraph.new() if graph.is_directed else _UndirectedAdjacencyListGraph.new()
 	for node: Variant in nodes:
 		if graph.has_vertex(node):
 			result.add_vertex(node)
@@ -29,7 +29,7 @@ static func get_induced_subgraph(graph: UndirectedAdjacencyListGraph, nodes: Arr
 			result.add_edge(edge.from, edge.to)
 	return result
 
-static func get_shortest_path(graph: UndirectedAdjacencyListGraph, start: Variant, goal: Variant) -> Array:
+static func get_shortest_path(graph: _UndirectedAdjacencyListGraph, start: Variant, goal: Variant) -> Array:
 	var queue: Array = start.duplicate() if start is Array else [start]
 	var previous: Dictionary = {}
 	for id: Variant in queue:
@@ -51,7 +51,7 @@ static func get_shortest_path(graph: UndirectedAdjacencyListGraph, start: Varian
 	result.reverse()
 	return result
 
-static func get_shortest_multi_path(graph: UndirectedAdjacencyListGraph, starts: Array) -> Array:
+static func get_shortest_multi_path(graph: _UndirectedAdjacencyListGraph, starts: Array) -> Array:
 	if starts.is_empty() or starts.size() > 3:
 		return []
 	if starts.size() == 1:
@@ -72,8 +72,8 @@ static func get_shortest_multi_path(graph: UndirectedAdjacencyListGraph, starts:
 			best = joint
 	return best
 
-static func find_bridges(graph: UndirectedAdjacencyListGraph) -> Array[EdgarEdge]:
-	var result: Array[EdgarEdge] = []
+static func find_bridges(graph: _UndirectedAdjacencyListGraph) -> Array[_EdgarEdge]:
+	var result: Array[_EdgarEdge] = []
 	for block in get_blocks(graph):
 		if block.size() == 1:
 			result.append(block[0])
@@ -82,10 +82,10 @@ static func find_bridges(graph: UndirectedAdjacencyListGraph) -> Array[EdgarEdge
 class _Visit:
 	var node: Variant
 	var neighbors: Array
-	var entering: EdgarEdge
+	var entering: _EdgarEdge
 	var next := 0
 
-	func _init(graph: UndirectedAdjacencyListGraph, id: Variant, edge: EdgarEdge = null) -> void:
+	func _init(graph: _UndirectedAdjacencyListGraph, id: Variant, edge: _EdgarEdge = null) -> void:
 		node = id
 		neighbors = graph.get_neighbors(id)
 		entering = edge
@@ -93,11 +93,11 @@ class _Visit:
 
 ## DFS postorder. The last edge of each block is its entering tree edge.
 ## Keep the active path on the heap for levels deeper than the script call stack.
-static func get_blocks(graph: UndirectedAdjacencyListGraph) -> Array[Array]:
+static func get_blocks(graph: _UndirectedAdjacencyListGraph) -> Array[Array]:
 	var blocks: Array[Array] = []
 	var order: Dictionary[Variant, int] = {}
 	var low: Dictionary[Variant, int] = {}
-	var edges: Array[EdgarEdge] = []
+	var edges: Array[_EdgarEdge] = []
 	var path: Array[_Visit] = []
 	for root: Variant in graph.vertices:
 		if order.has(root):
@@ -116,11 +116,11 @@ static func get_blocks(graph: UndirectedAdjacencyListGraph) -> Array[Array]:
 				if not order.has(next):
 					order[next] = order.size()
 					low[next] = order[next]
-					var edge := EdgarEdge.new(node, next)
+					var edge := _EdgarEdge.new(node, next)
 					edges.append(edge)
 					path.append(_Visit.new(graph, next, edge))
 				elif order[next] < order[node]:
-					edges.append(EdgarEdge.new(node, next))
+					edges.append(_EdgarEdge.new(node, next))
 					low[node] = mini(low[node], order[next])
 				continue
 			path.pop_back()
@@ -129,7 +129,7 @@ static func get_blocks(graph: UndirectedAdjacencyListGraph) -> Array[Array]:
 			var parent: Variant = frame.entering.from
 			low[parent] = mini(low[parent], low[node])
 			if low[node] >= order[parent]:
-				var block: Array[EdgarEdge] = []
+				var block: Array[_EdgarEdge] = []
 				while edges.back() != frame.entering:
 					block.append(edges.pop_back())
 				block.append(edges.pop_back())

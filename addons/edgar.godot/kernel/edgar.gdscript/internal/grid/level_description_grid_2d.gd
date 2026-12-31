@@ -1,23 +1,23 @@
 extends RefCounted
 
-const BagOfEdgesGraph := preload("../graphs/bag_of_edges_graph.gd")
-const FixedConfigurationConstraint := preload("fixed_configuration_constraint.gd")
-const RoomDescriptionGrid2D := preload("room_description_grid_2d.gd")
-const RoomTemplateRepeatMode := preload("room_template_repeat_mode.gd")
-const UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
+const _BagOfEdgesGraph := preload("../graphs/bag_of_edges_graph.gd")
+const _FixedConfigurationConstraint := preload("fixed_configuration_constraint.gd")
+const _RoomDescriptionGrid2D := preload("room_description_grid_2d.gd")
+const _RoomTemplateRepeatMode := preload("room_template_repeat_mode.gd")
+const _UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
 
 var name := ""
 var minimum_room_distance := 0
 var clusters: Array[Array] = []
-var constraints: Array[FixedConfigurationConstraint] = []
-var room_template_repeat_mode_default := RoomTemplateRepeatMode.NO_REPEAT
-var room_template_repeat_mode_override := RoomTemplateRepeatMode.INHERIT
+var constraints: Array[_FixedConfigurationConstraint] = []
+var room_template_repeat_mode_default := _RoomTemplateRepeatMode.NO_REPEAT
+var room_template_repeat_mode_override := _RoomTemplateRepeatMode.INHERIT
 var error := ""
 
-var _rooms: Dictionary[Variant, RoomDescriptionGrid2D] = {}
-var _graph := UndirectedAdjacencyListGraph.new()
+var _rooms: Dictionary[Variant, _RoomDescriptionGrid2D] = {}
+var _graph := _UndirectedAdjacencyListGraph.new()
 
-func add_room(room: Variant, description: RoomDescriptionGrid2D) -> bool:
+func add_room(room: Variant, description: _RoomDescriptionGrid2D) -> bool:
 	if description == null or description.room_templates.is_empty() or not _graph.add_vertex(room):
 		error = "Missing templates, null or duplicate room: %s" % [room]
 		return false
@@ -32,15 +32,15 @@ func add_connection(room1: Variant, room2: Variant) -> bool:
 	error = ""
 	return true
 
-func get_room_description(room: Variant) -> RoomDescriptionGrid2D:
+func get_room_description(room: Variant) -> _RoomDescriptionGrid2D:
 	return _rooms.get(room)
 
-func get_graph_without_corridors() -> UndirectedAdjacencyListGraph:
+func get_graph_without_corridors() -> _UndirectedAdjacencyListGraph:
 	return get_graph(true)
 
-func get_graph(without_corridors: bool = false, directed: bool = false) -> UndirectedAdjacencyListGraph:
+func get_graph(without_corridors: bool = false, directed: bool = false) -> _UndirectedAdjacencyListGraph:
 	error = ""
-	var graph := BagOfEdgesGraph.new() if directed else UndirectedAdjacencyListGraph.new()
+	var graph := _BagOfEdgesGraph.new() if directed else _UndirectedAdjacencyListGraph.new()
 	for id: Variant in _rooms:
 		if not without_corridors or not _rooms[id].is_corridor:
 			graph.add_vertex(id)

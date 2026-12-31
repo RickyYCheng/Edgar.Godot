@@ -1,23 +1,23 @@
 extends RefCounted
 
-const DoorLineGrid2D := preload("door_line_grid_2d.gd")
-const OrthogonalLineGrid2D := preload("../geometry/orthogonal_line_grid_2d.gd")
-const TransformationGrid2D := preload("../geometry/transformation_grid_2d.gd")
+const _DoorLineGrid2D := preload("door_line_grid_2d.gd")
+const _OrthogonalLineGrid2D := preload("../geometry/orthogonal_line_grid_2d.gd")
+const _TransformationGrid2D := preload("../geometry/transformation_grid_2d.gd")
 
-static func transform_door_line(door: DoorLineGrid2D, operation: int) -> DoorLineGrid2D:
+static func transform_door_line(door: _DoorLineGrid2D, operation: int) -> _DoorLineGrid2D:
 	var line := door.line
-	var step := TransformationGrid2D.transform(line.get_direction_vector(), operation)
-	var a := TransformationGrid2D.transform(line.from, operation)
-	var b := TransformationGrid2D.transform(line.to, operation)
-	if operation >= TransformationGrid2D.MIRROR_X:
+	var step := _TransformationGrid2D.transform(line.get_direction_vector(), operation)
+	var a := _TransformationGrid2D.transform(line.from, operation)
+	var b := _TransformationGrid2D.transform(line.to, operation)
+	if operation >= _TransformationGrid2D.MIRROR_X:
 		a = b + step * door.length
 		step = -step
 		b = a + step * line.length
-	var transformed := OrthogonalLineGrid2D.new(a, b, OrthogonalLineGrid2D.STEPS.find(step))
-	return DoorLineGrid2D.new(transformed, door.length, door.door_socket, door.type)
+	var transformed := _OrthogonalLineGrid2D.new(a, b, _OrthogonalLineGrid2D.STEPS.find(step))
+	return _DoorLineGrid2D.new(transformed, door.length, door.door_socket, door.type)
 
-static func merge_door_lines(lines: Array[DoorLineGrid2D]) -> Array[DoorLineGrid2D]:
-	var result: Array[DoorLineGrid2D] = []
+static func merge_door_lines(lines: Array[_DoorLineGrid2D]) -> Array[_DoorLineGrid2D]:
+	var result: Array[_DoorLineGrid2D] = []
 	for original in lines:
 		var door := original
 		var step := door.line.get_direction_vector()
@@ -27,19 +27,19 @@ static func merge_door_lines(lines: Array[DoorLineGrid2D]) -> Array[DoorLineGrid
 				continue
 			if other.line.get_direction_vector() != step:
 				continue
-			var joint: OrthogonalLineGrid2D
+			var joint: _OrthogonalLineGrid2D
 			if other.line.to + step == door.line.from:
-				joint = OrthogonalLineGrid2D.new(other.line.from, door.line.to)
+				joint = _OrthogonalLineGrid2D.new(other.line.from, door.line.to)
 			elif door.line.to + step == other.line.from:
-				joint = OrthogonalLineGrid2D.new(door.line.from, other.line.to)
+				joint = _OrthogonalLineGrid2D.new(door.line.from, other.line.to)
 			else:
 				continue
 			result.remove_at(i)
-			door = DoorLineGrid2D.new(joint, door.length, door.door_socket, door.type)
+			door = _DoorLineGrid2D.new(joint, door.length, door.door_socket, door.type)
 		result.append(door)
 	return result
 
-static func equivalent(first: Array[DoorLineGrid2D], second: Array[DoorLineGrid2D]) -> bool:
+static func equivalent(first: Array[_DoorLineGrid2D], second: Array[_DoorLineGrid2D]) -> bool:
 	if first.size() != second.size():
 		return false
 	var remaining := second.duplicate()

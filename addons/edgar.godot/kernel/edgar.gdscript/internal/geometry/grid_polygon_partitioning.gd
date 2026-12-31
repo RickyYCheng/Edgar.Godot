@@ -1,13 +1,13 @@
 extends RefCounted
 
-const HopcroftKarp := preload("../graphs/hopcroft_karp.gd")
-const OrthogonalLineGrid2D := preload("orthogonal_line_grid_2d.gd")
-const RectangleGrid2D := preload("rectangle_grid_2d.gd")
-const UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
+const _HopcroftKarp := preload("../graphs/hopcroft_karp.gd")
+const _OrthogonalLineGrid2D := preload("orthogonal_line_grid_2d.gd")
+const _RectangleGrid2D := preload("rectangle_grid_2d.gd")
+const _UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
 
 ## Resolve as many pairs of reflex vertices as possible with noncrossing
 ## diagonals, then extend each remaining horizontal ray to the first wall.
-static func get_partitions(points: Array[Vector2i], outline: Array[OrthogonalLineGrid2D]) -> Array[RectangleGrid2D]:
+static func get_partitions(points: Array[Vector2i], outline: Array[_OrthogonalLineGrid2D]) -> Array[_RectangleGrid2D]:
 	var reflex: Dictionary[Vector2i, Vector2i] = {}
 	var xs: Array[int] = []
 	for i in points.size():
@@ -19,15 +19,15 @@ static func get_partitions(points: Array[Vector2i], outline: Array[OrthogonalLin
 		if incoming.x * outgoing.y > incoming.y * outgoing.x:
 			reflex[p] = incoming - outgoing
 	xs.sort()
-	var horizontal: Array[OrthogonalLineGrid2D] = []
-	var vertical: Array[OrthogonalLineGrid2D] = []
+	var horizontal: Array[_OrthogonalLineGrid2D] = []
+	var vertical: Array[_OrthogonalLineGrid2D] = []
 	for p: Vector2i in reflex:
 		for axis: Vector2i in [Vector2i.RIGHT, Vector2i(0, 1)]:
 			if reflex[p] * axis != axis:
 				continue
 			var end := _ray(p, axis, outline)
 			if reflex.has(end) and reflex[end] * axis == -axis:
-				var diagonal := OrthogonalLineGrid2D.new(p, end)
+				var diagonal := _OrthogonalLineGrid2D.new(p, end)
 				if axis.x:
 					horizontal.append(diagonal)
 				else:
@@ -37,10 +37,10 @@ static func get_partitions(points: Array[Vector2i], outline: Array[OrthogonalLin
 		for j in vertical.size():
 			if horizontal[i].intersection(vertical[j]):
 				conflicts.append(Vector2i(i, j + horizontal.size()))
-	var cuts: Array[OrthogonalLineGrid2D] = []
-	var walls: Array[OrthogonalLineGrid2D] = []
+	var cuts: Array[_OrthogonalLineGrid2D] = []
+	var walls: Array[_OrthogonalLineGrid2D] = []
 	for index in bipartite_independent_set(horizontal.size(), vertical.size(), conflicts):
-		var diagonal: OrthogonalLineGrid2D
+		var diagonal: _OrthogonalLineGrid2D
 		if index < horizontal.size():
 			diagonal = horizontal[index]
 			cuts.append(diagonal)
@@ -51,10 +51,10 @@ static func get_partitions(points: Array[Vector2i], outline: Array[OrthogonalLin
 		reflex.erase(diagonal.to)
 	for p: Vector2i in reflex:
 		var end := _ray(p, Vector2i(reflex[p].x, 0), outline + walls)
-		cuts.append(OrthogonalLineGrid2D.new(p, end))
+		cuts.append(_OrthogonalLineGrid2D.new(p, end))
 	return _slabs(xs, outline, walls, cuts)
 
-static func _ray(p: Vector2i, step: Vector2i, barriers: Array[OrthogonalLineGrid2D]) -> Vector2i:
+static func _ray(p: Vector2i, step: Vector2i, barriers: Array[_OrthogonalLineGrid2D]) -> Vector2i:
 	var best := 9223372036854775807
 	for edge in barriers:
 		var point := Vector2i(edge.from.x, p.y) if step.x else Vector2i(p.x, edge.from.y)
@@ -63,10 +63,10 @@ static func _ray(p: Vector2i, step: Vector2i, barriers: Array[OrthogonalLineGrid
 			best = length
 	return p + best * step
 
-static func _slabs(xs: Array[int], outline: Array[OrthogonalLineGrid2D],
-		walls: Array[OrthogonalLineGrid2D], cuts: Array[OrthogonalLineGrid2D]) -> Array[RectangleGrid2D]:
-	var active: Dictionary[Vector2i, RectangleGrid2D] = {}
-	var result: Array[RectangleGrid2D] = []
+static func _slabs(xs: Array[int], outline: Array[_OrthogonalLineGrid2D],
+		walls: Array[_OrthogonalLineGrid2D], cuts: Array[_OrthogonalLineGrid2D]) -> Array[_RectangleGrid2D]:
+	var active: Dictionary[Vector2i, _RectangleGrid2D] = {}
+	var result: Array[_RectangleGrid2D] = []
 	for i in range(1, xs.size()):
 		var ys: Array[int] = []
 		for edge in outline:
@@ -87,7 +87,7 @@ static func _slabs(xs: Array[int], outline: Array[OrthogonalLineGrid2D],
 			if not blocked and active.has(span) and active[span].b.x == xs[i - 1]:
 				active[span].b.x = xs[i]
 			else:
-				active[span] = RectangleGrid2D.new(Vector2i(xs[i - 1], span.x), Vector2i(xs[i], span.y))
+				active[span] = _RectangleGrid2D.new(Vector2i(xs[i - 1], span.x), Vector2i(xs[i], span.y))
 				result.append(active[span])
 	return result
 
@@ -100,12 +100,12 @@ static func bipartite_independent_set(left: int, right: int, edges: Array[Vector
 	return result
 
 static func bipartite_vertex_cover(left: int, right: int, edges: Array[Vector2i]) -> Array[Array]:
-	var graph := UndirectedAdjacencyListGraph.new()
+	var graph := _UndirectedAdjacencyListGraph.new()
 	for i in left + right:
 		graph.add_vertex(i)
 	for edge in edges:
 		graph.add_edge(edge.x, edge.y)
-	var matches := HopcroftKarp.new().match_from(graph, range(left))
+	var matches := _HopcroftKarp.new().match_from(graph, range(left))
 	var mate: Dictionary[int, int] = {}
 	for edge in matches:
 		mate[edge.from] = edge.to
