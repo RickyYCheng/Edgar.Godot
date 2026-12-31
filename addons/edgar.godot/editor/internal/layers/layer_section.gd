@@ -41,7 +41,7 @@ func _ready() -> void:
 	# Cancel must not take focus and submit the edit before its click arrives.
 	cancel_button.pressed.connect(_cancel_rename)
 	rename_edit.text_submitted.connect(_on_rename_submitted)
-	rename_edit.focus_exited.connect(_on_rename_focus_exited)
+	rename_edit.focus_exited.connect(finish_rename)
 	rename_edit.gui_input.connect(_on_rename_input)
 	rename_edit.minimum_size_changed.connect(_size_header)
 	collapse_button.minimum_size_changed.connect(_size_header)
@@ -142,7 +142,12 @@ func _on_rename_submitted(new_text: String) -> void:
 		rename_pressed.emit(layer_index, text)
 
 
-func _on_rename_focus_exited() -> void:
+func has_pending_rename() -> bool:
+	var text := rename_edit.text.strip_edges()
+	return _renaming and not text.is_empty() and text != collapse_button.text
+
+
+func finish_rename() -> void:
 	if _renaming:
 		_on_rename_submitted(rename_edit.text)
 

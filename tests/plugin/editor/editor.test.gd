@@ -60,6 +60,14 @@ func test_project_colors_update_inherited_values_and_preserve_local_overrides() 
 	ProjectSettings.set_setting(path, Color.TEAL)
 	await Vest.get_tree().process_frame
 	expect_equal(door.default_color, Color.TEAL)
+	var root := Vest.get_tree().root
+	root.add_child(door)
+	root.remove_child(door)
+	ProjectSettings.set_setting(path, Color.LIME)
+	await Vest.get_tree().process_frame
+	expect_equal(door.default_color, Color.TEAL)
+	root.add_child(door)
+	expect_equal(door.default_color, Color.LIME)
 	door.default_color = Color.CORAL
 	ProjectSettings.set_setting(path, Color.INDIGO)
 	await Vest.get_tree().process_frame

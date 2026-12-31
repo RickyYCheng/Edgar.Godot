@@ -675,3 +675,62 @@ func test_graph_edits_round_trip_through_layer_removal_undo_and_reopen() -> void
 	expect_equal(stored.custom, 42.0)
 	view.graph_resource = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_pending_layer_rename_belongs_only_to_the_graph_being_left() -> void:
+	var main := MAIN.instantiate()
+	_viewport.add_child(main)
+	var original := _level()
+	var replacement := _level()
+	main.open_resource(original)
+	await _wait()
+	var first: Node = main.layers_panel.layers_vbox.get_child(0)
+	first.rename_button.pressed.emit()
+	first.rename_edit.text = "Old graph only"
+	expect_not(main.unsaved_status().is_empty())
+	main.open_resource(replacement)
+	_viewport.gui_release_focus()
+	await _wait()
+	expect_equal(original.layer_names[0], "Old graph only")
+	expect_equal(replacement.layer_names[0], "Rooms")
+	expect_not(main.graph_view.document.history.has_undo())
+	expect_not(main.layers_panel.layers_vbox.get_child(0).rename_edit.visible)
+
+
+func test_detached_view_pauses_graph_subscriptions_and_reconciles_on_return() -> void:
+	var resource := _level()
+	var view := _open(resource)
+	var document := view.document
+	var source: WeakRef = weakref(resource)
+	var history: WeakRef = weakref(document.history)
+	_viewport.remove_child(view)
+	expect_not(resource.changed.has_connections())
+	expect_not(document.history.version_changed.has_connections())
+	expect_not(Vest.get_tree().process_frame.is_connected(view.frame_graph))
+	resource.minimum_room_distance = 7
+	expect_not(document.history.has_undo())
+	_viewport.add_child(view)
+	expect_equal(view.document, document)
+	expect_equal(document.data.minimum_room_distance, 7)
+	expect(document.history.has_undo())
+	view.undo()
+	expect_equal(document.data.minimum_room_distance, 0)
+	view.free()
+	document = null
+	resource = null
+	expect_equal(history.get_ref(), null)
+	expect_equal(source.get_ref(), null)
+
+
+func test_a_graph_assigned_by_an_exit_listener_subscribes_only_after_return() -> void:
+	var view := _open(_level())
+	var next := _level()
+	view.tree_exiting.connect(func(): view.graph_resource = next, CONNECT_ONE_SHOT)
+	_viewport.remove_child(view)
+	expect_equal(view.graph_resource, next)
+	expect_not(next.changed.has_connections())
+	expect_not(view.document.history.version_changed.has_connections())
+	expect_not(Vest.get_tree().process_frame.is_connected(view.frame_graph))
+	_viewport.add_child(view)
+	expect_equal(next.changed.get_connections().size(), 1)
+	expect_equal(view.document.history.version_changed.get_connections().size(), 1)

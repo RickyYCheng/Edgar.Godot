@@ -59,6 +59,12 @@ func _check_template(create: bool) -> void:
 	_check(room.get_node_or_null("lnk") != null and room.get_node("lnk").has_method("bake"), "template designer")
 	_check(room.get_meta("anchor", null) == Vector2(8, 6), "saved template anchor")
 	_check(room.get_meta("lnk", {}).get("doors", []).size() == 4, "saved room doors")
+	var anchor := room.get_node("lnk/EdgarAnchor2D") as Marker2D
+	for i in 2:
+		add_child(room)
+		_check(ProjectSettings.settings_changed.is_connected(anchor.queue_redraw), "mounted anchor tracks colors")
+		remove_child(room)
+		_check(not ProjectSettings.settings_changed.is_connected(anchor.queue_redraw), "detached anchor ignores colors")
 	room.free()
 
 

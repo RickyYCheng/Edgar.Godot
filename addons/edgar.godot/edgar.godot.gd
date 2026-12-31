@@ -64,7 +64,10 @@ func _disable_plugin() -> void:
 
 func _exit_tree() -> void:
 	resource_saved.disconnect(_on_resource_saved)
-	EditorInterface.get_resource_filesystem().script_classes_updated.disconnect(_classes_updated)
+	var files := EditorInterface.get_resource_filesystem()
+	files.script_classes_updated.disconnect(_classes_updated)
+	if files.filesystem_changed.is_connected(_ensure_view):
+		files.filesystem_changed.disconnect(_ensure_view)
 	if _bootstrap != null:
 		ResourceLoader.remove_resource_format_loader(_bootstrap)
 		_bootstrap = null
@@ -167,7 +170,7 @@ func _handles(object: Object) -> bool:
 
 func _apply_changes() -> void:
 	if is_instance_valid(_main_view):
-		_main_view.graph_view.finish_edits()
+		_main_view.finish_edits()
 
 
 func _get_unsaved_status(for_scene: String) -> String:
@@ -186,6 +189,7 @@ func _save_external_data() -> void:
 # to apply its changes. Use the same draft and conflict check for both routes.
 func _save_graph(graph: Graph, path: String) -> Error:
 	if is_instance_valid(_main_view) and _main_view.graph_view.graph_resource == graph:
+		_main_view.finish_edits()
 		return _main_view.graph_view.save_from_inspector(path)
 	return GraphFile.write(path, graph.get_edgar_graph_data())
 

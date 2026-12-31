@@ -33,6 +33,18 @@ func _update_theme() -> void:
 	add_layer_button.icon = get_theme_icon("Add", "EditorIcons")
 
 
+func has_pending_rename() -> bool:
+	for section: LayerSection in layers_vbox.get_children():
+		if section.has_pending_rename():
+			return true
+	return false
+
+
+func finish_rename() -> void:
+	for section: LayerSection in layers_vbox.get_children():
+		section.finish_rename()
+
+
 func refresh(layers: Array = [], names: Array = []) -> void:
 	# A file choice belongs to the rows that opened it, even when the
 	# next graph happens to have identical layers.
@@ -50,7 +62,13 @@ func refresh(layers: Array = [], names: Array = []) -> void:
 				var section := layers_vbox.get_child(i) as LayerSection
 				section.set_layer_name(names[i])
 		return
-	for child in layers_vbox.get_children():
+	for child: LayerSection in layers_vbox.get_children():
+		# Losing focus during removal must not rename a replacement row.
+		child.add_pressed.disconnect(_on_add_pressed)
+		child.browse_pressed.disconnect(_on_browse_pressed)
+		child.remove_pressed.disconnect(_on_remove_pressed)
+		child.rename_pressed.disconnect(_on_rename_pressed)
+		child.delete_pressed.disconnect(_on_delete_pressed)
 		layers_vbox.remove_child(child)
 		child.queue_free()
 

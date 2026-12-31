@@ -48,6 +48,7 @@ var open_files: Array[String] = []
 var _active_path := ""
 var _quick_paths: PackedStringArray = []
 var _applying_theme := false
+var _finishing_edits := false
 
 
 func _ready() -> void:
@@ -61,8 +62,16 @@ func _ready() -> void:
 	open_button.get_popup().id_pressed.connect(_on_open_menu_id_pressed)
 	layers_panel.layers_changed.connect(_on_layers_changed)
 	graph_view.settings_changed.connect(_refresh_layers)
+
+
+func _enter_tree() -> void:
 	if Engine.is_editor_hint():
 		EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
+
+
+func _exit_tree() -> void:
+	if Engine.is_editor_hint():
+		EditorInterface.get_resource_filesystem().filesystem_changed.disconnect(_on_filesystem_changed)
 
 
 func _notification(what: int) -> void:
@@ -102,6 +111,8 @@ func _apply_theme() -> void:
 func open_resource(resource: EdgarGraphResource) -> void:
 	if not resource:
 		return
+	if graph_view.graph_resource != resource:
+		finish_edits()
 	graph_view.graph_resource = resource
 	if graph_view.graph_resource != resource:
 		return
@@ -128,8 +139,10 @@ func _update_visibility() -> void:
 
 func _toggle_graph_focus(enabled: bool) -> void:
 	$Margin/MainVBox/Content/SidePanel.visible = not enabled
+	var current := graph_view.document
 	await get_tree().process_frame
-	graph_view.frame_graph()
+	if is_inside_tree() and graph_view.document == current:
+		graph_view.frame_graph()
 
 
 func _refresh_files_list() -> void:
@@ -148,24 +161,35 @@ func _refresh_files_list() -> void:
 func _on_layers_changed(layers: Array, names: Array, deleted: int) -> void:
 	if graph_view.document:
 		graph_view.document.set_layers(layers, names, deleted)
-		graph_view.save_current_graph()
+		if not _finishing_edits:
+			graph_view.save_current_graph()
+
+
+func finish_edits() -> void:
+	# Inspector saves and file switches already own the write. Finish the
+	# focused layer first without entering ResourceSaver a second time.
+	_finishing_edits = true
+	layers_panel.finish_rename()
+	graph_view.finish_edits()
+	_finishing_edits = false
 
 
 func unsaved_status() -> String:
-	if not graph_view.has_pending_edits():
+	if not graph_view.has_pending_edits() and not layers_panel.has_pending_rename():
 		return ""
 	return "Save changes to the Edgar graph %s?" % _active_path
 
 
 func save_all() -> bool:
 	# Inactive graphs have already been saved when switching files.
+	finish_edits()
 	var saved := graph_view.save_current_graph()
 	_refresh_files_list()
 	return saved
 
 
 func recover_draft() -> bool:
-	graph_view.finish_edits()
+	finish_edits()
 	var draft := EdgarGraphResource.from_dictionary(graph_view.document.snapshot(graph_view.graph_resource))
 	if not draft:
 		push_warning("Edgar: cannot recover an invalid graph draft.")
@@ -185,6 +209,7 @@ func _close_files(paths: Array[String]) -> void:
 	var inspecting_current := closing_current and Engine.is_editor_hint() \
 			and EditorInterface.get_inspector().get_edited_object() == graph_view.graph_resource
 	if closing_current:
+		finish_edits()
 		var exists := FileAccess.file_exists(_active_path)
 		if not exists and graph_view.has_pending_edits() and not recover_draft():
 			return

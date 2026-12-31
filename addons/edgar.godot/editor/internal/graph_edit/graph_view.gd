@@ -7,6 +7,7 @@ extends VBoxContainer
 signal canvas_changed
 signal settings_changed
 
+const _SignalBinding := preload("../../../internal/signal_binding.gd")
 const GraphDocument := preload("graph_document.gd")
 const CorridorProjection := preload("corridor_projection.gd")
 const CorridorHandles := preload("corridor_handles.gd")
@@ -40,19 +41,44 @@ var graph_resource: EdgarGraphResource:
 		if is_node_ready():
 			_open_graph()
 
+var _mounted := false
+var _resource_binding := _SignalBinding.new()
+var _history_binding := _SignalBinding.new()
 var _resource: EdgarGraphResource:
 	set(value):
-		if _resource and _resource.changed.is_connected(_on_resource_changed):
-			_resource.changed.disconnect(_on_resource_changed)
+		if _resource == value:
+			return
+		_resource_binding.clear()
 		_resource = value
-		if _resource:
-			_resource.changed.connect(_on_resource_changed)
+		if _resource and _mounted:
+			_resource_binding.watch(_resource.changed, _on_resource_changed)
 
 var _displayed := {}
 var _sessions := {}
 var _expanded := {}
 var _needs_frame := false
 var _selection_pending := false
+
+
+func _enter_tree() -> void:
+	_mounted = true
+	if _resource:
+		_resource_binding.watch(_resource.changed, _on_resource_changed)
+
+
+func _exit_tree() -> void:
+	_mounted = false
+	_resource_binding.clear()
+	_history_binding.clear()
+	_cancel_frame()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_POST_ENTER_TREE and is_node_ready() and document:
+		document.resource_changed(_resource)
+		_history_binding.watch(document.history.version_changed, _on_document_changed)
+		_refresh_document()
+		_frame_when_visible()
 
 
 func _ready() -> void:
@@ -109,7 +135,11 @@ func _open_graph() -> void:
 		document = GraphDocument.new(graph_resource)
 		_expanded = {}
 	_sessions.erase(path)
-	document.history.version_changed.connect(_on_document_changed)
+	if not _mounted:
+		# Children have already left when a tree_exiting listener switches graphs.
+		_needs_frame = not document.data.nodes.is_empty()
+		return
+	_history_binding.watch(document.history.version_changed, _on_document_changed)
 	_sync_canvas()
 	_needs_frame = not graph_nodes.is_empty()
 	if _needs_frame:
@@ -130,7 +160,8 @@ func close_graph(save_changes := true) -> bool:
 		_sessions[document.path] = {"document": document, "expanded": _expanded}
 	_resource = null
 	visible = false
-	document.history.version_changed.disconnect(_on_document_changed)
+	_history_binding.clear()
+	_cancel_frame()
 	document = null
 	projection = null
 	_displayed = {}
@@ -184,12 +215,17 @@ func save_current_graph() -> bool:
 	return true
 
 
-func _on_resource_changed() -> void:
-	if document:
+func _on_resource_changed(binding: int) -> void:
+	if binding == _resource_binding.revision and document:
 		document.resource_changed(_resource)
 
 
-func _on_document_changed() -> void:
+func _on_document_changed(binding: int) -> void:
+	if binding == _history_binding.revision:
+		_refresh_document()
+
+
+func _refresh_document() -> void:
 	_reset_actions()
 	_sync_canvas()
 	settings_changed.emit()
@@ -330,7 +366,7 @@ func expand_corridor(key: String) -> void:
 	_expanded[key] = true
 	_sync_canvas()
 	_select(key)
-	_reveal.call_deferred(key)
+	_reveal.call_deferred(key, _history_binding.revision)
 
 
 func collapse_corridor(key: String) -> void:
@@ -512,7 +548,7 @@ func _add_at(point: Vector2, corridor: bool) -> void:
 	if corridor:
 		_expanded[key] = true
 	_select(key)
-	_reveal.call_deferred(key)
+	_reveal.call_deferred(key, _history_binding.revision)
 
 
 func _insert_corridor(a: String, b: String, point: Vector2) -> void:
@@ -539,8 +575,13 @@ func _free_position(point: Vector2) -> Vector2:
 	return pos
 
 
+func _cancel_frame() -> void:
+	if is_inside_tree() and get_tree().process_frame.is_connected(frame_graph):
+		get_tree().process_frame.disconnect(frame_graph)
+
+
 func _frame_when_visible() -> void:
-	if _needs_frame and graph_edit.is_visible_in_tree() and not get_tree().process_frame.is_connected(frame_graph):
+	if _mounted and _needs_frame and graph_edit.is_visible_in_tree() and not get_tree().process_frame.is_connected(frame_graph):
 		get_tree().process_frame.connect(frame_graph, CONNECT_ONE_SHOT)
 
 
@@ -590,8 +631,8 @@ static func _fit_zoom(area: Rect2, bounds: Rect2) -> float:
 	return minf(1.0, minf(ratio.x, ratio.y))
 
 
-func _reveal(key: String) -> void:
-	if not graph_nodes.has(key) or not graph_edit.is_visible_in_tree():
+func _reveal(key: String, binding: int) -> void:
+	if binding != _history_binding.revision or not graph_nodes.has(key) or not graph_edit.is_visible_in_tree():
 		return
 	var node := graph_nodes[key]
 	var rect := Rect2(node.position_offset * graph_edit.zoom - graph_edit.scroll_offset, node.size * graph_edit.zoom)

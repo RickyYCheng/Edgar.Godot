@@ -38,11 +38,25 @@ func _init(item: CanvasItem, property: StringName, key: StringName) -> void:
 	_property = property
 	_key = key
 	_inherited = ClassDB.class_get_property_default_value(item.get_class(), property)
-	_refresh()
-	ProjectSettings.settings_changed.connect(_refresh)
+	# A newly created scene can be edited and packed before the first mount.
+	_watch()
+	item.tree_entered.connect(_watch)
+	item.tree_exiting.connect(_unwatch)
+
+
+func _watch() -> void:
+	if not ProjectSettings.settings_changed.is_connected(_refresh):
+		ProjectSettings.settings_changed.connect(_refresh)
+		_refresh()
+
+
+func _unwatch() -> void:
+	ProjectSettings.settings_changed.disconnect(_refresh)
 
 
 func _refresh() -> void:
+	if not is_instance_valid(_item) or not ProjectSettings.settings_changed.is_connected(_refresh):
+		return
 	var previous := _inherited
 	_inherited = color(_key)
 	if previous != _inherited and _item.get(_property).is_equal_approx(previous):
