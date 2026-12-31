@@ -387,9 +387,9 @@ func _on_banner_open_pressed() -> void:
 func _on_new_dialog_file_selected(path: String) -> void:
 	if path.get_extension() != "edgar-graph":
 		path = path.trim_suffix(".") + ".edgar-graph"
-		if FileAccess.file_exists(path):
-			push_warning("Edgar: the graph already exists. Choose a different name.")
-			return
+	if FileAccess.file_exists(path):
+		push_warning("Edgar: the graph already exists. Choose a different name.")
+		return
 	_create_empty_file(path)
 
 

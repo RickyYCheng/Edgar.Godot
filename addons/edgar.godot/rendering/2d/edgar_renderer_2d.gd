@@ -26,18 +26,19 @@ signal room_rendered(layer: TileMapLayer, room: Dictionary, placement: EdgarRoom
 signal render_completed
 signal render_failed(reason: String)
 
+## Resolve the kernel and templates on first use. Opening a scene, editing
+## a draft or painting a stored layout does not start a generation request.
 var generator: EdgarGodotGenerator:
+	get:
+		if _needs_generator:
+			_rebuild_generator()
+		return _generator
 	set(value):
-		if value == generator:
-			return
-		var old := generator
-		_request_invalid = true
-		generator = value
-		_pending_seed = false
-		if old:
-			old.cancel_generation()
+		_set_generator(value, false)
 
 
+var _generator: EdgarGodotGenerator
+var _needs_generator := false
 # A generation_finished listener may invalidate this request or start a newer one
 # before the generator returns control to the renderer.
 var _request_id := 0
@@ -72,32 +73,18 @@ var _plan: RenderPlan
 					_remember_origin(layer, _pending_origins[path])
 			_pending_origins = {}
 @export var level: EdgarGraphResource:
-	get: return level
-	set(v):
-		# Disconnect from old resource
+	set(value):
 		if level and level.changed.is_connected(_on_level_changed):
 			level.changed.disconnect(_on_level_changed)
-
-		if not v:
-			level = null
-			generator = null
-			return
-
-		if EdgarGodotGenerator.resource_valid(v):
-			level = v
-			_on_level_changed()
-			# An inherited scene may rebind its script while restoring the level.
-			if level == v and not level.changed.is_connected(_on_level_changed):
-				level.changed.connect(_on_level_changed)
-		else:
-			level = null
-			generator = null
-			push_error("[EdgarGodot] Invalid level resource provided.")
+		level = value
+		if level and not _exiting_tree and not level.changed.is_connected(_on_level_changed):
+			level.changed.connect(_on_level_changed)
+		_on_level_changed()
 @export var layout: Dictionary
 @export var seed: int:
 	set(sd):
 		seed = sd
-		if generator:
+		if _generator:
 			_pending_seed = true
 			cancel_generation()
 			_apply_pending_seed()
@@ -122,23 +109,35 @@ func _ready() -> void:
 
 
 func _on_level_changed() -> void:
-	# Defer during cold class registration. Generate Layout retries and reports a missing kernel.
-	if Engine.is_editor_hint() and not generator and not EdgarGodot.Binding.factory().is_valid():
+	_set_generator(null, level != null)
+
+
+func _set_generator(value: EdgarGodotGenerator, needs_generator: bool) -> void:
+	_needs_generator = needs_generator
+	if _generator == value:
 		return
-	_rebuild_generator()
+	var old := _generator
+	_request_invalid = true
+	_generator = value
+	_pending_seed = false
+	# Publish the new state before letting cancellation callbacks start another run.
+	if old:
+		old.cancel_generation()
+
 
 func _rebuild_generator() -> void:
+	_needs_generator = false
 	var replacement := EdgarGodotGenerator.from_resource(level)
 	if replacement:
 		replacement.inject_seed(seed)
-	generator = replacement
+	_set_generator(replacement, false)
 
 
 # A cancellation listener can start the next layout while the setter is still running.
 func _apply_pending_seed() -> void:
-	if _pending_seed and generator:
+	if _pending_seed and _generator:
 		_pending_seed = false
-		generator.inject_seed(seed)
+		_generator.inject_seed(seed)
 
 
 ## Override to supply a procedural graph before either kind of generation.
@@ -153,9 +152,9 @@ func _prepare_generation() -> bool:
 	if not level:
 		push_error("[EdgarGodot] Cannot generate layout: level is null.")
 		return false
-	if not generator:
+	if not _generator:
 		_rebuild_generator()
-	if not generator:
+	if not _generator:
 		return false
 	_apply_pending_seed()
 	_request_id += 1
@@ -168,13 +167,13 @@ func _is_current_request(id: int) -> bool:
 
 
 func is_generating() -> bool:
-	return generator != null and generator.is_generating()
+	return _generator != null and _generator.is_generating()
 
 
 func cancel_generation() -> void:
 	_request_invalid = true
-	if generator:
-		generator.cancel_generation()
+	if _generator:
+		_generator.cancel_generation()
 
 
 ## Returns the accepted layout or an empty dictionary if no result is current.
@@ -183,7 +182,7 @@ func generate_layout() -> Dictionary:
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
-	var generated := generator.generate_layout()
+	var generated := _generator.generate_layout()
 	if generated.is_empty() and _is_current_request(request):
 		push_error("[EdgarGodot] Layout generation failed.")
 	return _publish_layout(request, generated)
@@ -194,7 +193,7 @@ func generate_layout_async(max_iterations: int = 64, max_milliseconds: int = 2) 
 	if not _prepare_generation():
 		return {}
 	var request := _request_id
-	var generated := await generator.generate_layout_async(null, max_iterations, max_milliseconds)
+	var generated := await _generator.generate_layout_async(null, max_iterations, max_milliseconds)
 	return _publish_layout(request, generated)
 
 
@@ -452,8 +451,10 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		# Generating with detached layers does not require a SceneTree.
+	if what == NOTIFICATION_PREDELETE and not _exiting_tree:
+		# An off-tree renderer can still own a frame-based search and external offsets.
+		_exiting_tree = true
+		cancel_generation()
 		_release_translations(true)
 
 

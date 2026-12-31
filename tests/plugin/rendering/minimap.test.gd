@@ -183,3 +183,21 @@ func test_marker_hides_while_the_tracked_layer_transform_is_singular() -> void:
 		await Vest.get_tree().process_frame
 	expect_equal(map.marker, Vector2(1, 2))
 	map.free()
+
+
+func test_map_listens_only_while_mounted_and_refits_after_a_layout_changed_off_tree() -> void:
+	var root := Vest.get_tree().root
+	var renderer := _renderer()
+	var map := EdgarMinimap2D.new()
+	map.renderer = renderer
+	map.size = Vector2(160, 90)
+	for iteration in 3:
+		root.add_child(map)
+		expect(renderer.layout_generated.is_connected(map._read_layout))
+		expect_equal(map.project(Vector2(7 + iteration, 5)), map.size * 0.5)
+		root.remove_child(map)
+		expect_not(renderer.layout_generated.is_connected(map._read_layout))
+		renderer.layout.rooms[0].position += Vector2i.RIGHT
+		renderer.layout_generated.emit(renderer.layout)
+	map.free()
+	renderer.free()

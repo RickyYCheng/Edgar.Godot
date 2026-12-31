@@ -18,8 +18,8 @@ const DEFAULT_COLORS := preload("../../internal/colors.tres")
 		if is_instance_valid(renderer) and renderer.layout_generated.is_connected(_read_layout):
 			renderer.layout_generated.disconnect(_read_layout)
 		renderer = value
-		if renderer:
-			renderer.layout_generated.connect(_read_layout)
+		if is_inside_tree():
+			_watch_renderer()
 		refresh()
 ## Optional automatic marker. Supply both a target and a layer to track it.
 @export var target: Node2D:
@@ -87,12 +87,27 @@ func _enter_tree() -> void:
 	# A reused map may have been resized while detached, without a signal.
 	if not resized.is_connected(_fit):
 		resized.connect(_fit)
+	_watch_renderer()
+	_update_tracking()
 	refresh()
 
 
 func _ready() -> void:
 	clip_contents = true
 	_update_tracking()
+
+
+func _watch_renderer() -> void:
+	if is_instance_valid(renderer) and not renderer.layout_generated.is_connected(_read_layout):
+		renderer.layout_generated.connect(_read_layout)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(renderer) and renderer.layout_generated.is_connected(_read_layout):
+		renderer.layout_generated.disconnect(_read_layout)
+	if resized.is_connected(_fit):
+		resized.disconnect(_fit)
+	set_process(false)
 
 
 ## Override when the marker has its own overlay and the map can stay cached.

@@ -10,6 +10,7 @@ signal remove_pressed(layer_index: int, file_index: int)
 signal rename_pressed(layer_index: int, new_name: String)
 signal delete_pressed(layer_index: int)
 
+const SceneMetadata := preload("../../../kernel/internal/scene_metadata.gd")
 const LayerFileRow := preload("layer_file_row.gd")
 const FILE_ROW_SCENE := preload("layer_file_row.tscn")
 
@@ -58,24 +59,20 @@ func setup(p_layer_index: int, layer_name: String, files: Array) -> void:
 	name_label.text = layer_name
 	rename_edit.text = layer_name
 
-	var invalid_count := 0
-	for path in files:
-		if not FileAccess.file_exists(path):
-			invalid_count += 1
-
-	warn_label.visible = invalid_count > 0
 	count_label.text = str(files.size())
-
-	# Clear existing file rows
 	for child in files_vbox.get_children():
+		files_vbox.remove_child(child)
 		child.queue_free()
 
-	# Create file rows
-	for j in range(files.size()):
-		var path: String = files[j]
+	warn_label.visible = false
+	for index in files.size():
+		var path := SceneMetadata.resolve(files[index])
+		var available := path.begins_with("res://") and FileAccess.file_exists(path)
+		if not available:
+			warn_label.visible = true
 		var row: LayerFileRow = FILE_ROW_SCENE.instantiate()
 		files_vbox.add_child(row)
-		row.setup(layer_index, j, path, FileAccess.file_exists(path))
+		row.setup(layer_index, index, path, available)
 		row.browse_pressed.connect(_on_row_browse)
 		row.remove_pressed.connect(_on_row_remove)
 

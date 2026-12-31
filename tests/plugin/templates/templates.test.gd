@@ -134,3 +134,36 @@ func test_incomplete_import_nodes_are_left_for_the_renderer_to_report() -> void:
 	expect_not(base.has_meta("lnk"))
 	expect(base.has_node("lnk"))
 	base.free()
+
+
+func test_builtin_proxies_only_read_project_templates() -> void:
+	for path in ["user://room.tmj", "user://outside.tscn", "res://../shared/basic.tmj",
+			"res://examples/../examples/scene_rooms/shaft.tscn", "res://../room.tscn",
+			"res://..\\foreign.tmx", "https://outside/room.tmj", "res://test.gd"]:
+		expect_equal(Proxy.parse_template_type(path), Proxy.TEMPLATE_TYPE.INVALID, path)
+		expect_equal(Proxy.load_room(path), null, path)
+		expect_empty(Proxy.get_lnk(path), path)
+		expect_equal(Proxy.get_anchor(path), Vector2.ZERO, path)
+
+
+func test_off_tree_designer_bakes_into_its_parent_without_a_scene_owner() -> void:
+	var room := Node2D.new()
+	var designer := EdgarDesigner2D.new()
+	designer.tile_size = Vector2i(8, 16)
+	room.add_child(designer)
+	var boundary := EdgarBoundary2D.new()
+	boundary.polygon = PackedVector2Array([Vector2.ZERO, Vector2(16, 0), Vector2(16, 48), Vector2(0, 48)])
+	designer.add_child(boundary)
+	var door := EdgarDoor2D.new()
+	door.points = PackedVector2Array([Vector2.ZERO, Vector2(8, 0)])
+	designer.add_child(door)
+	var pivot := EdgarAnchor2D.new()
+	pivot.position = Vector2(8, 32)
+	designer.add_child(pivot)
+	designer.bake()
+	expect_equal(room.get_meta("tile_size"), Vector2(8, 16))
+	expect_equal(room.get_meta("anchor"), Vector2(1, 2))
+	var link: Dictionary = room.get_meta("lnk")
+	expect_equal(link.boundary, PackedVector2Array([Vector2.ZERO, Vector2(2, 0), Vector2(2, 3), Vector2(0, 3)]))
+	expect_equal(link.doors, [PackedVector2Array([Vector2.ZERO, Vector2.RIGHT])])
+	room.free()

@@ -319,3 +319,26 @@ func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> voi
 	expect_equal(view.field.state_at(Vector2i.ZERO), State.VISIBLE)
 	view.free()
 	actor.free()
+
+
+func test_view_reconnects_to_the_current_wall_layer_after_reentering() -> void:
+	var root := Vest.get_tree().root
+	var first := TileMapLayer.new()
+	var second := TileMapLayer.new()
+	var fog := EdgarFogOfWar2D.new()
+	fog.blocker_layer = first
+	root.add_child(fog)
+	expect(first.changed.is_connected(fog._walls_changed))
+	root.remove_child(fog)
+	expect_not(first.changed.is_connected(fog._walls_changed))
+	fog.blocker_layer = second
+	fog.soft_edges = false
+	expect_not(second.changed.is_connected(fog._walls_changed))
+	root.add_child(fog)
+	expect(second.changed.is_connected(fog._walls_changed))
+	expect_not(first.changed.is_connected(fog._walls_changed))
+	if DisplayServer.get_name() != "headless":
+		expect_equal(fog.get_instance_shader_parameter(&"soft_edges"), false)
+	fog.free()
+	first.free()
+	second.free()

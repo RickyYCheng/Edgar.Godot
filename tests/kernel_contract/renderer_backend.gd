@@ -103,7 +103,7 @@ static func _recovery(level: EdgarGraphResource, id: StringName) -> void:
 	_expect(not cells.is_empty(), "explicit render populated tiles")
 	var layout := renderer.layout.duplicate(true)
 	var anchor := renderer.anchor_offset
-	print("Expected rejection of graph without layers on assignment and generation")
+	print("Expected rejection of graph without layers on generation")
 	var broken := level.duplicate(true) as EdgarGraphResource
 	broken.layers = []
 	renderer.level = broken

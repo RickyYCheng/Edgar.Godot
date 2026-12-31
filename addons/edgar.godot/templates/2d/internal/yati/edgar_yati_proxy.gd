@@ -12,7 +12,8 @@ enum TEMPLATE_TYPE { INVALID, TILED, SCENE }
 
 
 static func _is_tiled(template: String) -> bool:
-	return template.get_extension() in ["tmj", "tmx"]
+	return template.begins_with("res://") and template.get_extension() in ["tmj", "tmx"] \
+		and ".." not in template.split("/") and not template.contains("\\") and template.simplify_path() == template
 
 
 static func parse_template_type(template: String) -> TEMPLATE_TYPE:

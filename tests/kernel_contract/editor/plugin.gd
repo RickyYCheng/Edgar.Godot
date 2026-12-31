@@ -26,10 +26,35 @@ func _process(_delta: float) -> void:
 	await _frames(5)
 	var runner := load("res://addons/edgar_editor_contract/verify.gd") as GDScript
 	_check(Engine.is_editor_hint() and runner and runner.call(&"check"), "editor generation")
+	_check_template(args[0] == "write")
 	await _check_graph(args[0] == "write")
 	print("Editor contract ", args[0], " checks=", _checks, " failures=", _failures)
 	# Let the editor finish its own shutdown with --quit-after. The host
 	# requires the completion marker above as well as a successful exit.
+
+
+func _check_template(create: bool) -> void:
+	const SOURCE := "res://addons/edgar.godot/templates/2d/room_scene_2d.tscn"
+	const COPY := "res://contract_room.tscn"
+	var plugin := load("res://addons/edgar.godot/edgar.godot.gd") as GDScript
+	if create:
+		if not _check(not FileAccess.file_exists(COPY), "unused room fixture"):
+			return
+		_check(plugin.call(&"_save_room_template", SOURCE) == ERR_INVALID_PARAMETER, "protect source template")
+		_check(plugin.call(&"_save_room_template", COPY) == OK, "create room scene")
+		EditorInterface.get_resource_filesystem().update_file(COPY)
+	var source_uid := ResourceLoader.get_resource_uid(SOURCE)
+	var copy_uid := ResourceLoader.get_resource_uid(COPY)
+	_check(source_uid != ResourceUID.INVALID_ID and copy_uid != ResourceUID.INVALID_ID and copy_uid != source_uid,
+			"independent room scene UID")
+	var packed := load(COPY) as PackedScene
+	if not _check(packed and packed.can_instantiate(), "load saved room scene"):
+		return
+	var room := packed.instantiate()
+	_check(room.get_node_or_null("lnk") != null and room.get_node("lnk").has_method("bake"), "template designer")
+	_check(room.get_meta("anchor", null) == Vector2(8, 6), "saved template anchor")
+	_check(room.get_meta("lnk", {}).get("doors", []).size() == 4, "saved room doors")
+	room.free()
 
 
 func _check_graph(create: bool) -> void:

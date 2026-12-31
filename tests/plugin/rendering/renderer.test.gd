@@ -719,3 +719,58 @@ func test_cancellation_listener_can_clear_the_level_or_restart_with_the_new_seed
 		else:
 			expect(host.generator == null and host.level == null)
 		host.free()
+
+
+func test_draft_assignment_and_repainting_do_not_resolve_a_generation_backend() -> void:
+	var host := _host()
+	expect(host.generate_and_render())
+	var previous := host.layout
+	var expected := host.tile_map_layers[0].get_used_cells()
+	var graph := EdgarGraphResource.new()
+	host.level = graph
+	graph.minimum_room_distance = 3
+	host.seed = 17
+	expect_not(host.is_generating())
+	expect(host.render())
+	expect(is_same(previous, host.layout))
+	expect_equal(host.tile_map_layers[0].get_used_cells(), expected)
+	host.level = GRAPH
+	expect(host.generate_and_render())
+	host.free()
+
+
+func test_off_tree_disposal_cancels_a_pending_frame_search_and_releases_the_graph() -> void:
+	var host := _host()
+	var graph := GRAPH.duplicate(true) as EdgarGraphResource
+	host.level = graph
+	var results := []
+	_render_async(host, results)
+	var job := host.generator
+	expect(job.is_generating())
+	expect(graph.changed.is_connected(host._on_level_changed))
+	host.free()
+	expect_not(job.is_generating())
+	expect_equal(results, [false])
+	await Vest.get_tree().process_frame
+	expect_equal(results, [false])
+	expect_not(graph.changed.has_connections())
+
+
+func test_rebinding_a_detached_level_does_not_leave_stale_subscriptions() -> void:
+	var root := Vest.get_tree().root
+	var host := _host()
+	var first := GRAPH.duplicate(true) as EdgarGraphResource
+	var next := GRAPH.duplicate(true) as EdgarGraphResource
+	host.level = first
+	root.add_child(host)
+	var previous := host.generator
+	expect(first.changed.is_connected(host._on_level_changed))
+	root.remove_child(host)
+	host.level = next
+	expect_not(first.changed.is_connected(host._on_level_changed))
+	expect_not(next.changed.is_connected(host._on_level_changed))
+	root.add_child(host)
+	expect(next.changed.is_connected(host._on_level_changed))
+	expect(host.generator != previous)
+	expect(host.generate_and_render())
+	host.free()

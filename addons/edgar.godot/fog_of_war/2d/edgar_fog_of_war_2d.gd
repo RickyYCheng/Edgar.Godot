@@ -69,7 +69,7 @@ var _extent := Vector2i(1152, 648)
 		if is_instance_valid(blocker_layer) and blocker_layer.changed.is_connected(_walls_changed):
 			blocker_layer.changed.disconnect(_walls_changed)
 		blocker_layer = value
-		if blocker_layer:
+		if blocker_layer and is_inside_tree():
 			blocker_layer.changed.connect(_walls_changed)
 		_walls_changed()
 ## Set to a Boolean TileSet custom data layer to only block selected tiles.
@@ -160,13 +160,24 @@ var _samples: Dictionary[Vector2i, bool] = {}
 var _elapsed := 0.0
 
 
-func _ready() -> void:
+func _enter_tree() -> void:
+	if is_instance_valid(blocker_layer) and not blocker_layer.changed.is_connected(_walls_changed):
+		blocker_layer.changed.connect(_walls_changed)
+	_walls_changed()
 	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
 	_apply_filter()
 	queue_redraw()
 
 
+func _ready() -> void:
+	# Godot enables processing automatically before the first ready notification.
+	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+
+
 func _exit_tree() -> void:
+	if is_instance_valid(blocker_layer) and blocker_layer.changed.is_connected(_walls_changed):
+		blocker_layer.changed.disconnect(_walls_changed)
+	set_process(false)
 	_end_observer_pass()
 
 

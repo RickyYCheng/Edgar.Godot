@@ -172,26 +172,21 @@ func _on_create_room_template_2d() -> void:
 
 
 func _on_room_template_2d_path_selected(target_path: String) -> void:
-	var template_path := "res://addons/edgar.godot/templates/2d/room_scene_2d.tscn"
-
-	var source := FileAccess.open(template_path, FileAccess.READ)
-	if source == null:
-		push_error("Edgar: Failed to open room template: " + template_path)
+	var error := _save_room_template(target_path)
+	if error != OK:
+		push_error("Edgar: cannot create template at %s (%s)" % [target_path, error_string(error)])
 		return
-	var content := source.get_as_text()
-	source.close()
-
-	# Strip uid to avoid resource UID conflicts — Godot regenerates on import
-	var regex := RegEx.new()
-	regex.compile(' uid="[^"]*"')
-	content = regex.sub(content, "", false)
-
-	var target := FileAccess.open(target_path, FileAccess.WRITE)
-	if target == null:
-		push_error("Edgar: Failed to write to: " + target_path)
-		return
-	target.store_string(content)
-	target.close()
-
 	EditorInterface.get_resource_filesystem().update_file(target_path)
 	EditorInterface.open_scene_from_path(target_path)
+
+
+static func _save_room_template(target_path: String) -> Error:
+	const TEMPLATE := "res://addons/edgar.godot/templates/2d/room_scene_2d.tscn"
+	if target_path == TEMPLATE or not target_path.begins_with("res://") or target_path.get_extension() != "tscn" \
+			or ".." in target_path.split("/") or target_path.contains("\\"):
+		return ERR_INVALID_PARAMETER
+	var template := load(TEMPLATE) as PackedScene
+	if not template:
+		return ERR_CANT_OPEN
+	# A new resource has its own identity and retains all template dependencies.
+	return ResourceSaver.save(template.duplicate(), target_path)

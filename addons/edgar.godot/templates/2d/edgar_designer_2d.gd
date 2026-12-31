@@ -24,9 +24,8 @@ extends Node2D
 
 
 func _ready() -> void:
-	if Engine.is_editor_hint():
-		bake()
-	else:
+	# Opening an inherited scene must not overwrite the root's local metadata.
+	if not Engine.is_editor_hint():
 		hide()
 
 
@@ -37,7 +36,7 @@ func _notification(what: int) -> void:
 
 ## No per-frame editor writes. Also callable by procedural template builders.
 func bake() -> void:
-	var room := owner as Node2D
+	var room := owner as Node2D if owner else get_parent() as Node2D
 	if not room:
 		return
 	var boundary := PackedVector2Array()

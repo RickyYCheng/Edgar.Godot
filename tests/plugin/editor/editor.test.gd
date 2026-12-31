@@ -527,3 +527,20 @@ func test_inspector_edits_preserve_unsaved_rooms_undo_and_the_live_graph() -> vo
 	expect_equal(_read_graph(path).nodes.size(), 1)
 	editor.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_room_uids_display_the_resolved_file_and_prevent_duplicate_choices() -> void:
+	var panel := _layer_editor()
+	var uid := ResourceUID.path_to_uid(SHAFT)
+	expect(uid.begins_with("uid://"))
+	panel.refresh([[uid]], ["Ground"])
+	var section := panel.layers_vbox.get_child(0)
+	expect_not(section.warn_label.visible)
+	expect_equal(section.files_vbox.get_child(0).path_label.text, SHAFT.get_file())
+	var updates := []
+	panel.layers_changed.connect(func(files, _names, _removed): updates.append(files))
+	panel._on_add_pressed(0)
+	panel.layer_file_dialog.file_selected.emit(SHAFT)
+	expect_empty(updates)
+	expect_equal(panel._layers, [[uid]])
+	panel.get_viewport().free()

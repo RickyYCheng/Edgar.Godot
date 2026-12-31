@@ -22,13 +22,15 @@ func make_floor(seed_value: int) -> Dictionary:
 
 ## Templates
 
-Godot room scenes store a grid-aligned, orthogonal boundary, door segments and an optional anchor under `lnk`. Save the scene or run **Bake Room** to update its metadata. For Tiled, put the polygon and polylines in an object layer named `lnk`. Mark them with the `lnk` property set to `boundary` or `door`. Use `anchor` for the pivot point.
+Godot room scenes store a grid-aligned, orthogonal boundary, door segments and an optional anchor under `lnk`. Save the scene or run **Bake Room** to update its metadata. Opening a template leaves inherited properties intact. For a room built off tree, add the designer directly to the room and call `bake()` after adding its boundary and doors. For Tiled, put the polygon and polylines in an object layer named `lnk`. Mark them with the `lnk` property set to `boundary` or `door`. Use `anchor` for the pivot point.
 
 Change room and streaming guides in **Project Settings → Edgar → Editor Colors**. A door or boundary can override its color in the Inspector.
 
 To support another format, set `Edgar/kernel/edgar_kernel_proxy` to a script with static `get_lnk(path)`, `get_anchor(path)` and `load_room(path)` methods.
 
 ## Layout and rendering
+
+An `EdgarRenderer2D` can repaint a saved layout without loading its generation backend. It resolves templates and creates a generator when you first access `generator` or request a layout. Replacing or editing the graph cancels an active request and invalidates the generator. The last accepted layout remains available until a new one succeeds.
 
 ```gdscript
 var generator := EdgarGodotGenerator.from_resource(level)

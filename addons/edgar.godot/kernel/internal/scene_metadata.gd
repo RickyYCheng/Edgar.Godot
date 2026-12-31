@@ -8,12 +8,16 @@ extends RefCounted
 ## Available to standalone kernels even if the editor and rendering are omitted.
 
 
+static func resolve(reference: String) -> String:
+	if reference.begins_with("uid://"):
+		var id := ResourceUID.text_to_id(reference)
+		if ResourceUID.has_id(id):
+			return ResourceUID.get_id_path(id)
+	return reference
+
+
 static func accepts(template: String) -> bool:
-	if template.begins_with("uid://"):
-		var id := ResourceUID.text_to_id(template)
-		if not ResourceUID.has_id(id):
-			return false
-		template = ResourceUID.get_id_path(id)
+	template = resolve(template)
 	return template.begins_with("res://") and ".." not in template.split("/") and not template.contains("\\") \
 		and template.get_extension() in ["tscn", "scn"] and ResourceLoader.exists(template, "PackedScene")
 

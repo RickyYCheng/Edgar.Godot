@@ -6,6 +6,7 @@ extends VBoxContainer
 
 signal layers_changed(layers: Array, names: Array, deleted: int)
 
+const SceneMetadata := preload("../../../kernel/internal/scene_metadata.gd")
 const SceneTemplate := preload("../../../templates/2d/internal/scene_template.gd")
 const LayerSection := preload("layer_section.gd")
 const SECTION_SCENE := preload("layer_section.tscn")
@@ -96,8 +97,11 @@ func _on_layer_file_selected(path: String) -> void:
 		return
 	if file >= 0 and not _has_file(layer, file):
 		return
-	if layer < _layers.size() and path in _layers[layer]:
-		return
+	if layer < _layers.size():
+		var selected := SceneMetadata.resolve(path)
+		for reference: String in _layers[layer]:
+			if SceneMetadata.resolve(reference) == selected:
+				return
 	if path.get_extension() in ["tscn", "scn"] and not SceneTemplate.has_room_metadata(path):
 		push_warning("Edgar: missing room metadata (lnk, anchor or tile_size) in " + path)
 		return
