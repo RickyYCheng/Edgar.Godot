@@ -107,13 +107,14 @@ func test_custom_blocker_matches_a_grid_without_a_tile_layer_and_tracks_changes(
 	view.blocker_query = map.opaque
 	Vest.get_tree().root.add_child(view)
 	view._process(0)
+	var sight := view.reveal_config as EdgarFogCellSightConfig2D
 	var grid := EdgarFogGrid.new(view.field.size)
-	grid.reveal_sight(Vector2i.ZERO, view.vision_radius, map.opaque)
+	grid.reveal_sight(Vector2i.ZERO, sight.vision_radius, map.opaque)
 	expect_equal(view.field.snapshot(), grid.snapshot())
 	expect_equal(view.field.state_at(Vector2i(1, 0)), State.VISIBLE)
 	expect_equal(view.field.state_at(Vector2i(2, 0)), State.HIDDEN)
 	map.cells.clear()
-	view._process(view.blocker_refresh_interval)
+	view._process(sight.blocker_refresh_interval)
 	expect_equal(view.field.state_at(Vector2i(2, 0)), State.VISIBLE)
 	map.cells[Vector2i(1, 0)] = true
 	view.refresh_observer()
@@ -127,7 +128,7 @@ func test_custom_blocker_matches_a_grid_without_a_tile_layer_and_tracks_changes(
 	view._process(0)
 	expect_not(walls.changed.is_connected(view._walls_changed))
 	expect_equal(map.calls, calls)
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view.reveal_config = EdgarFogRadiusConfig2D.new()
 	view.refresh_observer()
 	expect_equal(map.calls, calls)
 	view.free()
@@ -140,7 +141,7 @@ func test_clearing_or_losing_a_custom_blocker_restores_the_live_layer() -> void:
 	view.tile_size = 16
 	view.width = 80
 	view.height = 16
-	view.blocker_refresh_interval = 0.0
+	(view.reveal_config as EdgarFogCellSightConfig2D).blocker_refresh_interval = 0.0
 	var actor := Node2D.new()
 	view.add_child(actor)
 	actor.position = Vector2(8, 8)
@@ -188,19 +189,20 @@ func test_a_stationary_observer_reacts_to_edits_on_a_transformed_tile_layer() ->
 	walls.position = Vector2(8, 0)
 	fog.add_child(walls)
 	fog.blocker_layer = walls
+	var sight := fog.reveal_config as EdgarFogCellSightConfig2D
 	Vest.get_tree().root.add_child(fog)
 	walls.set_cell(Vector2i(3, 3), 0, Vector2i.ZERO)
-	fog._process(fog.blocker_refresh_interval)
+	fog._process(sight.blocker_refresh_interval)
 	expect_equal(fog.field.state_at(Vector2i(4, 3)), State.VISIBLE)
 	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.HIDDEN)
 	walls.erase_cell(Vector2i(3, 3))
-	fog._process(fog.blocker_refresh_interval)
+	fog._process(sight.blocker_refresh_interval)
 	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.VISIBLE)
 	walls.set_cell(Vector2i(3, 3), 0, Vector2i.ZERO)
-	fog._process(fog.blocker_refresh_interval)
+	fog._process(sight.blocker_refresh_interval)
 	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.EXPLORED)
 	fog.blocker_property = &"opaque"
-	fog._process(fog.blocker_refresh_interval)
+	fog._process(sight.blocker_refresh_interval)
 	expect_equal(fog.field.state_at(Vector2i(5, 3)), State.VISIBLE)
 	var index := walls.tile_set.get_custom_data_layers_count()
 	walls.tile_set.add_custom_data_layer()
@@ -245,12 +247,14 @@ func test_mislabeled_blocker_data_does_not_interrupt_sight_sampling() -> void:
 
 
 func test_removed_observer_dims_its_last_pass_once_and_can_return() -> void:
-	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+	var sight := EdgarFogCellSightConfig2D.new()
+	sight.vision_radius = 0
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 1
+	for config in [sight, disk]:
 		var view := EdgarFogOfWar2D.new()
 		view.centered = false
-		view.observer_mode = mode
-		view.vision_radius = 0
-		view.brush_radius = 1
+		view.reveal_config = config
 		var actor := Node2D.new()
 		actor.position = Vector2(12, 12)
 		view.add_child(actor)
@@ -305,10 +309,10 @@ func test_clearing_an_observer_only_dims_a_pass_owned_by_this_view() -> void:
 
 func test_suspending_an_automatic_view_dims_its_last_sight_and_resumes_at_the_same_position() -> void:
 	var root := Vest.get_tree().root
-	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+	for config in [EdgarFogCellSightConfig2D.new(), EdgarFogRadiusConfig2D.new()]:
 		var view := EdgarFogOfWar2D.new()
 		view.centered = false
-		view.observer_mode = mode
+		view.reveal_config = config
 		var actor := Node2D.new()
 		actor.position = Vector2(12, 12)
 		view.add_child(actor)
@@ -334,7 +338,7 @@ func test_suspending_an_automatic_view_dims_its_last_sight_and_resumes_at_the_sa
 func test_retiring_an_observer_cannot_dim_a_newer_snapshot_or_team_pass() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.centered = false
-	view.vision_radius = 0
+	(view.reveal_config as EdgarFogCellSightConfig2D).vision_radius = 0
 	var actor := Node2D.new()
 	actor.position = Vector2(12, 12)
 	view.add_child(actor)
@@ -361,7 +365,7 @@ func test_retiring_an_observer_cannot_dim_a_newer_snapshot_or_team_pass() -> voi
 func test_moving_the_automatic_observer_to_another_field_retires_only_the_old_sight() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.centered = false
-	view.vision_radius = 0
+	(view.reveal_config as EdgarFogCellSightConfig2D).vision_radius = 0
 	var actor := Node2D.new()
 	actor.position = Vector2(12, 12)
 	view.add_child(actor)
@@ -386,7 +390,7 @@ func test_moving_the_automatic_observer_to_another_field_retires_only_the_old_si
 func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.centered = false
-	view.vision_radius = 0
+	(view.reveal_config as EdgarFogCellSightConfig2D).vision_radius = 0
 	var actor := Node2D.new()
 	actor.position = Vector2(12, 12)
 	view.observer = actor
@@ -406,14 +410,16 @@ func test_singular_fog_transform_suspends_sampling_until_it_is_restored() -> voi
 	actor.free()
 
 
-func test_switching_observer_mode_rebinds_walls_without_reusing_old_motion() -> void:
+func test_switching_reveal_config_rebinds_walls_without_reusing_old_motion() -> void:
 	var view := EdgarFogOfWar2D.new()
 	view.centered = false
 	view.tile_size = 10
 	view.width = 100
 	view.height = 10
-	view.vision_radius = 0
-	view.brush_radius = 1.0
+	var sight := view.reveal_config as EdgarFogCellSightConfig2D
+	sight.vision_radius = 0
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 1.0
 	var eye := Node2D.new()
 	var walls := TileMapLayer.new()
 	var replacement := TileMapLayer.new()
@@ -427,10 +433,10 @@ func test_switching_observer_mode_rebinds_walls_without_reusing_old_motion() -> 
 	view._process(0)
 	expect(walls.changed.is_connected(view._walls_changed))
 	view.field.paint_circle(Vector2i(9, 0), 0)
-	view.brush_radius = 2.0
+	disk.brush_radius = 2.0
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(9, 0)), State.VISIBLE)
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view.reveal_config = disk
 	expect_not(walls.changed.is_connected(view._walls_changed))
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(9, 0)), State.EXPLORED)
@@ -439,13 +445,13 @@ func test_switching_observer_mode_rebinds_walls_without_reusing_old_motion() -> 
 	root.add_child(view)
 	expect_not(replacement.changed.is_connected(view._walls_changed))
 	view._process(0)
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.CELL_SIGHT
+	view.reveal_config = sight
 	expect(replacement.changed.is_connected(view._walls_changed))
 	expect_not(walls.changed.is_connected(view._walls_changed))
 	eye.position.x += 60
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(6, 0)), State.VISIBLE)
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
+	view.reveal_config = disk
 	view._process(0)
 	expect_equal(view.field.state_at(Vector2i(3, 0)), State.HIDDEN)
 	view.free()

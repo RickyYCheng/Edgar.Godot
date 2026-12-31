@@ -57,8 +57,8 @@ func _join(host: Node, guest: Node) -> bool:
 
 
 func _equal_fog(host: Node, guest: Node) -> bool:
-	var codec := EdgarFogCodec.new()
-	return codec.encode(host.fog.field) == codec.encode(guest.fog.field)
+	var data_format := EdgarFogDataFormat.new()
+	return data_format.encode(host.fog.field) == data_format.encode(guest.fog.field)
 
 
 func _walk(game: Node, target: Vector2i) -> void:
@@ -270,7 +270,7 @@ func test_manual_fog_does_not_delay_movement_and_rejects_invalid_commands() -> v
 	var guest := _peer("Client", 1)
 	host.sync.timing = EdgarFogSync.Timing.MANUAL
 	host.sync.max_packet_bytes = 64
-	host.sync.codec.compress = false
+	host.sync.data_format.compress = false
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -512,7 +512,7 @@ func test_slow_snapshot_does_not_block_steps_or_survive_a_reroll() -> void:
 	host.sync.max_packet_bytes = 64
 	host.sync.max_bytes_per_second = 64
 	host.sync.timing = EdgarFogSync.Timing.MANUAL
-	host.sync.codec.compress = false
+	host.sync.data_format.compress = false
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:

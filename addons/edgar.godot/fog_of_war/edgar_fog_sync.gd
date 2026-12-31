@@ -25,13 +25,16 @@ const HEADER := FogPackets.HEADER
 const FULL := FogPackets.FULL
 const MAX_FRAME := FogPackets.MAX_FRAME
 
-@export var codec: EdgarFogCodec = EdgarFogCodec.new():
+## Format used to write and read fog data. Use matching formats on both peers.
+@export var data_format := EdgarFogDataFormat.new():
 	set(value):
-		if codec and codec.changed.is_connected(_request_full):
-			codec.changed.disconnect(_request_full)
-		codec = value if value else EdgarFogCodec.new()
-		codec.changed.connect(_request_full)
-		_request_full()
+		if data_format == value:
+			return
+		if data_format and data_format.changed.is_connected(_format_changed):
+			data_format.changed.disconnect(_format_changed)
+		data_format = value if value else EdgarFogDataFormat.new()
+		data_format.changed.connect(_format_changed)
+		_format_changed()
 @export var timing := Timing.ON_CHANGE:
 	set(value):
 		if timing == value:
@@ -102,8 +105,8 @@ var _queued: Array[PackedByteArray] = []
 
 
 func _init() -> void:
-	if not codec.changed.is_connected(_request_full):
-		codec.changed.connect(_request_full)
+	if not data_format.changed.is_connected(_format_changed):
+		data_format.changed.connect(_format_changed)
 
 
 func _validate_property(property: Dictionary) -> void:
@@ -131,6 +134,13 @@ func bind_field(value: EdgarFogGrid, stream_id := 0, publish := true) -> void:
 	_elapsed = 0.0
 	if _publishing:
 		_field._regions_committed.connect(_mark)
+	_request_full()
+
+
+func _format_changed() -> void:
+	# A partial frame cannot be completed by a reader using the new format.
+	# Keep the revision so the next full snapshot supersedes its fragments.
+	_outgoing = null
 	_request_full()
 
 
@@ -197,19 +207,13 @@ func flush(force_full := false) -> int:
 	var areas: Array[Rect2i] = []
 	if not full:
 		areas = _dirty.values()
-	var edits: Array[Rect2i] = []
-	if not full and _sent:
-		edits = _sent.changes(field, areas, EdgarFogCodec.MAX_EDITS if codec.compress else 0)
-		if edits.is_empty():
-			_clear_pending()
-			return 0
-	var payload := _encode(areas, edits)
+	var payload := _encode(areas, null if full else _sent)
 	if payload.is_empty():
 		_update_clock()
 		return 0
 	if send_deltas:
 		if full or not _sent:
-			_sent = EdgarFogGrid.Baseline.new(field, codec.include_visibility)
+			_sent = EdgarFogGrid.Baseline.new(field, data_format.include_visibility)
 		else:
 			_sent.update(field, areas)
 	_revision = (_revision + 1) & 0xffffffff
@@ -220,12 +224,22 @@ func flush(force_full := false) -> int:
 	return total
 
 
-# A user codec can run callbacks. Never advance the baseline or stamp old
+# A custom data format can run callbacks. Never advance the baseline or stamp old
 # bytes with a new stream ID if the source changed during encoding.
-func _encode(areas: Array[Rect2i] = [], edits: Array[Rect2i] = []) -> PackedByteArray:
+func _encode(areas: Array[Rect2i] = [], baseline: EdgarFogGrid.Baseline = null) -> PackedByteArray:
 	var version := _source_version
 	_encoding = true
-	var data := codec.encode(field, areas) if edits.is_empty() else codec.encode_delta(field, areas, edits)
+	var data := PackedByteArray()
+	if baseline:
+		var limit := data_format.sparse_edit_limit()
+		if version == _source_version:
+			var edits := baseline.changes(field, areas, limit)
+			if edits.is_empty():
+				_clear_pending()
+			else:
+				data = data_format.encode_delta(field, areas, edits)
+	else:
+		data = data_format.encode(field, areas)
 	_encoding = false
 	if version != _source_version or data.size() > MAX_FRAME:
 		return PackedByteArray()
@@ -325,7 +339,7 @@ func _receive(packet: PackedByteArray) -> bool:
 	var reader := _reader
 	var result := reader.push(packet)
 	if result == FogPackets.Result.COMPLETE:
-		var valid := codec.apply(field, reader.data)
+		var valid := data_format.apply(field, reader.data)
 		# A field listener may bind a different map during the restore.
 		if reader != _reader:
 			return false

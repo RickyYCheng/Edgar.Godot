@@ -91,9 +91,10 @@ func test_radius_observer_sweeps_memory_only_and_breaks_on_teleport() -> void:
 	view.position = Vector2(-120, 6)
 	view.scale = Vector2(2, 3)
 	view.rotation = 0.6
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
-	view.brush_radius = 5.25
-	view.sweep_limit = 70
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 5.25
+	disk.sweep_limit = 70
+	view.reveal_config = disk
 	var eye := Node2D.new()
 	view.add_child(eye)
 	view.observer = eye
@@ -132,8 +133,10 @@ func test_cell_options_and_repeated_assignments_do_not_break_a_radius_stroke() -
 	view.tile_size = 10
 	view.width = 200
 	view.height = 10
-	view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS
-	view.brush_radius = 1.0
+	var sight := view.reveal_config as EdgarFogCellSightConfig2D
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 1.0
+	view.reveal_config = disk
 	var walls := TileMapLayer.new()
 	var eye := Node2D.new()
 	view.add_child(walls)
@@ -146,11 +149,11 @@ func test_cell_options_and_repeated_assignments_do_not_break_a_radius_stroke() -
 	for change in [
 		func(): walls.changed.emit(),
 		func(): view.blocker_property = &"wall",
-		func(): view.vision_radius = 2,
+		func(): sight.vision_radius = 2,
 		func(): view.blocker_layer = null,
-		func(): view.observer_mode = EdgarFogOfWar2D.ObserverMode.RADIUS,
+		func(): view.reveal_config = disk,
 		func(): view.observer = eye,
-		func(): view.brush_radius = 1.0,
+		func(): disk.brush_radius = 1.0,
 		func(): view.dim_explored = true,
 	]:
 		change.call()

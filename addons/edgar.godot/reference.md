@@ -129,7 +129,19 @@ With Godot's [MultiplayerSynchronizer](https://docs.godotengine.org/en/stable/cl
 
 ## Fog
 
-Set pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign an observer for automatic reveals. With **Dim Explored** enabled, removing an observer or its view dims its last pass. Later updates from other sources are preserved. In **Cell Sight**, **Vision Radius** counts grid cells. An optional **Blocker Layer** blocks sight on occupied cells or a named Boolean **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+Set the pixel dimensions and cell size on `EdgarFogOfWar2D`. Assign a **Node2D** to **Observer** for automatic sight. **Reveal Config** selects the rule. You can share a preset across views. Each observer keeps its own motion history and wall samples. With **Dim Explored** enabled, clearing the observer or config dims its last pass and preserves later updates from other sources.
+
+- **EdgarFogCellSightConfig2D** is the default. **Vision Radius** counts cells. An optional **Blocker Layer** blocks sight at occupied cells or at tiles with the named **Blocker Property**. Call `refresh_observer()` after immediate wall edits.
+- **EdgarFogRadiusConfig2D** paints a disk with **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing trails. Wall edits leave the stroke intact.
+
+```gdscript
+var disk := EdgarFogRadiusConfig2D.new()
+disk.brush_radius = 48.0
+disk.sweep_limit = 96.0
+fog.reveal_config = disk
+```
+
+Save a preset as a project resource under `res://` to reuse it later. Selecting another preset starts a fresh observation without connecting it to the previous stroke.
 
 For a generated map, set `blocker_query` to the same function you pass to `EdgarFogGrid.reveal_sight`. It receives a grid cell and returns `true` for a wall. The observer checks sampled cells at **Blocker Refresh Interval**. Set the interval to zero for static walls. Clear the query with `Callable()` to resume using the layer.
 
@@ -152,7 +164,11 @@ Use `grid.paint_circle(cell, radius)` for unobstructed sight. `field.state_at(ce
 
 In Lantern Light and Two Wicks, [TeamSight](../../examples/shared/dungeon/team_sight.gd) owns the field. **World/Fog** and **Minimap/Veil** are independent views. Keep **FogSync** for shared history, or remove it on both peers to compute sight locally from replicated player positions. Local history starts when the guest joins.
 
-For continuous movement, choose **Radius** and set **Brush Radius** in local pixels. **Sweep Limit** stops teleports from drawing a trail. Wall edits leave the trail intact. Switching modes starts a new pass and retains the settings for both modes. [The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
+To add a rule, extend `EdgarFogRevealConfig2D` and return a fresh `EdgarFogReveal2D` from `create_reveal()`. Give the config a `class_name` for the resource picker. Emit `changed` when its parameters change. For wall queries, use a config with `@tool` and return `true` from `uses_blockers()` to expose the layer in the Inspector.
+
+Implement `paint(brush)` on the runtime instance. It receives the observer's local `transform`, the corresponding `cell`, `dim_explored` and an optional `blocker_query`. Override `needs_update(delta)` to skip redundant passes after the first sample. The view starts the visibility pass and batches changes. For an offscreen team, fill in those same inputs and call each instance's `paint(brush)` inside one shared pass.
+
+[The Old Mine](../../examples/scene_rooms/the_old_mine.tscn) tracks exploration on the chart alone. Press **V** to fold it away.
 
 Use `EdgarFogBrush` without a node to map arbitrary coordinates to a mask. Choose its resolution independently of the level. For a team, start one pass and paint each player's motion and sight.
 
@@ -169,7 +185,28 @@ Assign the same field to a world view and minimap. **Partition Size** groups sou
 
 ## Saves and multiplayer
 
-`EdgarFogCodec.encode(field)` and `apply(field, bytes)` save and restore a same-sized grid. Disable **Include Visibility** to keep exploration only. Optional compression retains the smaller representation. Override both methods for another format.
+**EdgarFogDataFormat** converts a fog grid to bytes and applies saved bytes to a grid of the same size. Disable **Include Visibility** to keep only exploration. The project chooses the format. Use `FileAccess` for save files outside the project. The file contains only the encoded grid.
+
+```gdscript
+const SAVE_PATH := "user://fog.bin"
+
+func save_fog(field: EdgarFogGrid) -> Error:
+    var bytes := EdgarFogDataFormat.new().encode(field)
+    if bytes.is_empty():
+        return ERR_INVALID_DATA
+    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    if not file:
+        return FileAccess.get_open_error()
+    return OK if file.store_buffer(bytes) else ERR_FILE_CANT_WRITE
+
+func restore_fog(field: EdgarFogGrid) -> bool:
+    if not FileAccess.file_exists(SAVE_PATH):
+        return false
+    var bytes := FileAccess.get_file_as_bytes(SAVE_PATH)
+    return EdgarFogDataFormat.new().apply(field, bytes)
+```
+
+For multiplayer, assign matching **Data Format** resources on the publisher and readers. Override `encode()` and `apply()` together to support a different format. Override `sparse_edit_limit()` to choose when to send whole regions instead of single cells. A limit of zero requests regions only. The sync node handles timing and packet delivery. Switching formats discards unsent fragments and starts the next publication with a complete snapshot.
 
 For a map-only feed, keep `var map := EdgarFogPartition.new(field, Vector2i(4, 3))` alive and sync `map.field`. An optional third argument is a reducer `(source, rect) -> EdgarFogGrid.State` for mixed blocks. A client that already receives the full field can project it locally.
 

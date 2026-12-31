@@ -301,7 +301,7 @@ func test_lantern_radius_and_brush_are_local_to_each_scene() -> void:
 func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden() -> void:
 	var game := _start(1)
 	var grid: EdgarFogGrid = game.fog.field
-	var before := EdgarFogCodec.new().encode(grid)
+	var before := EdgarFogDataFormat.new().encode(grid)
 	expect_equal(grid.state_at(game.cell - game.fog.origin), EdgarFogGrid.State.VISIBLE)
 	game.walk_to(game.vault.keys[0])
 	expect_empty(game.trail.route)
@@ -309,7 +309,7 @@ func test_fog_effect_does_not_mutate_visibility_and_unseen_destination_is_hidden
 	expect_equal(game.fog.world_view.material.shader, EdgarFogOfWar2D.DEFAULT_SHADER)
 	_press(game, KEY_F)
 	expect_equal(game.fog.world_view.material.shader, preload("res://examples/shared/dungeon/charcoal.gdshader"))
-	expect_equal(before, EdgarFogCodec.new().encode(grid))
+	expect_equal(before, EdgarFogDataFormat.new().encode(grid))
 	_walk(game, game.vault.centers.Gallery)
 	expect_equal(grid.state_at(game.vault.entry - game.fog.origin), EdgarFogGrid.State.EXPLORED)
 	game.free()

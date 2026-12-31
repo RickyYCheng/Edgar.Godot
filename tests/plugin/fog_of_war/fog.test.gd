@@ -421,7 +421,7 @@ func test_observer_tracks_partial_cells_and_exits_bounds() -> void:
 	fog.width = 41
 	fog.height = 18
 	fog.tile_size = 10
-	fog.vision_radius = 0
+	(fog.reveal_config as EdgarFogCellSightConfig2D).vision_radius = 0
 	fog.observer = Node2D.new()
 	fog.centered = false
 	fog.add_child(fog.observer)
@@ -460,13 +460,15 @@ func test_first_change_can_upload_the_entire_shared_mask_immediately() -> void:
 
 
 func test_automatic_sight_never_publishes_a_pass_without_its_observer() -> void:
-	for mode in [EdgarFogOfWar2D.ObserverMode.CELL_SIGHT, EdgarFogOfWar2D.ObserverMode.RADIUS]:
+	var sight := EdgarFogCellSightConfig2D.new()
+	sight.vision_radius = 0
+	var disk := EdgarFogRadiusConfig2D.new()
+	disk.brush_radius = 1
+	for config in [sight, disk]:
 		var view := EdgarFogOfWar2D.new()
 		view.centered = false
 		view.tile_size = 10
-		view.observer_mode = mode
-		view.vision_radius = 0
-		view.brush_radius = 1
+		view.reveal_config = config
 		view.observer = Node2D.new()
 		view.add_child(view.observer)
 		Vest.get_tree().root.add_child(view)

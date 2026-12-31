@@ -301,7 +301,7 @@ func _write_region(area: Rect2i, explored: PackedByteArray, visible: PackedByteA
 	return memory or sight
 
 
-# The codec validates every disjoint region before this commit. Complete both
+# The data format validates every disjoint region before this commit. Complete both
 # planes and indexes before a listener can query, save or reset the field.
 func _restore_regions(changes: Array[Dictionary]) -> void:
 	var dirty: Dictionary[Vector2i, Rect2i] = {}

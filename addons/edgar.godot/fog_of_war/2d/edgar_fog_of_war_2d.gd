@@ -7,8 +7,6 @@ extends Sprite2D
 ## Pixel-sized view of an EdgarFogGrid. Assign the same field to a second
 ## view for a minimap. Leave Sprite2D.texture empty, the mask draws itself.
 
-enum ObserverMode { CELL_SIGHT, RADIUS }
-
 const DEFAULT_COLORS := preload("../../internal/colors.tres")
 const FogMask := preload("internal/fog_mask.gd")
 const DEFAULT_SHADER := preload("edgar_fog.gdshader")
@@ -39,36 +37,21 @@ var _extent := Vector2i(1152, 648)
 		if observer == value:
 			return
 		observer = value
-		var active := is_instance_valid(observer)
-		set_process(not Engine.is_editor_hint() and active)
-		if active:
+		_update_processing()
+		if is_instance_valid(observer):
 			_forget_observer()
 		else:
 			_end_observer_pass()
-## Cell sight uses the optional wall test. Radius paints at the observer's
-## continuous position in this view's local pixels, independent of TileMap cells.
-@export var observer_mode := ObserverMode.CELL_SIGHT:
+## Choose a shared reveal rule. Each view owns its own sampling history.
+## Clear this or Observer to supply visibility passes from outside the view.
+@export var reveal_config: EdgarFogRevealConfig2D = EdgarFogCellSightConfig2D.new():
 	set(value):
-		if observer_mode == value:
+		if reveal_config == value:
 			return
-		observer_mode = value
-		_watch_walls(is_inside_tree())
-		_forget_observer()
-		notify_property_list_changed()
-@export_range(0, 4096, 0.25, "or_greater", "suffix:px") var brush_radius := 120.0:
-	set(value):
-		value = maxf(value, 0.0) if is_finite(value) else 0.0
-		if brush_radius != value:
-			brush_radius = value
-			_last_point = Vector2.INF
-## Bridge motion up to this distance. Longer jumps start a new stroke.
-@export_range(0, 4096, 1, "or_greater", "suffix:px") var sweep_limit := 256.0
-@export_range(0, 256, 1, "or_greater") var vision_radius := 5:
-	set(value):
-		value = maxi(0, value)
-		if vision_radius != value:
-			vision_radius = value
-			_last_cell = Vector2i.MAX
+		_watch_config(false)
+		reveal_config = value
+		_watch_config(is_inside_tree())
+		_reveal_changed()
 @export var dim_explored := true:
 	set(value):
 		if dim_explored != value:
@@ -89,17 +72,17 @@ var _extent := Vector2i(1152, 648)
 		if blocker_property != value:
 			blocker_property = value
 			_walls_changed()
-## Poll only cells consulted by the last pass. Set to zero for static walls.
-@export_range(0, 5, 0.05, "suffix:s") var blocker_refresh_interval := 0.15
 
-## Optional (cell: Vector2i) -> bool query for Cell Sight, as in EdgarFogGrid.reveal_sight.
+## Optional (cell: Vector2i) -> bool query for rules that use blockers.
 ## Overrides the layer while valid. Assign Callable() to use the layer again.
 var blocker_query: Callable:
 	set(value):
 		if blocker_query == value:
 			return
 		blocker_query = value
-		_last_cell = Vector2i.MAX
+		if not _uses_blockers:
+			return
+		_forget_observer()
 		_watch_walls(is_inside_tree())
 		notify_property_list_changed()
 
@@ -172,44 +155,66 @@ var grid: PackedByteArray:
 	set(value): field.restore(value)
 
 var _observer_revision := -1
-var _last_cell := Vector2i.MAX
-var _last_point := Vector2.INF
+var _reveal: EdgarFogReveal2D
+var _uses_blockers := false
 var _brush: EdgarFogBrush
 var _field: EdgarFogGrid
 var _partition: EdgarFogPartition
 var _mask: FogMask
-var _with_walls := false
-var _samples: Dictionary[Vector2i, bool] = {}
-var _elapsed := 0.0
+
+
+func _init() -> void:
+	_reveal_changed()
+
+
+func _watch_config(enabled: bool) -> void:
+	if not reveal_config:
+		return
+	var watching := reveal_config.changed.is_connected(_reveal_changed)
+	if enabled and not watching:
+		reveal_config.changed.connect(_reveal_changed)
+	elif not enabled and watching:
+		reveal_config.changed.disconnect(_reveal_changed)
+
+
+func _reveal_changed() -> void:
+	var had_layer := _uses_layer()
+	# Non-tool scripts are placeholders in the Inspector and run only in game.
+	_uses_blockers = reveal_config != null and (not Engine.is_editor_hint() \
+			or reveal_config.get_script().is_tool()) and reveal_config.uses_blockers()
+	_watch_walls(is_inside_tree())
+	_update_processing()
+	if _uses_layer() != had_layer:
+		notify_property_list_changed()
+	if reveal_config:
+		_forget_observer()
+	else:
+		_end_observer_pass()
 
 
 func _validate_property(property: Dictionary) -> void:
-	match property.name:
-		&"brush_radius", &"sweep_limit":
-			if observer_mode != ObserverMode.RADIUS:
-				property.usage &= ~PROPERTY_USAGE_EDITOR
-		&"vision_radius", &"blocker_refresh_interval":
-			if observer_mode == ObserverMode.RADIUS:
-				property.usage &= ~PROPERTY_USAGE_EDITOR
-		&"blocker_layer", &"blocker_property":
-			if not _uses_layer():
-				property.usage &= ~PROPERTY_USAGE_EDITOR
+	if property.name in [&"blocker_layer", &"blocker_property"] and not _uses_layer():
+		property.usage &= ~PROPERTY_USAGE_EDITOR
+
+
+func _update_processing() -> void:
+	set_process(not Engine.is_editor_hint() and reveal_config != null and is_instance_valid(observer))
 
 
 func _enter_tree() -> void:
-	_watch_walls(true)
-	_forget_observer()
-	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+	_watch_config(true)
+	_reveal_changed()
 	_apply_filter()
 	queue_redraw()
 
 
 func _ready() -> void:
 	# Godot enables processing automatically before the first ready notification.
-	set_process(not Engine.is_editor_hint() and is_instance_valid(observer))
+	_update_processing()
 
 
 func _exit_tree() -> void:
+	_watch_config(false)
 	_watch_walls(false)
 	set_process(false)
 	_end_observer_pass()
@@ -225,48 +230,45 @@ func refresh_observer() -> void:
 
 
 func _update_observer(delta: float, force: bool) -> void:
-	if not is_instance_valid(observer):
+	if not is_instance_valid(observer) or not reveal_config:
 		set_process(false)
 		_end_observer_pass()
 		return
 	if observer.is_queued_for_deletion() or (is_inside_tree() and not observer.is_inside_tree()):
 		_end_observer_pass()
 		return
-	var point := _local_point(global_transform, observer.global_position)
-	if not point.is_finite():
+	var frame := global_transform
+	if not frame.is_finite() or frame.determinant() == 0.0:
 		_end_observer_pass()
 		return
-	if observer_mode == ObserverMode.RADIUS:
-		if force or point != _last_point:
-			_reveal_radius(point, not force)
+	var pose := frame.affine_inverse() * observer.global_transform
+	if not pose.is_finite():
+		_end_observer_pass()
 		return
-	# A bound method becomes invalid when its owner is freed.
-	if not blocker_query.is_null() and not blocker_query.is_valid():
+	# Fall back to the layer if a bound method's owner has been freed.
+	if _uses_blockers and not blocker_query.is_null() and not blocker_query.is_valid():
 		blocker_query = Callable()
-	var cell := local_to_grid(point)
-	var walls := not blocker_query.is_null() or _has_walls()
-	if not force and cell == _last_cell and _with_walls == walls:
-		# TileMapLayer.changed does not cover individual runtime cell edits.
-		if not walls or blocker_refresh_interval <= 0:
-			return
-		_elapsed += delta
-		if _elapsed < blocker_refresh_interval:
-			return
-		_elapsed = 0.0
-		if not _samples_changed():
-			return
-	_last_cell = cell
-	_elapsed = 0.0
-	_samples.clear()
-	_with_walls = walls
-	field.batch_update(_paint_sight)
+	var fresh := force or not _reveal
+	if fresh:
+		_reveal = reveal_config.create_reveal()
+	var rule := _reveal
+	if not rule:
+		_end_observer_pass()
+		return
+	rule.transform = pose
+	rule.cell = local_to_grid(pose.origin)
+	rule.dim_explored = dim_explored
+	if _uses_blockers:
+		rule.blocker_query = blocks_sight if _uses_layer() and _has_walls() else blocker_query
+	if (fresh or rule.needs_update(delta)) and rule == _reveal:
+		field.batch_update(_paint_observer.bind(rule))
 
 
-func _samples_changed() -> bool:
-	for cell in _samples:
-		if _samples[cell] != _query_blocker(cell):
-			return true
-	return false
+func _paint_observer(grid: EdgarFogGrid, rule: EdgarFogReveal2D) -> void:
+	if rule.dim_explored:
+		grid.begin_visibility_pass()
+	rule.paint(brush)
+	_observer_revision = grid._edit_revision if rule.dim_explored else -1
 
 
 func _has_walls() -> bool:
@@ -277,9 +279,7 @@ func _has_walls() -> bool:
 
 
 func _forget_observer() -> void:
-	_last_cell = Vector2i.MAX
-	_last_point = Vector2.INF
-	_samples.clear()
+	_reveal = null
 
 
 # A team update or a restore can take over this same field, even from a
@@ -297,46 +297,8 @@ func _end_observer_pass() -> void:
 		previous.begin_visibility_pass()
 
 
-func _reveal_radius(point: Vector2, moving: bool) -> void:
-	var sweep := moving and _last_point.is_finite() and sweep_limit > 0.0 \
-			and _last_point.distance_to(point) <= sweep_limit
-	field.batch_update(_paint_radius.bind(point, sweep))
-
-
-func _paint_radius(grid: EdgarFogGrid, point: Vector2, sweep: bool) -> void:
-	if dim_explored:
-		grid.begin_visibility_pass()
-	if sweep:
-		var state := EdgarFogGrid.State.EXPLORED if dim_explored else EdgarFogGrid.State.VISIBLE
-		brush.paint_stroke(_last_point, point, brush_radius, state)
-	if not sweep or dim_explored:
-		brush.paint_circle(point, brush_radius)
-	_last_point = point
-	_observer_revision = grid._edit_revision if dim_explored else -1
-
-
-func _paint_sight(grid: EdgarFogGrid) -> void:
-	if dim_explored:
-		grid.begin_visibility_pass()
-	if _with_walls:
-		grid.reveal_sight(_last_cell, vision_radius, _sample_wall)
-	else:
-		unfog(_last_cell, vision_radius)
-	_observer_revision = grid._edit_revision if dim_explored else -1
-
-
-func _sample_wall(cell: Vector2i) -> bool:
-	if not _samples.has(cell):
-		_samples[cell] = _query_blocker(cell)
-	return _samples[cell]
-
-
-func _query_blocker(cell: Vector2i) -> bool:
-	return blocker_query.call(cell) if blocker_query.is_valid() else blocks_sight(cell)
-
-
 func _uses_layer() -> bool:
-	return observer_mode == ObserverMode.CELL_SIGHT and blocker_query.is_null()
+	return _uses_blockers and blocker_query.is_null()
 
 
 func _watch_walls(enabled: bool) -> void:
@@ -352,7 +314,7 @@ func _watch_walls(enabled: bool) -> void:
 
 func _walls_changed() -> void:
 	if _uses_layer():
-		_last_cell = Vector2i.MAX
+		_forget_observer()
 
 
 ## Override to customize the wall test on a valid blocker layer.

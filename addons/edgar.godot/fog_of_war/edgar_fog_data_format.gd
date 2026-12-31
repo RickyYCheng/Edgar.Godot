@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 RickyYCheng
 # SPDX-License-Identifier: MIT
 
-class_name EdgarFogCodec
+class_name EdgarFogDataFormat
 extends Resource
-## Stateless save/replication format. Override encode and apply together for
-## a project's own wire format. No scene, clock, or transport is required.
+## Encodes fog exploration and visibility into bytes for saves and multiplayer.
+## Override encode() and apply() together to write and read a different format.
 
 ## Exploration alone costs one bit per cell. Current visibility adds a second.
 @export var include_visibility := true:
@@ -22,6 +22,12 @@ const COMPRESSED := 2
 const CELLS := 4
 const MAX_EDITS := 512
 const REGION_HEADER := 8
+
+
+## Maximum number of individual cell edits to collect before sending regions.
+## Return zero to work with rectangles only. Empty changes are always skipped.
+func sparse_edit_limit() -> int:
+	return MAX_EDITS if compress else 0
 
 
 ## Empty regions select a complete save. Supply disjoint rectangles in grid coordinates.
@@ -59,7 +65,7 @@ func encode(field: EdgarFogGrid, regions: Array[Rect2i] = []) -> PackedByteArray
 
 
 ## Choose between complete dirty rectangles and their net cell edits.
-## Both candidates go through encode, including for a custom codec.
+## Both candidates go through encode, including for a custom data format.
 func encode_delta(field: EdgarFogGrid, areas: Array[Rect2i], edits: Array[Rect2i]) -> PackedByteArray:
 	if not compress or is_same(areas, edits):
 		return encode(field, areas)
