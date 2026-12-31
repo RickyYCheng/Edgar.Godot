@@ -94,12 +94,44 @@ func _check_graph(create: bool) -> void:
 		property.emit_changed(&"minimum_room_distance", 9)
 		await _frames(3)
 		_check(graph.get("minimum_room_distance") == 9, "Inspector applied edit")
+		_check_draft(graph)
 		_check(ResourceSaver.save(graph) == OK, "save existing graph")
 	_check(graph.get("minimum_room_distance") == 9, "Inspector value after save or restart")
 	var document: Variant = JSON.parse_string(FileAccess.get_file_as_string(GRAPH_PATH))
 	_check(document is Dictionary and document.get("minimum_room_distance") == 9, "one JSON source")
+	_check(graph.get("nodes").size() == 1 and document.nodes.size() == 1, "canvas and Inspector edit saved together")
 	EditorInterface.inspect_object(null)
 	await _frames(2)
+
+
+func _check_draft(graph: Resource) -> void:
+	var add: Button
+	for button: Button in EditorInterface.get_base_control().find_children("*", "Button", true, false):
+		if button.text == "Add room":
+			add = button
+			break
+	if not _check(add != null, "Edgar toolbar opened for the graph"):
+		return
+	add.pressed.emit()
+	var original := FileAccess.get_file_as_string(GRAPH_PATH)
+	var outside: Dictionary = JSON.parse_string(original)
+	outside.nodes = {"External": {}}
+	var revision := JSON.stringify(outside)
+	var file := FileAccess.open(GRAPH_PATH, FileAccess.WRITE)
+	file.store_string(revision)
+	file.close()
+	_check(ResourceSaver.save(graph) == ERR_BUSY, "Inspector cannot overwrite a conflicting edit")
+	_check(FileAccess.get_file_as_string(GRAPH_PATH) == revision, "preserved external revision")
+	const COPY := "res://recovered.edgar-graph"
+	_check(ResourceSaver.save(graph, COPY) == OK, "save draft to a separate file")
+	var copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(COPY))
+	_check(copy.nodes.size() == 1 and not copy.nodes.has("External") and copy.minimum_room_distance == 9,
+			"copy includes canvas and Inspector changes")
+	_check(graph.resource_path == GRAPH_PATH and ResourceSaver.save(graph) == ERR_BUSY, "original still conflicted")
+	_check(FileAccess.get_file_as_string(GRAPH_PATH) == revision, "copy left the source untouched")
+	file = FileAccess.open(GRAPH_PATH, FileAccess.WRITE)
+	file.store_string(original)
+	file.close()
 
 
 func _frames(count: int) -> void:

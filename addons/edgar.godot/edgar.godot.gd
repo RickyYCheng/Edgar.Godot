@@ -8,6 +8,7 @@ const Palette := preload("internal/colors.gd")
 const GraphLoader := preload("graph/edgar_graph_format_loader.gd")
 const GraphSaver := preload("graph/edgar_graph_format_saver.gd")
 const Graph := preload("graph/edgar_graph_resource.gd")
+const GraphFile := preload("graph/internal/graph_file.gd")
 const MAIN_VIEW_SCENE := "res://addons/edgar.godot/editor/internal/main_view.tscn"
 const Kernel := preload("kernel/edgar_godot.gd")
 
@@ -25,6 +26,7 @@ func _enter_tree() -> void:
 		_bootstrap = GraphLoader.new()
 		ResourceLoader.add_resource_format_loader(_bootstrap)
 	_install_saver()
+	resource_saved.connect(_on_resource_saved)
 	EditorInterface.get_resource_filesystem().script_classes_updated.connect(_classes_updated)
 
 	if not _has_main_screen():
@@ -53,10 +55,12 @@ func _enter_tree() -> void:
 	add_tool_menu_item("Create Edgar Room Template Scene 2D", _on_create_room_template_2d)
 
 
-func _exit_tree() -> void:
-	if is_instance_valid(_main_view):
-		_main_view.save_all()
+func _disable_plugin() -> void:
+	_save_external_data()
 
+
+func _exit_tree() -> void:
+	resource_saved.disconnect(_on_resource_saved)
 	EditorInterface.get_resource_filesystem().script_classes_updated.disconnect(_classes_updated)
 	if _bootstrap != null:
 		ResourceLoader.remove_resource_format_loader(_bootstrap)
@@ -90,7 +94,7 @@ func _classes_updated() -> void:
 func _install_saver() -> void:
 	if _saver == null and is_inside_tree():
 		_saver = GraphSaver.new()
-		_saver.editor_priority = true
+		_saver._editor_save = _save_graph
 		ResourceSaver.add_resource_format_saver(_saver, true)
 
 
@@ -118,6 +122,7 @@ func _ensure_view() -> void:
 	if not scene:
 		return
 	_main_view = scene.instantiate()
+	_main_view.recovery_requested.connect(_recover_graph, CONNECT_DEFERRED)
 	if is_instance_valid(_main_dock):
 		_main_dock.add_child(_main_view)
 	else:
@@ -148,7 +153,43 @@ func _handles(object: Object) -> bool:
 
 func _apply_changes() -> void:
 	if is_instance_valid(_main_view):
+		_main_view.graph_view.finish_edits()
+
+
+func _get_unsaved_status(for_scene: String) -> String:
+	if not for_scene.is_empty() or not is_instance_valid(_main_view):
+		return ""
+	return _main_view.unsaved_status()
+
+
+func _save_external_data() -> void:
+	# Godot also calls this during teardown after the user selected Discard.
+	if is_instance_valid(_main_view) and not EditorInterface.is_exiting():
 		_main_view.save_all()
+
+
+# The native Inspector calls the format saver even if another editor failed
+# to apply its changes. Use the same draft and conflict check for both routes.
+func _save_graph(graph: Graph, path: String) -> Error:
+	if is_instance_valid(_main_view) and _main_view.graph_view.graph_resource == graph:
+		return _main_view.graph_view.save_from_inspector(path)
+	return GraphFile.write(path, graph.get_edgar_graph_data())
+
+
+func _on_resource_saved(resource: Resource) -> void:
+	if not _handles(resource):
+		return
+	if is_instance_valid(_main_view) and _main_view.graph_view.graph_resource == resource:
+		_main_view.on_resource_saved(resource)
+	elif EditorInterface.get_inspector().get_edited_object() == resource:
+		# The FileSystem dock first inspects an unsaved resource. Only after
+		# the dialog succeeds does it have a path the graph editor can open.
+		EditorInterface.edit_resource(resource)
+
+
+func _recover_graph(graph: Graph) -> void:
+	push_warning("Edgar: the file was removed. Save the recovered graph from the Inspector to keep your edits.")
+	EditorInterface.inspect_object(graph)
 
 
 func _edit(object: Object) -> void:

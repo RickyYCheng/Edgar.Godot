@@ -379,6 +379,8 @@ func test_deleted_files_are_pruned_before_loading_the_next_graph() -> void:
 	for graph in [keep, current, next, current]:
 		editor.open_resource(graph)
 	editor.graph_view.document.add_room(Vector2.ZERO)
+	var recovered: Array[EdgarGraphResource] = []
+	editor.recovery_requested.connect(func(draft): recovered.append(draft))
 	var deleted := current.resource_path
 	for graph in [current, next]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(graph.resource_path))
@@ -388,12 +390,54 @@ func test_deleted_files_are_pruned_before_loading_the_next_graph() -> void:
 	expect_equal(editor.open_files, [keep.resource_path])
 	expect_false(FileAccess.file_exists(deleted))
 	expect_empty(current.nodes)
+	expect_equal(recovered.size(), 1)
+	if not recovered.is_empty():
+		expect_empty(recovered[0].resource_path)
+		expect_equal(recovered[0].nodes.size(), 1)
+		var copy := deleted.get_basename() + "-recovery.edgar-graph"
+		expect_equal(ResourceSaver.save(recovered[0], copy), OK)
+		expect_equal(_read_graph(copy).nodes.size(), 1)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(copy))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keep.resource_path))
 	editor._on_filesystem_changed()
 	expect_empty(editor.open_files)
 	expect(editor.graph_view.document == null)
 	expect(editor.banner.visible)
+	expect_equal(recovered.size(), 1)
 	editor.free()
+
+
+func test_save_as_adopts_the_new_file_and_preserves_undo_only_after_success() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var graph := _graph_file()
+	var path := graph.resource_path
+	var copy := path.get_basename() + "-copy.edgar-graph"
+	editor.open_resource(graph)
+	var view: GraphView = editor.graph_view
+	var key := view.document.add_room(Vector2.ZERO)
+	graph.minimum_room_distance = 4
+	view._select(key)
+	view.inspector.room_name.text = "Arrival"
+	expect_equal(view.save_from_inspector(copy), OK)
+	expect(editor.unsaved_status().contains(path))
+	expect_empty(_read_graph(path).nodes)
+	expect(_read_graph(copy).nodes.has("Arrival"))
+	expect_equal(_read_graph(copy).minimum_room_distance, 4)
+	expect_empty(graph.nodes)
+	graph.take_over_path(copy)
+	editor.on_resource_saved(graph)
+	expect_equal(editor.open_files, [copy])
+	expect_empty(editor.unsaved_status())
+	expect(graph.nodes.has("Arrival"))
+	view.undo()
+	expect(editor.unsaved_status().contains(copy))
+	expect(view.save_current_graph())
+	expect(_read_graph(copy).nodes.has(key))
+	expect_empty(_read_graph(path).nodes)
+	editor.free()
+	for file in [path, copy]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
 func test_close_all_releases_sessions_without_opening_intermediate_files() -> void:
@@ -469,7 +513,7 @@ func test_save_preserves_external_metadata_and_refuses_mixed_graph_revisions() -
 	var changed := JSON.stringify(external)
 	file.store_string(changed)
 	file.close()
-	expect(not doc.save(graph).is_empty())
+	expect_equal(doc.write(graph), ERR_BUSY)
 	expect_equal(FileAccess.get_file_as_string(path), changed)
 	expect(doc.data.nodes.has("Entry"))
 	expect(graph.nodes.has(from))
@@ -498,6 +542,28 @@ func test_reselecting_an_updated_resource_reopens_a_clean_document() -> void:
 	expect(view.graph_nodes.has("New"))
 	expect_not(view.document.history.has_undo())
 	view.free()
+
+
+func test_undoing_an_inspector_edit_before_saving_restores_the_live_value() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var graph := _graph_file()
+	var path := graph.resource_path
+	editor.open_resource(graph)
+	var view: GraphView = editor.graph_view
+	graph.minimum_room_distance = 13
+	view.undo()
+	expect_equal(graph.minimum_room_distance, 0)
+	expect_empty(editor.unsaved_status())
+	expect_equal(view.save_from_inspector(path), OK)
+	expect_equal(_read_graph(path).minimum_room_distance, 0)
+	view.redo()
+	expect_equal(graph.minimum_room_distance, 13)
+	expect(editor.unsaved_status().contains(path))
+	expect_equal(view.save_from_inspector(path), OK)
+	expect_equal(_read_graph(path).minimum_room_distance, 13)
+	editor.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func test_inspector_edits_preserve_unsaved_rooms_undo_and_the_live_graph() -> void:
@@ -544,3 +610,34 @@ func test_room_uids_display_the_resolved_file_and_prevent_duplicate_choices() ->
 	expect_empty(updates)
 	expect_equal(panel._layers, [[uid]])
 	panel.get_viewport().free()
+
+
+func test_unsaved_status_tracks_edits_undo_pending_input_and_successful_writes() -> void:
+	var editor := MAIN.instantiate()
+	Vest.get_tree().root.add_child(editor)
+	var graph := _graph_file()
+	var path := graph.resource_path
+	editor.open_resource(graph)
+	var view: GraphView = editor.graph_view
+	expect_empty(editor.unsaved_status())
+	var key := view.document.add_room(Vector2.ZERO)
+	expect(editor.unsaved_status().contains(path))
+	view.undo()
+	expect_empty(editor.unsaved_status())
+	view.redo()
+	editor.save_all()
+	expect_empty(editor.unsaved_status())
+	view._select(key)
+	view.inspector.room_name.text = "New entry"
+	expect(editor.unsaved_status().contains(path))
+	view.finish_edits()
+	expect(view.document.data.nodes.has("New entry"))
+	expect_not(_read_graph(path).nodes.has("New entry"))
+	editor.save_all()
+	expect_empty(editor.unsaved_status())
+	expect(_read_graph(path).nodes.has("New entry"))
+	view.graph_nodes["New entry"].position_offset += Vector2(42, 0)
+	expect(editor.unsaved_status().contains(path))
+	editor.free()
+	expect_not(_read_graph(path).nodes["New entry"].position_offset.x == 42.0)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

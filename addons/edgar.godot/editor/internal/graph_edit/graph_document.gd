@@ -89,37 +89,63 @@ func resource_changed(resource: EdgarGraphResource) -> void:
 		_commit("Change graph settings", options)
 
 
-func save(resource: EdgarGraphResource) -> String:
+func snapshot(resource: EdgarGraphResource) -> Dictionary:
+	var result := resource.get_edgar_graph_data()
+	if is_dirty():
+		result.merge(data, true)
+	return result
+
+
+func write(resource: EdgarGraphResource, inspector_path := "") -> Error:
+	var from_saver := not inspector_path.is_empty()
+	# A separate copy must not mark the original as saved. Only the
+	# editor's resource_saved signal confirms that Save As adopted the copy.
+	if from_saver and inspector_path != path:
+		return GraphFile.write(inspector_path, snapshot(resource))
 	if not resource.resource_path.is_empty():
 		path = resource.resource_path
-	if not is_dirty():
-		return ""
-	var snapshot := resource.get_edgar_graph_data()
+	if not from_saver and not is_dirty():
+		return OK
+	var contents := resource.get_edgar_graph_data()
 	if not path.is_empty():
 		if not GraphFile.project_path(path) or not FileAccess.file_exists(path):
-			return "Cannot save missing graph " + path
+			return ERR_FILE_NOT_FOUND
 		var text := FileAccess.get_file_as_string(path)
 		if text != _source_text:
 			var source := GraphFile.read(path)
 			if source.is_empty() or not _same_graph(source, resource):
-				return "%s changed on disk. Undo the local edits or restore the original file before saving." % path
+				return ERR_BUSY
 			# Keep extension fields added, removed or changed by another tool.
-			snapshot = source
-	snapshot.merge(data, true)
-	# Do not change the cached resource or advance the save point on failure.
-	var staged := EdgarGraphResource.from_dictionary(snapshot)
-	if not staged:
-		return "Invalid graph " + path
-	if not path.is_empty():
-		var error := ResourceSaver.save(staged, path)
+			contents = source
+	contents.merge(data if is_dirty() else _fields(resource), true)
+	# The Inspector has already entered ResourceSaver. The canvas uses a
+	# detached snapshot to leave the live graph intact on validation or I/O failure.
+	if from_saver:
+		var error := GraphFile.write(path, contents)
 		if error != OK:
-			return "Could not save %s (%s)" % [path, error_string(error)]
+			return error
+	else:
+		var staged := EdgarGraphResource.from_dictionary(contents)
+		if not staged:
+			return ERR_INVALID_DATA
+		if not path.is_empty():
+			var error := ResourceSaver.save(staged, path)
+			if error != OK:
+				return error
+	accept_save(resource, contents)
+	return OK
+
+
+func accept_save(resource: EdgarGraphResource, contents: Dictionary) -> void:
+	if not resource.resource_path.is_empty():
+		path = resource.resource_path
+	if not path.is_empty():
 		_source_text = FileAccess.get_file_as_string(path)
 	_saved = data
-	_seen_options = _options(staged)
-	if snapshot != resource.get_edgar_graph_data():
-		resource.replace_data(snapshot)
-	return ""
+	for key in OPTIONS:
+		_seen_options[key] = contents[key]
+	if contents != resource.get_edgar_graph_data():
+		resource.replace_data(contents)
 
 
 func _same_graph(current: Dictionary, resource: EdgarGraphResource) -> bool:

@@ -50,6 +50,8 @@ The command moves the original UID into a `.edgar-graph.uid` file, verifies it a
 
 Create an **EdgarGraphResource** in the FileSystem dock or choose **New** in Edgar. Open the `.edgar-graph` file to edit its rooms and templates. The Inspector exposes room spacing and template repetition. The editor saves directly to the JSON source, which you can also `load` or `preload` in GDScript. No separate JSON plugin is required.
 
+Use **Save** in Edgar or the Inspector to write both the canvas and Inspector edits. If the graph changed on disk, use **Save Resource As** in the Inspector to keep a separate copy of your draft. If the source disappears, Edgar opens an unsaved copy of the pending edits in the Inspector.
+
 Connect rooms by dragging between their ports. Assign a layer to each room to control which templates it can use. In [the graph below](examples/shared/dungeon/vault.edgar-graph), **Chambers** provides three room templates and **Passages** provides the corridors.
 
 ![The Edgar workspace with template layers on the left and seven connected rooms on the canvas. The pin marks Entry as the pivot.](.github/vault-editor.png)

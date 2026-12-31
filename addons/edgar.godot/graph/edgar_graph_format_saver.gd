@@ -8,11 +8,11 @@ extends ResourceFormatSaver
 
 const GraphFile := preload("internal/graph_file.gd")
 const Graph := preload("edgar_graph_resource.gd")
-var editor_priority := false
+var _editor_save: Callable
 
 
 func _recognize(resource: Resource) -> bool:
-	return (editor_priority or not Engine.is_editor_hint()) and resource != null and resource.get_script() == Graph
+	return (not Engine.is_editor_hint() or _editor_save.is_valid()) and resource != null and resource.get_script() == Graph
 
 
 func _get_recognized_extensions(resource: Resource) -> PackedStringArray:
@@ -32,4 +32,7 @@ func _recognize_path(resource: Resource, path: String) -> bool:
 func _save(resource: Resource, path: String, _flags: int) -> Error:
 	if not _recognize(resource):
 		return ERR_FILE_UNRECOGNIZED
-	return GraphFile.write(_project_path(path), resource.get_edgar_graph_data())
+	path = _project_path(path)
+	if _editor_save.is_valid():
+		return _editor_save.call(resource, path)
+	return GraphFile.write(path, resource.get_edgar_graph_data())

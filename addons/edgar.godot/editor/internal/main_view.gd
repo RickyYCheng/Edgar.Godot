@@ -4,6 +4,8 @@
 @tool
 extends Control
 
+signal recovery_requested(graph: EdgarGraphResource)
+
 const GraphView := preload("graph_edit/graph_view.gd")
 const GraphToolbar := preload("graph_edit/graph_toolbar.gd")
 const LayersPanel := preload("layers/layers_panel.gd")
@@ -201,6 +203,13 @@ func _on_property_collapse_toggle() -> void:
 	else:
 		property_collapse_button.icon = get_theme_icon("GuiTreeArrowRight", "EditorIcons")
 
+
+func unsaved_status() -> String:
+	if not graph_view.has_pending_edits():
+		return ""
+	return "Save changes to the Edgar graph %s?" % _active_path
+
+
 func save_all() -> void:
 	# Inactive graphs have already been saved when switching files.
 	graph_view.save_current_graph()
@@ -215,8 +224,17 @@ func _close_files(paths: Array[String]) -> void:
 	if paths.is_empty():
 		return
 	var closing_current := _active_path in paths
-	if closing_current and not graph_view.close_graph(FileAccess.file_exists(_active_path)):
-		return
+	if closing_current:
+		var exists := FileAccess.file_exists(_active_path)
+		if not exists and graph_view.has_pending_edits():
+			graph_view.finish_edits()
+			var draft := EdgarGraphResource.from_dictionary(graph_view.document.snapshot(graph_view.graph_resource))
+			if not draft:
+				push_warning("Edgar: the graph was removed. Fix the invalid draft before closing.")
+				return
+			recovery_requested.emit(draft)
+		if not graph_view.close_graph(exists):
+			return
 	# Prune the whole batch before selecting a replacement. Never open a
 	# deleted file or a tab that is about to close.
 	var index := 0
@@ -243,6 +261,14 @@ func _close_files(paths: Array[String]) -> void:
 		layers_panel.refresh()
 	_refresh_files_list()
 	_update_visibility()
+
+
+func on_resource_saved(resource: Resource) -> void:
+	if resource == graph_view.graph_resource and resource.resource_path != _active_path \
+			and resource.resource_path.ends_with(".edgar-graph"):
+		var doc := graph_view.document
+		doc.accept_save(graph_view.graph_resource, doc.snapshot(graph_view.graph_resource))
+		_on_filesystem_changed()
 
 
 func _on_filesystem_changed() -> void:

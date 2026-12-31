@@ -131,19 +131,38 @@ func forget_graph(path: String) -> void:
 	_sessions.erase(path)
 
 
+func has_pending_edits() -> bool:
+	if not document:
+		return false
+	return document.is_dirty() or inspector.room_name.text != inspector.key or not _moves().is_empty()
+
+
+func finish_edits() -> void:
+	if document:
+		inspector.finish_rename()
+		_commit_move()
+
+
+func save_from_inspector(path: String) -> Error:
+	finish_edits()
+	return document.write(graph_resource, path)
+
+
 func save_current_graph() -> bool:
 	if not document:
 		return true
-	inspector.finish_rename()
-	_commit_move()
+	finish_edits()
 	var target := graph_resource
 	if target.resource_path.is_empty() and not document.path.is_empty():
 		var current := ResourceLoader.get_cached_ref(document.path)
 		if current is EdgarGraphResource:
 			target = current
-	var issue := document.save(target)
-	if not issue.is_empty():
-		push_warning("Edgar: " + issue)
+	var error := document.write(target)
+	if error != OK:
+		if error == ERR_BUSY:
+			push_warning("Edgar: %s changed on disk. Use Save Resource As in the Inspector to keep the draft or restore the original before saving." % document.path)
+		else:
+			push_warning("Edgar: unable to save %s (%s)." % [document.path, error_string(error)])
 		return false
 	_resource = target
 	return true
@@ -270,14 +289,19 @@ func _on_property_changed(key: String, field: String, value: Variant) -> void:
 		_select(key)
 
 
-func _commit_move() -> void:
-	if not document:
-		return
+func _moves() -> Dictionary:
 	var changed := {}
 	for key in graph_nodes:
 		var pos := graph_nodes[key].position_offset
 		if pos != document.position_of(key):
 			changed[key] = pos
+	return changed
+
+
+func _commit_move() -> void:
+	if not document:
+		return
+	var changed := _moves()
 	if not changed.is_empty():
 		document.move_rooms(changed)
 
@@ -311,11 +335,21 @@ func show_all_corridors(expand: bool) -> void:
 func undo() -> void:
 	if document and document.history.has_undo():
 		document.history.undo()
+		_sync_inspector_options()
 
 
 func redo() -> void:
 	if document and document.history.has_redo():
 		document.history.redo()
+		_sync_inspector_options()
+
+
+func _sync_inspector_options() -> void:
+	# The Inspector already applied its value to the live resource. A canvas
+	# undo can restore the saved draft without a subsequent write to disk.
+	for key in GraphDocument.OPTIONS:
+		if graph_resource.get(key) != document.data[key]:
+			graph_resource.set(key, document.data[key])
 
 
 func _on_graph_edit_connection_request(from_node: StringName, _out: int, to_node: StringName, _in: int) -> void:
