@@ -5,7 +5,7 @@ const EdgarChain := preload("chain.gd")
 const EdgarLayoutController := preload("layout_controller.gd")
 const EdgarRandom := preload("edgar_random.gd")
 const EnergyData := preload("energy_data.gd")
-const GraphBasedGeneratorConfiguration := preload("graph_based_generator_configuration.gd")
+const GraphBasedGeneratorConfig := preload("graph_based_generator_config.gd")
 const LevelGeometryData := preload("level_geometry_data.gd")
 const PolygonOverlap := preload("../geometry/polygon_overlap.gd")
 const RoomTemplateInstanceGrid2D := preload("../spaces/room_template_instance_grid_2d.gd")
@@ -17,12 +17,12 @@ const _Doors := preload("door_choices.gd")
 var error := ""
 var trials := 0
 var _data: LevelGeometryData
-var _settings: GraphBasedGeneratorConfiguration
+var _config: GraphBasedGeneratorConfig
 var _rng: RandomNumberGenerator
 
-func _init(data: LevelGeometryData, settings: GraphBasedGeneratorConfiguration, rng: RandomNumberGenerator) -> void:
+func _init(data: LevelGeometryData, config: GraphBasedGeneratorConfig, rng: RandomNumberGenerator) -> void:
 	_data = data
-	_settings = settings
+	_config = config
 	_rng = rng
 	data.spaces.inject_random_generator(rng)
 
@@ -101,7 +101,7 @@ func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: 
 		p.neighbors = _neighbors(layout, id, corridor)
 		if corridor and p.neighbors.size() != 2:
 			return true
-		p.shapes = get_possible_shapes(layout, id, not _settings.throw_if_repeat_mode_not_satisfied)
+		p.shapes = get_possible_shapes(layout, id, not _config.throw_if_repeat_mode_not_satisfied)
 		if p.shapes.is_empty():
 			error = "Cannot satisfy template repeat mode for room %s." % [id]
 			return true
@@ -142,7 +142,7 @@ func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: 
 			p.position_index = 0
 		return false
 
-	var certified := corridor and _settings.optimize_corridor_constraints
+	var certified := corridor and _config.optimize_corridor_constraints
 	for index in range(p.position_index, mini(p.positions.size(), p.position_index + 8)):
 		p.trials += 1
 		p.position_index += 1
@@ -162,10 +162,10 @@ func advance_placement(p: Placement, layout: Dictionary, id: Variant, corridor: 
 
 ## Keep enough signed range for differences of two world coordinates and
 ## Rect2i.grow(). An empty box requests the original pair calculation.
-func _world_bounds(config: ConfigurationGrid2D, margin: int) -> Rect2i:
+func _world_bounds(placement: ConfigurationGrid2D, margin: int) -> Rect2i:
 	const LIMIT := 1 << 29
-	var box := config.room_shape.room_shape.bounding_rectangle
-	var pos := config.position
+	var box := placement.room_shape.room_shape.bounding_rectangle
+	var pos := placement.position
 	if margin >= LIMIT or absi(pos.x) >= LIMIT or absi(pos.y) >= LIMIT:
 		return Rect2i()
 	if box.a != Vector2i.ZERO or box.b.x >= LIMIT or box.b.y >= LIMIT:

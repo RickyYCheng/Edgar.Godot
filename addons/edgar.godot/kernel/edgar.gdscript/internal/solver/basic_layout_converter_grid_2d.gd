@@ -59,15 +59,15 @@ func convert(layout: Dictionary, add_doors: bool = true) -> LayoutGrid2D:
 	return job.result
 
 func _add_room(job: _Build, id: Variant) -> void:
-	var config: ConfigurationGrid2D = job.layout[id]
-	var shape := config.room_shape
+	var placement: ConfigurationGrid2D = job.layout[id]
+	var shape := placement.room_shape
 	var operation: int
 	if _data.operations.has(id):
 		operation = _data.operations[id]
 	else:
 		operation = shape.transformations[_rng.randi_range(0, shape.transformations.size() - 1)]
 	var outline := shape.room_template.outline.transform(operation)
-	var position := config.position - outline.bounding_rectangle.a
+	var position := placement.position - outline.bounding_rectangle.a
 	var description := _data.level.get_room_description(id)
 	var room := LayoutRoomGrid2D.new(id, outline, position, description.is_corridor, shape.room_template, description, operation)
 	job.rooms[id] = room

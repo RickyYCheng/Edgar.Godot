@@ -18,14 +18,14 @@
 [ext_resource type="Script" uid="uid://nmm371y0kjra" path="res://addons/edgar.godot/fog_of_war/2d/edgar_fog_of_war_2d.gd" id="fog"]
 [ext_resource type="Script" path="res://addons/edgar.godot/fog_of_war/edgar_fog_sync.gd" id="fog_sync"]
 [ext_resource type="Script" path="res://examples/shared/network/fog_channel.gd" id="channel"]
-[ext_resource type="Script" path="res://examples/shared/dungeon/stream_policy.gd" id="policy"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/stream_config_2d.gd" id="stream_config"]
 [ext_resource type="Script" path="res://examples/multiplayer/actions.gd" id="actions"]
 [ext_resource type="Script" path="res://examples/multiplayer/patrols.gd" id="patrols"]
 [ext_resource type="PackedScene" path="res://examples/multiplayer/godot/room_spawner.tscn" id="spawner"]
 
 [sub_resource type="Resource" id="SharedSight"]
 resource_local_to_scene = true
-script = ExtResource("policy")
+script = ExtResource("stream_config")
 preload_margin = 9.0
 unload_margin = 1.0
 include_viewport = true
@@ -39,7 +39,7 @@ shader_parameter/cell_size = 64.0
 [node name="TwoWicks" type="Node2D"]
 texture_filter = 4
 script = ExtResource("main")
-streaming = SubResource("SharedSight")
+stream_config = SubResource("SharedSight")
 
 [node name="Paper" type="Node2D" parent="."]
 z_index = -4

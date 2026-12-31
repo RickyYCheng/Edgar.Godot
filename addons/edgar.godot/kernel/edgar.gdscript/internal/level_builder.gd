@@ -4,7 +4,7 @@
 extends RefCounted
 
 const DoorGrid2D := preload("doors/door_grid_2d.gd")
-const GraphBasedGeneratorConfiguration := preload("solver/graph_based_generator_configuration.gd")
+const GraphBasedGeneratorConfig := preload("solver/graph_based_generator_config.gd")
 const GraphBasedGeneratorGrid2D := preload("grid/graph_based_generator_grid_2d.gd")
 const LevelDescriptionGrid2D := preload("grid/level_description_grid_2d.gd")
 const ManualDoorModeGrid2D := preload("doors/manual_door_mode_grid_2d.gd")
@@ -44,7 +44,7 @@ static func build(nodes: Dictionary, edges: Array, layers: Array, distance: int,
 		if not level.add_connection(edge.from_node, edge.to_node):
 			push_error("Edgar: %s" % level.error)
 			return null
-	var config := GraphBasedGeneratorConfiguration.new()
+	var config := GraphBasedGeneratorConfig.new()
 	config.early_stop_if_iterations_exceeded = _ITERATION_LIMIT
 	return GraphBasedGeneratorGrid2D.new(level, config)
 

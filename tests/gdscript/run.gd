@@ -57,7 +57,7 @@ func _init() -> void:
 		current_case = "Edgar.Examples rooms=%d distance=%d" % [level.get_graph().vertices_count, level.minimum_room_distance]
 		cases += 1
 		var generator := Fixtures.generator(level)
-		generator.configuration.early_stop_if_iterations_exceeded = 12000
+		generator.config.early_stop_if_iterations_exceeded = 12000
 		var layout := generator.generate_layout()
 		print(current_case, " iterations=", generator.iterations_count, " time=", generator.time_total)
 		check(Oracle.valid(level, layout), "invalid layout: " + generator.error)

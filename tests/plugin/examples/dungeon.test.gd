@@ -7,7 +7,7 @@ const Guide := preload("res://examples/shared/guide.gd")
 const Ink := preload("res://examples/shared/ink.gd")
 const Vault := preload("res://examples/shared/dungeon/vault.gd")
 const Clock := EdgarLoadableRenderer2D.UnloadClock
-const StreamPolicy := preload("res://examples/shared/dungeon/stream_policy.gd")
+const StreamConfig2D := preload("res://examples/shared/dungeon/stream_config_2d.gd")
 const RandomGraph := preload("res://examples/random_graph/route_generator.gd")
 
 
@@ -540,13 +540,13 @@ func test_minimap_keeps_its_plan_and_routes_when_room_payloads_change() -> void:
 		await RenderingServer.frame_post_draw
 		before = _map_sample(game, game.get_viewport().get_texture().get_image(), target)
 		expect(before > 0.8)
-	game.streaming.include_viewport = true
+	game.stream_config.include_viewport = true
 	expect(gallery.is_loaded())
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		var after := _map_sample(game, game.get_viewport().get_texture().get_image(), target)
 		expect_equal(before, after)
-	game.streaming.include_viewport = false
+	game.stream_config.include_viewport = false
 	expect_not(gallery.is_loaded())
 	var pin := chart.project(Vector2(target) + Vector2(0.5, 0.5))
 	_click(chart.get_global_transform_with_canvas() * pin)
@@ -556,81 +556,81 @@ func test_minimap_keeps_its_plan_and_routes_when_room_payloads_change() -> void:
 	game.free()
 
 
-func test_room_policy_is_an_inspector_resource_local_to_each_scene() -> void:
+func test_stream_config_is_an_inspector_resource_local_to_each_scene() -> void:
 	var packed: PackedScene = load(Guide.SCENES[2])
 	var first := packed.instantiate()
 	var second := packed.instantiate()
-	var policy: StreamPolicy = first.streaming
-	expect(policy.resource_local_to_scene)
-	expect_not_equal(policy, second.streaming)
+	var config: StreamConfig2D = first.stream_config
+	expect(config.resource_local_to_scene)
+	expect_not_equal(config, second.stream_config)
 	var exported := []
-	for object in [first, policy]:
+	for object in [first, config]:
 		for entry in object.get_property_list():
 			if entry.usage & PROPERTY_USAGE_EDITOR and entry.usage & PROPERTY_USAGE_STORAGE:
 				exported.append(entry.name)
 	expect_not("region_radius" in exported)
-	for field in ["streaming", "preload_margin", "unload_margin", "room_hops",
+	for field in ["stream_config", "preload_margin", "unload_margin", "room_hops",
 			"include_viewport", "unload_delay", "unload_clock"]:
 		expect(field in exported, field)
-	policy.preload_margin = 3.5
-	policy.unload_delay = 4.25
-	policy.room_hops = 1
+	config.preload_margin = 3.5
+	config.unload_delay = 4.25
+	config.room_hops = 1
 	Vest.get_tree().root.add_child(first)
 	expect_equal(first.rooms.chunks.Entry.preload_margin, 3.5 * Vault.TILE)
 	expect_equal(first.rooms.chunks.Entry.unload_delay, 4.25)
 	_tap(KEY_T)
 	_click(first.tuner.position + Vector2(206, 297))
-	expect(policy.include_viewport)
+	expect(config.include_viewport)
 	_click(first.tuner.position + Vector2(75, 297))
-	expect_equal(policy.preload_margin, 3.5)
-	expect_equal(policy.unload_delay, 4.25)
-	expect_equal(policy.room_hops, 1)
-	expect_equal(second.streaming.preload_margin, 7.0)
-	expect_equal(second.streaming.unload_delay, 0.0)
+	expect_equal(config.preload_margin, 3.5)
+	expect_equal(config.unload_delay, 4.25)
+	expect_equal(config.room_hops, 1)
+	expect_equal(second.stream_config.preload_margin, 7.0)
+	expect_equal(second.stream_config.unload_delay, 0.0)
 	first.free()
 	second.free()
 
 
 func test_tuning_emits_once_per_change_and_ignores_nonfinite_input() -> void:
-	var policy := StreamPolicy.new()
+	var config := StreamConfig2D.new()
 	var readings := []
-	var observe := func(): readings.append([policy.preload_margin, policy.include_viewport, policy.unload_delay])
-	policy.changed.connect(observe)
-	policy.preload_margin = 7
-	policy.unload_delay = -1
-	policy.room_hops = -1
-	policy.preload_margin = NAN
-	policy.unload_delay = INF
+	var observe := func(): readings.append([config.preload_margin, config.include_viewport, config.unload_delay])
+	config.changed.connect(observe)
+	config.preload_margin = 7
+	config.unload_delay = -1
+	config.room_hops = -1
+	config.preload_margin = NAN
+	config.unload_delay = INF
 	expect_empty(readings)
-	policy.copy_from(StreamPolicy.camera())
+	config.copy_from(StreamConfig2D.camera())
 	expect_equal(readings, [[7.0, true, 1.25]])
-	policy.set_block_signals(true)
-	policy.copy_from(StreamPolicy.new())
-	expect(policy.is_blocking_signals())
+	config.set_block_signals(true)
+	config.copy_from(StreamConfig2D.new())
+	expect(config.is_blocking_signals())
 	expect_equal(readings.size(), 1)
-	policy.changed.disconnect(observe)
+	config.changed.disconnect(observe)
 
 
-func test_live_policy_replacement_updates_both_streaming_examples_and_detaches_old_settings() -> void:
+func test_live_config_replacement_updates_both_streaming_examples_and_detaches_old_settings() -> void:
 	for index in [2, 6]:
 		var game := _start(index)
-		var original: StreamPolicy = game.streaming
-		var next := StreamPolicy.new()
+		var original: StreamConfig2D = game.stream_config
+		var next := StreamConfig2D.new()
 		next.preload_margin = 0.0
 		next.unload_margin = 0.0
 		next.room_hops = 1
-		game.streaming = next
-		expect_equal(game.rooms.policy, next)
+		game.stream_config = next
+		expect_equal(game.rooms.stream_config, next)
 		expect_equal(game.rooms.active, {"Entry": true, "Hall 1": true, "Gallery": true})
 		original.preload_margin = 28.0
 		expect_equal(game.rooms.chunks.Entry.preload_margin, 0.0)
 		next.room_hops = 0
 		expect_equal(game.rooms.active, {"Entry": true})
 		_press(game, KEY_G)
-		expect_equal(game.rooms.policy, next)
+		expect_equal(game.rooms.stream_config, next)
 		expect_equal(game.rooms.chunks.Entry.preload_margin, 0.0)
-		game.streaming = null
-		expect(game.streaming != null and game.streaming == game.rooms.policy)
+		game.stream_config = null
+		expect(game.stream_config != null and game.stream_config == game.rooms.stream_config)
 		game.free()
 
 
@@ -639,11 +639,11 @@ func test_rebinding_an_open_tuner_keeps_its_tab_and_resets_to_the_new_preset() -
 	var panel: Control = game.tuner
 	var closed := panel.get_rect()
 	_press(game, KEY_T)
-	var old: StreamPolicy = game.streaming
-	var next := StreamPolicy.new()
+	var old: StreamConfig2D = game.stream_config
+	var next := StreamConfig2D.new()
 	next.preload_margin = 4.5
-	game.streaming = next
-	game.streaming = next
+	game.stream_config = next
+	game.stream_config = next
 	_click(panel.position + Vector2(257, 73))
 	expect_equal(next.preload_margin, 5.0)
 	expect_equal(old.preload_margin, 7.0)
@@ -661,29 +661,29 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	tree.current_scene = game
 	var initial: int = game.generation
 	var panel: Control = game.tuner
-	var policy: StreamPolicy = game.streaming
+	var config: StreamConfig2D = game.stream_config
 	var step := Vector2(257, 73)
 	_click(panel.position + panel.size / 2)
 	expect(panel.expanded)
 	_click(panel.position + step)
-	expect_equal(policy.preload_margin, 7.5)
+	expect_equal(config.preload_margin, 7.5)
 	expect_equal(panel.preview(), &"preload_margin")
 	expect(game.get_node("World/Ranges").visible)
 	_click(panel.position + step, MOUSE_BUTTON_WHEEL_UP)
-	expect_equal(policy.preload_margin, 8.0)
+	expect_equal(config.preload_margin, 8.0)
 	_click(panel.position + Vector2(155, 109))
-	expect_equal(policy.unload_margin, 1.5)
+	expect_equal(config.unload_margin, 1.5)
 	expect_equal(panel.preview(), &"unload_margin")
 	expect_not(game.rooms.chunks.Gallery.is_loaded())
 	_click(panel.position + Vector2(257, 145))
-	expect_equal(policy.room_hops, 1)
+	expect_equal(config.room_hops, 1)
 	expect_equal(panel.preview(), &"room_hops")
 	expect(game.rooms.chunks.Gallery.is_loaded())
 	expect_not(game.rooms.chunks.Library.is_loaded())
 	_click(panel.position + Vector2(257, 145), MOUSE_BUTTON_WHEEL_UP, true)
-	expect_equal(policy.room_hops, 6)
+	expect_equal(config.room_hops, 6)
 	_click(panel.position + Vector2(207, 216))
-	expect(policy.include_viewport)
+	expect(config.include_viewport)
 	expect_not(game.get_node("World/Ranges").visible)
 	for chunk: EdgarLoadableRenderer2D in game.rooms.chunks.values():
 		expect(chunk.include_viewport)
@@ -694,14 +694,14 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 	game._framing(true)
 	_click(panel.position + Vector2(206, 297))
 	expect_equal(game.loaded, game.rooms.chunks.size())
-	expect_equal(policy.unload_delay, 1.25)
+	expect_equal(config.unload_delay, 1.25)
 	_click(panel.position + Vector2(75, 297))
 	expect_equal(game.loaded, 2)
-	expect_equal(policy.preload_margin, 7.0)
-	expect_equal(policy.unload_margin, 2.0)
-	expect_equal(policy.room_hops, 0)
-	expect_not(policy.include_viewport)
-	expect_equal(policy.unload_delay, 0.0)
+	expect_equal(config.preload_margin, 7.0)
+	expect_equal(config.unload_margin, 2.0)
+	expect_equal(config.room_hops, 0)
+	expect_not(config.include_viewport)
+	expect_equal(config.unload_delay, 0.0)
 	_tap(KEY_T)
 	expect_not(panel.expanded)
 	_tap(KEY_T)
@@ -723,10 +723,10 @@ func test_tuner_mouse_keyboard_and_live_presets() -> void:
 
 func test_room_hops_start_at_occupied_rooms_and_do_not_cascade_from_loaded_neighbors() -> void:
 	var game := _start(2)
-	game.streaming.preload_margin = 0
-	game.streaming.unload_margin = 0
+	game.stream_config.preload_margin = 0
+	game.stream_config.unload_margin = 0
 	expect_equal(game.rooms.active, {"Entry": true})
-	game.streaming.room_hops = 1
+	game.stream_config.room_hops = 1
 	expect_equal(game.rooms.active, {"Entry": true, "Hall 1": true, "Gallery": true})
 	var first: Node = game.rooms.chunks.Gallery.payload
 	for i in 4:
@@ -739,7 +739,7 @@ func test_room_hops_start_at_occupied_rooms_and_do_not_cascade_from_loaded_neigh
 	expect_not(game.rooms.chunks.Crypt.is_loaded())
 	_press(game, KEY_G)
 	expect_equal(game.rooms.linked, {"Entry": 0, "Hall 1": 1, "Gallery": 1})
-	game.streaming.room_hops = 0
+	game.stream_config.room_hops = 0
 	expect_empty(game.rooms.linked)
 	expect_equal(game.rooms.active, {"Entry": true})
 	game.free()
@@ -751,9 +751,9 @@ func test_sight_loads_distant_rooms_without_extending_the_graph_frontier() -> vo
 	var sight: Area2D = game.get_node("World/Sight")
 	var forge: EdgarLoadableRenderer2D = game.rooms.chunks.Forge
 	var gallery: EdgarLoadableRenderer2D = game.rooms.chunks.Gallery
-	game.streaming.preload_margin = 0.0
-	game.streaming.unload_margin = 0.0
-	game.streaming.room_hops = 1
+	game.stream_config.preload_margin = 0.0
+	game.stream_config.unload_margin = 0.0
+	game.stream_config.room_hops = 1
 	expect(gallery.is_loaded())
 	expect_not(forge.is_loaded())
 	sight.rotation = Vector2(game.vault.centers.Forge - game.cell).angle()
@@ -763,7 +763,7 @@ func test_sight_loads_distant_rooms_without_extending_the_graph_frontier() -> vo
 	expect(forge.is_loaded())
 	expect_not(game.rooms.linked.has("Forge"))
 	expect_not(game.rooms.chunks.Crypt.is_loaded())
-	game.streaming.room_hops = 0
+	game.stream_config.room_hops = 0
 	expect_not(gallery.is_loaded())
 	expect(forge.is_loaded())
 	_tap(KEY_V)
@@ -779,14 +779,14 @@ func test_tuner_manual_delay_ticks_and_seed_replay_preserve_policy_and_progress(
 	var game := _start(2)
 	_tap(KEY_T)
 	var panel: Control = game.tuner
-	var policy: StreamPolicy = game.streaming
+	var config: StreamConfig2D = game.stream_config
 	var entry: EdgarLoadableRenderer2D = game.rooms.chunks.Entry
 	for i in 2:
 		_click(panel.position + Vector2(201, 253))
-	expect_equal(policy.unload_clock, Clock.MANUAL)
+	expect_equal(config.unload_clock, Clock.MANUAL)
 	for i in 5:
 		_click(panel.position + Vector2(257, 181))
-	expect_equal(policy.unload_delay, 1.25)
+	expect_equal(config.unload_delay, 1.25)
 	_walk(game, game.vault.centers.Forge)
 	expect(entry.unload_pending)
 	expect_equal(game.hud.count, 1)

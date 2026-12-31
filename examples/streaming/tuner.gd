@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: MIT
 
 extends Control
-## Local controls for the demonstration. Only the policy changes during play.
+## Local controls for the demonstration. Edit the scene's stream config during play.
 
 signal toggled
 signal step_requested
 signal preview_changed
 
 const Ink := preload("../shared/ink.gd")
-const StreamPolicy := preload("../shared/dungeon/stream_policy.gd")
+const StreamConfig2D := preload("../shared/dungeon/stream_config_2d.gd")
 const Clock := EdgarLoadableRenderer2D.UnloadClock
 const SHEET := preload("tuner.svg")
 const PANEL := Rect2(967, 279, 292, 344)
@@ -25,8 +25,8 @@ const RUST := Color("a33e28")
 const GREEN := Color("206351")
 
 var expanded := false
-var _policy: StreamPolicy
-var _initial: StreamPolicy
+var _config: StreamConfig2D
+var _initial_config: StreamConfig2D
 var _hover := -1
 var _tab_rect: Rect2
 
@@ -36,14 +36,14 @@ func _ready() -> void:
 	mouse_exited.connect(_highlight.bind(-1))
 
 
-func bind_policy(policy: StreamPolicy) -> void:
-	if _policy == policy:
+func bind_config(config: StreamConfig2D) -> void:
+	if _config == config:
 		return
-	if _policy:
-		_policy.changed.disconnect(_refresh)
-	_policy = policy
-	_initial = policy.duplicate()
-	_policy.changed.connect(_refresh)
+	if _config:
+		_config.changed.disconnect(_refresh)
+	_config = config
+	_initial_config = config.duplicate()
+	_config.changed.connect(_refresh)
 	_refresh()
 
 
@@ -81,8 +81,8 @@ func hint(fallback := "") -> String:
 		6: return "CLICK TO CYCLE GAME TIME / REAL TIME / MANUAL STEPS"
 		7: return "RESTORE THE SETTINGS FROM THE SCENE INSPECTOR"
 		8:
-			if _policy.unload_clock == Clock.MANUAL:
-				if _policy.unload_delay <= 0:
+			if _config.unload_clock == Clock.MANUAL:
+				if _config.unload_delay <= 0:
 					return "RAISE DELAY TO START AN UNLOAD TIMER"
 				return "ADVANCE UNLOAD TIMERS BY ONE SECOND"
 			return "KEEP THE CAMERA COVERED AND DELAY UNLOADING"
@@ -107,7 +107,7 @@ func _row(point: Vector2) -> int:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not _policy or not event is InputEventMouse:
+	if not _config or not event is InputEventMouse:
 		return
 	var row := _row(event.position)
 	_highlight(row)
@@ -128,19 +128,19 @@ func _gui_input(event: InputEvent) -> void:
 					return
 			var unit: Variant = 5 if event.shift_pressed else STEPS[row - 1]
 			var key: StringName = FIELDS[row - 1]
-			_policy.set(key, _policy.get(key) + (unit if increase else -unit))
-		5: _policy.include_viewport = not _policy.include_viewport
-		6: _policy.unload_clock = (int(_policy.unload_clock) + 1) % CLOCKS.size() as EdgarLoadableRenderer2D.UnloadClock
-		7: _policy.copy_from(_initial)
+			_config.set(key, _config.get(key) + (unit if increase else -unit))
+		5: _config.include_viewport = not _config.include_viewport
+		6: _config.unload_clock = (int(_config.unload_clock) + 1) % CLOCKS.size() as EdgarLoadableRenderer2D.UnloadClock
+		7: _config.copy_from(_initial_config)
 		8:
-			if _policy.unload_clock == Clock.MANUAL:
+			if _config.unload_clock == Clock.MANUAL:
 				step_requested.emit()
 			else:
-				_policy.copy_from(StreamPolicy.camera())
+				_config.copy_from(StreamConfig2D.camera())
 
 
 func _draw() -> void:
-	if not _policy:
+	if not _config:
 		return
 	if not expanded:
 		_tab()
@@ -150,7 +150,7 @@ func _draw() -> void:
 	Ink.write(self, "X", Vector2(254, 23), 14, Ink.GOLD if _hover == 0 else Ink.BONE, 0.5, 0.22)
 	for i in FIELDS.size():
 		var y := FIRST_ROW + ROW_HEIGHT * i
-		var value: float = _policy.get(FIELDS[i])
+		var value: float = _config.get(FIELDS[i])
 		_label(LABELS[i], i + 1)
 		for side in [-1, 1]:
 			var at := Vector2(VALUE_X + side * BUTTON_OFFSET, y)
@@ -165,12 +165,12 @@ func _draw() -> void:
 			text += "S"
 		Ink.write(self, text, Vector2(VALUE_X, y - 6), 12, RUST, 0.5, 0.22)
 	_label("KEEP VIEW", 5)
-	var enabled := _policy.include_viewport
+	var enabled := _config.include_viewport
 	Ink.write(self, "ON" if enabled else "OFF", Vector2(206, 211), 12, GREEN if enabled else RUST, 0.5, 0.22)
 	_label("CLOCK", 6)
-	Ink.write(self, CLOCKS[_policy.unload_clock], Vector2(206, 247), 12, GREEN, 0.5, 0.22)
+	Ink.write(self, CLOCKS[_config.unload_clock], Vector2(206, 247), 12, GREEN, 0.5, 0.22)
 	_button("RESET", 7, 78)
-	_button("+1 SEC" if _policy.unload_clock == Clock.MANUAL else "SMOOTH", 8, 206)
+	_button("+1 SEC" if _config.unload_clock == Clock.MANUAL else "SMOOTH", 8, 206)
 
 
 func _label(text: String, row: int) -> void:

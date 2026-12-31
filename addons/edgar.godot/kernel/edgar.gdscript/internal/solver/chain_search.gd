@@ -3,8 +3,8 @@ extends RefCounted
 const EdgarChain := preload("chain.gd")
 const EdgarLayoutController := preload("layout_controller.gd")
 const EnergyData := preload("energy_data.gd")
-const GraphBasedGeneratorConfiguration := preload("graph_based_generator_configuration.gd")
-const SimulatedAnnealingConfiguration := preload("simulated_annealing_configuration.gd")
+const GraphBasedGeneratorConfig := preload("graph_based_generator_config.gd")
+const SimulatedAnnealingConfig := preload("simulated_annealing_config.gd")
 const SimulatedAnnealingEventArgs := preload("simulated_annealing_event_args.gd")
 
 ## One suspended chain in a depth-first search. The parent keeps its temperature,
@@ -23,7 +23,7 @@ var _phase := Phase.ROOMS
 var _initial: Dictionary
 var _chain: EdgarChain
 var _controller: EdgarLayoutController
-var _settings: SimulatedAnnealingConfiguration
+var _annealing_config: SimulatedAnnealingConfig
 var _rng: RandomNumberGenerator
 var _branching: int
 var _greedy: bool
@@ -53,16 +53,16 @@ var _trial := 0
 var _generated := false
 
 func _init(initial: Dictionary, chain: EdgarChain, controller: EdgarLayoutController,
-		config: GraphBasedGeneratorConfiguration, rng: RandomNumberGenerator) -> void:
+		config: GraphBasedGeneratorConfig, rng: RandomNumberGenerator) -> void:
 	_initial = initial
 	_current = initial.duplicate()
 	_chain = chain
 	_controller = controller
 	_rng = rng
-	_settings = config.simulated_annealing_configuration.get_configuration(chain.number)
+	_annealing_config = config.annealing_config_provider.get_config(chain.number)
 	_branching = config.simulated_annealing_max_branching
-	_greedy = not chain.is_from_face and _settings.handle_trees_greedily
-	_ratio = pow((-1.0 / log(0.01)) / _temperature, 1.0 / maxi(1, _settings.cycles - 1))
+	_greedy = not chain.is_from_face and _annealing_config.handle_trees_greedily
+	_ratio = pow((-1.0 / log(0.01)) / _temperature, 1.0 / maxi(1, _annealing_config.cycles - 1))
 
 ## Advance to the next safe point. At most one perturbation is observable per call.
 func advance() -> Result:
@@ -131,18 +131,18 @@ func advance() -> Result:
 			_trials = 0
 			_phase = Phase.ROOMS
 		Phase.CYCLE:
-			if _cycle < _settings.cycles and _should_restart():
+			if _cycle < _annealing_config.cycles and _should_restart():
 				_event(Event.RANDOM_RESTART)
 				return Result.EXHAUSTED
-			if _cycle >= _settings.cycles or _iterations - _previous > _settings.max_iterations_without_success \
-					or _stage_two_failures > _settings.max_stage_two_failures:
+			if _cycle >= _annealing_config.cycles or _iterations - _previous > _annealing_config.max_iterations_without_success \
+					or _stage_two_failures > _annealing_config.max_stage_two_failures:
 				_event(Event.OUT_OF_ITERATIONS)
 				return Result.EXHAUSTED
 			_generated = false
 			_trial = 0
 			_phase = Phase.TRIAL
 		Phase.TRIAL:
-			if _trial >= _settings.trials_per_cycle or _stage_two_failures > _settings.max_stage_two_failures:
+			if _trial >= _annealing_config.trials_per_cycle or _stage_two_failures > _annealing_config.max_stage_two_failures:
 				if not _generated:
 					_failures += 1
 				_temperature *= _ratio

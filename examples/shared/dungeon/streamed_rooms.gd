@@ -7,20 +7,20 @@ extends "rooms.gd"
 signal active_changed
 
 const PAYLOAD := preload("payload.tscn")
-const StreamPolicy := preload("stream_policy.gd")
+const StreamConfig2D := preload("stream_config_2d.gd")
 
 var active := {}
 var linked: Dictionary[String, int] = {}
 var chunks: Dictionary[String, EdgarLoadableRenderer2D] = {}
-var policy: StreamPolicy:
+var stream_config: StreamConfig2D:
 	set(value):
-		if policy == value:
+		if stream_config == value:
 			return
-		if policy:
-			policy.changed.disconnect(_apply_policy)
-		policy = value if value else StreamPolicy.new()
-		policy.changed.connect(_apply_policy)
-		_apply_policy()
+		if stream_config:
+			stream_config.changed.disconnect(_apply_config)
+		stream_config = value if value else StreamConfig2D.new()
+		stream_config.changed.connect(_apply_config)
+		_apply_config()
 var sight_mask := 0
 var _observers: Array[Vector2i] = []
 var _origins := PackedStringArray()
@@ -28,8 +28,8 @@ var _hops := -1
 
 
 func build(model: Vault, renderer: EdgarRenderer2D) -> void:
-	if not policy:
-		policy = StreamPolicy.new()
+	if not stream_config:
+		stream_config = StreamConfig2D.new()
 	active.clear()
 	linked.clear()
 	_hops = -1
@@ -49,7 +49,7 @@ func _make_room(id: String, renderer: EdgarRenderer2D) -> void:
 	chunk.bounds = Rect2((rect.position + renderer.cell_offset()) * Vault.TILE, rect.size * Vault.TILE)
 	if sight_mask:
 		_add_trigger(chunk, id)
-	policy.apply(chunk, Vault.TILE)
+	stream_config.apply(chunk, Vault.TILE)
 	chunk.interest_policy = _wants_room.bind(id)
 	chunk.content_loaded.connect(_load_room.bind(id))
 	chunk.content_unloaded.connect(_unload_room.bind(id))
@@ -70,9 +70,9 @@ func _add_trigger(chunk: EdgarLoadableRenderer2D, id: String) -> void:
 	chunk.activation_area = trigger
 
 
-func _apply_policy() -> void:
+func _apply_config() -> void:
 	for chunk in chunks.values():
-		policy.apply(chunk, Vault.TILE)
+		stream_config.apply(chunk, Vault.TILE)
 	if _hops >= 0:
 		_sample()
 
@@ -83,7 +83,7 @@ func refresh(observers: Array[Vector2i]) -> void:
 
 
 func _sample() -> void:
-	var hops := policy.room_hops
+	var hops := stream_config.room_hops
 	var points := PackedVector2Array()
 	var origins := PackedStringArray()
 	for cell in _observers:

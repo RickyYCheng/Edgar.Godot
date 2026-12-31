@@ -37,16 +37,16 @@ func _ready() -> void:
 	rooms.active_changed.connect(_show_count)
 
 
-func _bind_streaming() -> void:
+func _bind_stream_config() -> void:
 	super()
-	tuner.bind_policy(streaming)
+	tuner.bind_config(stream_config)
 
 
 func _show_count() -> void:
 	if not is_instance_valid(hud):
 		return
 	var detail := "%d / %d LOADED" % [loaded, rooms.chunks.size()]
-	if tuner.expanded and streaming.unload_delay > 0:
+	if tuner.expanded and stream_config.unload_delay > 0:
 		var next := INF
 		for id in rooms.active:
 			var chunk: EdgarLoadableRenderer2D = rooms.chunks[id]
@@ -101,7 +101,7 @@ func _process(delta: float) -> void:
 		var aim := world.get_local_mouse_position() - _sight_area.position
 		if not aim.is_zero_approx():
 			_sight_area.rotation = aim.angle()
-	if tuner.visible and tuner.expanded and streaming.unload_delay > 0:
+	if tuner.visible and tuner.expanded and stream_config.unload_delay > 0:
 		var now := Time.get_ticks_msec()
 		if now >= _next_countdown:
 			_next_countdown = now + COUNTDOWN_INTERVAL_MS
@@ -146,9 +146,9 @@ func _draw_ranges() -> void:
 
 
 func _draw_observer(center: Vector2) -> void:
-	var radius := streaming.preload_margin
+	var radius := stream_config.preload_margin
 	if tuner.preview() == &"unload_margin":
-		_box(center, radius + streaming.unload_margin, Ink.GOLD)
+		_box(center, radius + stream_config.unload_margin, Ink.GOLD)
 	_box(center, radius, Ink.MINT)
 
 

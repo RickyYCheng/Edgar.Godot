@@ -13,12 +13,12 @@
 [ext_resource type="PackedScene" path="res://examples/shared/guide.tscn" id="guide"]
 [ext_resource type="Script" path="res://examples/shared/chimes.gd" id="chimes"]
 [ext_resource type="PackedScene" path="res://examples/shared/network/party.tscn" id="party"]
-[ext_resource type="Script" path="res://examples/shared/dungeon/stream_policy.gd" id="policy"]
+[ext_resource type="Script" path="res://examples/shared/dungeon/stream_config_2d.gd" id="stream_config"]
 [ext_resource type="Script" path="res://examples/streaming/tuner.gd" id="tuner"]
 
 [sub_resource type="Resource" id="PlayerDistance"]
 resource_local_to_scene = true
-script = ExtResource("policy")
+script = ExtResource("stream_config")
 preload_margin = 7.0
 unload_margin = 2.0
 room_hops = 0
@@ -28,7 +28,7 @@ unload_delay = 0.0
 [node name="RoomByRoom" type="Node2D"]
 texture_filter = 4
 script = ExtResource("main")
-streaming = SubResource("PlayerDistance")
+stream_config = SubResource("PlayerDistance")
 
 [node name="Paper" type="Node2D" parent="."]
 z_index = -4

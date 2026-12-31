@@ -166,7 +166,7 @@ func _recursive(level: LevelDescriptionGrid2D) -> RecursiveGraphBasedGeneratorGr
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	generator.inject_random_generator(rng)
-	generator.configuration.early_stop_if_iterations_exceeded = 35
+	generator.config.early_stop_if_iterations_exceeded = 35
 	return generator
 
 func _trace(generator: GraphBasedGeneratorGrid2D) -> Array[String]:
@@ -243,7 +243,7 @@ func test_09_10_recursive_cancel_and_reuse(check: Callable) -> void:
 	level.clusters = [[0,1]]
 	var generator := _recursive(level)
 	var events := _trace(generator)
-	generator.configuration.early_stop_if_iterations_exceeded = -1
+	generator.config.early_stop_if_iterations_exceeded = -1
 	generator.set_cancellation_token(func() -> bool: return not events.is_empty())
 	check.call(not generator.generate_layout() and generator.error == "Cancelled." and events == ["p0"],
 		"cancel after outer perturbation")
@@ -256,7 +256,7 @@ func test_09_10_recursive_backtracking(check: Callable) -> void:
 	# The boundary reserve can attach, but the next cluster's fixed room cannot.
 	level.constraints.append(FixedConfigurationConstraint.new(1, level.get_room_description(1).room_templates[0], Vector2i(60,60)))
 	var generator := _recursive(level)
-	generator.configuration.early_stop_if_iterations_exceeded = 3
+	generator.config.early_stop_if_iterations_exceeded = 3
 	var events := _trace(generator)
 	check.call(not generator.generate_layout() and generator.error.contains("Iteration") and generator.iterations_count == 4
 		and events == ["p0","p1","p0","p0"], "resume outer yield before retry: %s" % [events])

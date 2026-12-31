@@ -1,25 +1,25 @@
 extends RefCounted
 
-const ChainDecompositionConfiguration := preload("chain_decomposition_configuration.gd")
+const ChainDecompositionConfig := preload("chain_decomposition_config.gd")
 const EdgarChain := preload("chain.gd")
 const GraphAlgorithms := preload("../graphs/graph_algorithms.gd")
 const GraphUtils := preload("../graphs/graph_utils.gd")
 const UndirectedAdjacencyListGraph := preload("../graphs/undirected_adjacency_list_graph.gd")
 
 var error := ""
-var _settings: ChainDecompositionConfiguration
+var _config: ChainDecompositionConfig
 var _graph: UndirectedAdjacencyListGraph
 var _covered: Dictionary[Variant, int] = {}
 var _faces: Array[Array] = []
 
-func _init(settings: ChainDecompositionConfiguration = null) -> void:
-	_settings = settings if settings else ChainDecompositionConfiguration.new()
+func _init(config: ChainDecompositionConfig = null) -> void:
+	_config = config if config else ChainDecompositionConfig.new()
 
 func get_chains(graph: UndirectedAdjacencyListGraph, anchors: Array = []) -> Array[EdgarChain]:
 	error = ""
 	_graph = graph
 	_covered.clear()
-	if not GraphUtils.is_graph_connected(graph) or not graph.vertices_count or _settings.max_tree_size <= 0:
+	if not GraphUtils.is_graph_connected(graph) or not graph.vertices_count or _config.max_tree_size <= 0:
 		error = "Expected a nonempty connected graph and positive tree size."
 		return []
 	_faces.clear()
@@ -72,7 +72,7 @@ func _choose_cycle() -> Array:
 					adjacent = true
 		if not adjacent or available.is_empty():
 			continue
-		if best.is_empty() or (available.size() < best.size() if _settings.prefer_small_cycles else available.size() > best.size()):
+		if best.is_empty() or (available.size() < best.size() if _config.prefer_small_cycles else available.size() > best.size()):
 			best = available
 	if _covered.is_empty() or best.is_empty():
 		return best
@@ -90,17 +90,17 @@ func _choose_cycle() -> Array:
 	return result
 
 func _tree(starts: Array) -> Array:
-	var nodes := starts.slice(0, _settings.max_tree_size)
+	var nodes := starts.slice(0, _config.max_tree_size)
 	var queue := nodes.duplicate()
-	while not queue.is_empty() and nodes.size() < _settings.max_tree_size:
-		var node: Variant = queue.pop_front() if _settings.tree_component_strategy == ChainDecompositionConfiguration.TreeComponentStrategy.BREADTH_FIRST else queue.pop_back()
+	while not queue.is_empty() and nodes.size() < _config.max_tree_size:
+		var node: Variant = queue.pop_front() if _config.tree_component_strategy == ChainDecompositionConfig.TreeComponentStrategy.BREADTH_FIRST else queue.pop_back()
 		if _faces.any(func(face: Array) -> bool: return face.has(node)):
 			continue
 		for neighbor: Variant in _graph.get_neighbors(node):
 			if not _covered.has(neighbor) and not nodes.has(neighbor):
 				nodes.append(neighbor)
 				queue.append(neighbor)
-				if nodes.size() >= _settings.max_tree_size:
+				if nodes.size() >= _config.max_tree_size:
 					break
 	return nodes
 
@@ -113,7 +113,7 @@ func _choose_tree() -> Array:
 			if not _covered.has(neighbor) and not seen.has(neighbor):
 				starts.append(neighbor)
 		while not starts.is_empty():
-			var tree := _tree(starts if _settings.start_tree_with_multiple_vertices else [starts[0]])
+			var tree := _tree(starts if _config.start_tree_with_multiple_vertices else [starts[0]])
 			for node: Variant in tree:
 				seen[node] = true
 				starts.erase(node)
@@ -122,8 +122,8 @@ func _choose_tree() -> Array:
 		return a.number < b.number if a.number != b.number else a.nodes.size() > b.nodes.size())
 	var result: Array = []
 	for candidate in candidates:
-		if result.size() + candidate.nodes.size() <= _settings.max_tree_size:
+		if result.size() + candidate.nodes.size() <= _config.max_tree_size:
 			result.append_array(candidate.nodes)
-		if not _settings.merge_small_chains:
+		if not _config.merge_small_chains:
 			break
 	return result

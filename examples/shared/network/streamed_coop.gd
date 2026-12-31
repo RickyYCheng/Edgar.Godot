@@ -4,15 +4,15 @@
 extends "coop.gd"
 ## Choose whose positions load local scenery. Replication uses its own set of rooms.
 
-const StreamPolicy := preload("../dungeon/stream_policy.gd")
+const StreamConfig2D := preload("../dungeon/stream_config_2d.gd")
 
-@export var streaming: StreamPolicy = StreamPolicy.new():
+@export var stream_config: StreamConfig2D = StreamConfig2D.new():
 	set(value):
-		if value == streaming:
+		if value == stream_config:
 			return
-		streaming = value if value else StreamPolicy.new()
+		stream_config = value if value else StreamConfig2D.new()
 		if is_node_ready():
-			_bind_streaming()
+			_bind_stream_config()
 
 var include_companion := true
 var loaded: int:
@@ -20,13 +20,13 @@ var loaded: int:
 
 
 func _ready() -> void:
-	_bind_streaming()
+	_bind_stream_config()
 	party.joining.connect(_use_local_rooms)
 	super()
 
 
-func _bind_streaming() -> void:
-	rooms.policy = streaming
+func _bind_stream_config() -> void:
+	rooms.stream_config = stream_config
 
 
 func _use_local_rooms() -> void:

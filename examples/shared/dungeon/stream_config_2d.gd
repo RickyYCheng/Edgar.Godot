@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 extends Resource
-## Distances are in dungeon tiles. Each instance keeps its own tuning.
+## Distances are in dungeon tiles. Each scene keeps its own tuning.
+
+const StreamConfig2D := preload("stream_config_2d.gd")
 
 ## Load a room when a player is this close to its bounds.
 @export_range(0, 32, 0.5, "suffix:tiles") var preload_margin := 7.0:
@@ -67,9 +69,9 @@ func apply(chunk: EdgarLoadableRenderer2D, tile_size: float) -> void:
 	chunk.include_viewport = include_viewport
 
 
-func copy_from(other: Resource) -> void:
+func copy_from(other: StreamConfig2D) -> void:
 	# Reconfigure all rooms once, after the complete preset is in place.
-	if other == self or not is_instance_of(other, get_script()):
+	if not other or other == self:
 		return
 	var blocked := is_blocking_signals()
 	set_block_signals(true)
@@ -84,8 +86,8 @@ func copy_from(other: Resource) -> void:
 		emit_changed()
 
 
-static func camera():
-	var result = new()
+static func camera() -> StreamConfig2D:
+	var result := StreamConfig2D.new()
 	result.unload_delay = 1.25
 	result.include_viewport = true
 	return result

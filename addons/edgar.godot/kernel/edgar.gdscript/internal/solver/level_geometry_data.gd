@@ -7,7 +7,7 @@ const ConfigurationSpacesGrid2D := preload("../spaces/configuration_spaces_grid_
 const DoorType := preload("../doors/door_type.gd")
 const EdgarChain := preload("chain.gd")
 const GraphAlgorithms := preload("../graphs/graph_algorithms.gd")
-const GraphBasedGeneratorConfiguration := preload("graph_based_generator_configuration.gd")
+const GraphBasedGeneratorConfig := preload("graph_based_generator_config.gd")
 const GraphUtils := preload("../graphs/graph_utils.gd")
 const LevelDescriptionGrid2D := preload("../grid/level_description_grid_2d.gd")
 const RoomTemplateGrid2D := preload("../grid/room_template_grid_2d.gd")
@@ -155,11 +155,11 @@ func _configure() -> String:
 	spaces = ConfigurationSpacesGrid2D.new(level, shapes, _directed)
 	return spaces.error
 
-func get_chains(settings: GraphBasedGeneratorConfiguration) -> Array[EdgarChain]:
+func get_chains(config: GraphBasedGeneratorConfig) -> Array[EdgarChain]:
 	var result: Array[EdgarChain] = []
 	var used: Dictionary = {}
-	if settings.chains.is_empty():
-		var decomposition := BreadthFirstChainDecomposition.new(settings.chain_decomposition_configuration)
+	if config.chains.is_empty():
+		var decomposition := BreadthFirstChainDecomposition.new(config.chain_decomposition_config)
 		for component in _walkable_components():
 			var basic: Array = []
 			var anchors: Array = []
@@ -186,7 +186,7 @@ func get_chains(settings: GraphBasedGeneratorConfiguration) -> Array[EdgarChain]
 					chain.nodes.append(id)
 					used[id] = true
 	else:
-		for chain in settings.chains:
+		for chain in config.chains:
 			if not chain or chain.nodes.is_empty():
 				error = "Invalid empty chain."
 				return []

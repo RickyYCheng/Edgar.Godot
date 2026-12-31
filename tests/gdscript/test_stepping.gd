@@ -113,14 +113,14 @@ func test_cooperative_deadline(check: Callable) -> void:
 func test_limits_and_tokens(check: Callable) -> void:
 	var level := F.simple()
 	var gen := F.generator(level)
-	gen.configuration.early_stop_if_iterations_exceeded = 0
+	gen.config.early_stop_if_iterations_exceeded = 0
 	gen.begin_generation()
 	check.call(gen.step(1, 0).status == "iteration_limit" and gen.iterations_count == 1, "strict iteration cap")
-	gen.configuration.early_stop_if_iterations_exceeded = -1
-	gen.configuration.early_stop_if_time_exceeded = 0
+	gen.config.early_stop_if_iterations_exceeded = -1
+	gen.config.early_stop_if_time_exceeded = 0
 	gen.begin_generation()
 	check.call(gen.step().status == "time_limit" and gen.iterations_count == 0, "time limit")
-	gen.configuration.early_stop_if_time_exceeded = -1
+	gen.config.early_stop_if_time_exceeded = -1
 	var stop := [false]
 	gen.set_cancellation_token(func() -> bool: return stop[0])
 	gen.begin_generation()
@@ -132,7 +132,7 @@ func test_limits_and_tokens(check: Callable) -> void:
 	var elapsed := gen.time_total
 	OS.delay_msec(40)
 	check.call(gen.time_total == elapsed, "idle time does not advance the clock")
-	gen.configuration.early_stop_if_time_exceeded = elapsed + 30
+	gen.config.early_stop_if_time_exceeded = elapsed + 30
 	check.call(gen.step(1, 0).status != "time_limit", "exclude time between calls")
 	gen.cancel_generation()
 
@@ -204,7 +204,7 @@ func test_cancel_during_final_validation_and_assembly(check: Callable) -> void:
 	var expected := Oracle.signature(F.generator(level).generate_layout())
 	for stage in ["validation", "room", "door", "observer"]:
 		var gen := F.generator(level)
-		gen.configuration.early_stop_if_iterations_exceeded = -1
+		gen.config.early_stop_if_iterations_exceeded = -1
 		var owner: WeakRef = weakref(gen)
 		var events := []
 		gen.on_valid.connect(func(layout: LayoutGrid2D): events.append(Oracle.signature(layout)))

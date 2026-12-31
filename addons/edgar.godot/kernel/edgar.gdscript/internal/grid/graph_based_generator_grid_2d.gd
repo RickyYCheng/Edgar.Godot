@@ -3,7 +3,7 @@ extends RefCounted
 const BasicLayoutConverterGrid2D := preload("../solver/basic_layout_converter_grid_2d.gd")
 const EdgarChain := preload("../solver/chain.gd")
 const EdgarLayoutController := preload("../solver/layout_controller.gd")
-const GraphBasedGeneratorConfiguration := preload("../solver/graph_based_generator_configuration.gd")
+const GraphBasedGeneratorConfig := preload("../solver/graph_based_generator_config.gd")
 const LayoutGrid2D := preload("layout_grid_2d.gd")
 const LevelDescriptionGrid2D := preload("level_description_grid_2d.gd")
 const LevelGeometryData := preload("../solver/level_geometry_data.gd")
@@ -19,7 +19,7 @@ const _ChainSearch := preload("../solver/chain_search.gd")
 var time_total := 0
 var iterations_count := 0
 var error := ""
-var configuration: GraphBasedGeneratorConfiguration
+var config: GraphBasedGeneratorConfig
 var _level: LevelDescriptionGrid2D
 var _data: LevelGeometryData
 var _chains: Array[EdgarChain]
@@ -42,9 +42,9 @@ var _build_rng_state: int
 var _valid_snapshot: LayoutGrid2D
 var _result: LayoutGrid2D
 
-func _init(level_description: LevelDescriptionGrid2D, settings: GraphBasedGeneratorConfiguration = null) -> void:
+func _init(level_description: LevelDescriptionGrid2D, generator_config: GraphBasedGeneratorConfig = null) -> void:
 	_level = level_description
-	configuration = settings if settings else GraphBasedGeneratorConfiguration.new()
+	config = generator_config if generator_config else GraphBasedGeneratorConfig.new()
 
 func inject_random_generator(random: RandomNumberGenerator) -> void:
 	if not _running and random:
@@ -60,7 +60,7 @@ func set_cancellation_token(token: Callable) -> bool:
 	return true
 
 func _early_stop_enabled() -> bool:
-	return configuration.early_stop_if_iterations_exceeded >= 0 or configuration.early_stop_if_time_exceeded >= 0
+	return config.early_stop_if_iterations_exceeded >= 0 or config.early_stop_if_time_exceeded >= 0
 
 func generate_layout() -> LayoutGrid2D:
 	if not begin_generation():
@@ -164,9 +164,9 @@ func _stopped() -> bool:
 	elif _token.is_valid() and _token.call():
 		_token = Callable()
 		_stop("cancelled", "Cancelled.")
-	elif configuration.early_stop_if_iterations_exceeded >= 0 and iterations_count > configuration.early_stop_if_iterations_exceeded:
+	elif config.early_stop_if_iterations_exceeded >= 0 and iterations_count > config.early_stop_if_iterations_exceeded:
 		_stop("iteration_limit", "Iteration limit exceeded.")
-	elif configuration.early_stop_if_time_exceeded >= 0 and _elapsed_usec() >= configuration.early_stop_if_time_exceeded * 1000:
+	elif config.early_stop_if_time_exceeded >= 0 and _elapsed_usec() >= config.early_stop_if_time_exceeded * 1000:
 		_stop("time_limit", "Time limit exceeded.")
 	return _status != "running"
 
@@ -186,7 +186,7 @@ func _advance() -> void:
 			_path.pop_back()
 
 func _push(initial: Dictionary) -> void:
-	var frame := _ChainSearch.new(initial, _chains[_path.size()], _controller, configuration, _rng)
+	var frame := _ChainSearch.new(initial, _chains[_path.size()], _controller, config, _rng)
 	frame.perturbed.connect(_perturbed)
 	frame.partial_valid.connect(_partial)
 	frame.annealed.connect(_event)
@@ -262,7 +262,7 @@ func _setup() -> String:
 	if not _data:
 		if _token.is_valid() and _early_stop_enabled():
 			return "Cancellation and early stopping cannot be combined."
-		if not configuration.simulated_annealing_configuration or configuration.simulated_annealing_max_branching < 1:
+		if not config.annealing_config_provider or config.simulated_annealing_max_branching < 1:
 			return "Invalid annealing settings."
 		_data = LevelGeometryData.new(_level, true)
 		return _data.error
@@ -274,13 +274,14 @@ func _setup() -> String:
 	if not _data.error.is_empty():
 		return _data.error
 	for chain in _chains:
-		var settings := configuration.simulated_annealing_configuration.get_configuration(chain.number)
-		if not settings or settings.cycles < 1 or settings.trials_per_cycle < 1 or settings.max_iterations_without_success < 0 or settings.max_stage_two_failures < 0:
+		var annealing_config := config.annealing_config_provider.get_config(chain.number)
+		if not annealing_config or annealing_config.cycles < 1 or annealing_config.trials_per_cycle < 1 \
+				or annealing_config.max_iterations_without_success < 0 or annealing_config.max_stage_two_failures < 0:
 			return "Invalid or missing annealing settings for chain %d." % chain.number
-	_controller = EdgarLayoutController.new(_data, configuration, _rng)
+	_controller = EdgarLayoutController.new(_data, config, _rng)
 	_converter = BasicLayoutConverterGrid2D.new(_data, _rng)
 	_validation = _controller._start_scan(_data.fixed)
 	return _data.spaces.error
 
 func _make_chains() -> Array[EdgarChain]:
-	return _data.get_chains(configuration)
+	return _data.get_chains(config)

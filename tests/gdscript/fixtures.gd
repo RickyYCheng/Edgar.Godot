@@ -57,7 +57,7 @@ static func corridors() -> LevelDescriptionGrid2D:
 
 static func generator(level: LevelDescriptionGrid2D, value: int = 12) -> GraphBasedGeneratorGrid2D:
 	var result := GraphBasedGeneratorGrid2D.new(level)
-	result.configuration.early_stop_if_iterations_exceeded = 3000
+	result.config.early_stop_if_iterations_exceeded = 3000
 	var rng := RandomNumberGenerator.new()
 	rng.seed = value
 	result.inject_random_generator(rng)

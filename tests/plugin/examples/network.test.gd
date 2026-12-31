@@ -314,9 +314,9 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 	_walk(host, host.vault.centers.Shrine)
 	expect_not(host.rooms.chunks.Entry.is_loaded())
 	# The host can choose a grace period without changing the guest's settings.
-	expect_not_equal(host.streaming, guest.streaming)
-	host.streaming.unload_delay = 0.4
-	expect_equal(guest.streaming.unload_delay, 0.0)
+	expect_not_equal(host.stream_config, guest.stream_config)
+	host.stream_config.unload_delay = 0.4
+	expect_equal(guest.stream_config.unload_delay, 0.0)
 	var joined := await _join(host, guest)
 	expect(joined)
 	if joined:
@@ -324,10 +324,10 @@ func test_per_peer_loaded_sets_and_disconnect_unloads_remote_rooms() -> void:
 		expect(host.rooms.chunks.Shrine.is_loaded())
 		expect(guest.rooms.chunks.Entry.is_loaded())
 		expect_not(guest.rooms.chunks.Shrine.is_loaded())
-		guest.streaming.room_hops = 1
+		guest.stream_config.room_hops = 1
 		expect(guest.rooms.chunks.Gallery.is_loaded())
 		expect_not(guest.rooms.chunks.Library.is_loaded())
-		expect_equal(host.streaming.room_hops, 0)
+		expect_equal(host.stream_config.room_hops, 0)
 		guest.tuner.toggle()
 		expect("U LOCAL" in guest.hud.status)
 		var key := InputEventKey.new()
@@ -556,10 +556,10 @@ func test_reader_recovery_uses_a_coalesced_snapshot_even_in_manual_mode() -> voi
 
 func _only_current_room(game: Node) -> void:
 	game.include_companion = false
-	game.streaming.unload_delay = 0.0
-	game.streaming.preload_margin = 0.0
-	game.streaming.unload_margin = 0.0
-	game.streaming.include_viewport = false
+	game.stream_config.unload_delay = 0.0
+	game.stream_config.preload_margin = 0.0
+	game.stream_config.unload_margin = 0.0
+	game.stream_config.include_viewport = false
 	game._refresh_rooms()
 
 
@@ -675,7 +675,7 @@ func test_a_patrol_crosses_two_doors_without_respawning_for_a_continuous_observe
 	var host := _peer("Server", 6)
 	var guest := _peer("Client", 6)
 	_only_current_room(guest)
-	guest.streaming.room_hops = 1
+	guest.stream_config.room_hops = 1
 	var bat: Node = host.bats.get_node("EntryBat")
 	bat.set_physics_process(false)
 	var events := []
