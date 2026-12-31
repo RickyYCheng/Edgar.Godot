@@ -210,10 +210,21 @@ func unsaved_status() -> String:
 	return "Save changes to the Edgar graph %s?" % _active_path
 
 
-func save_all() -> void:
+func save_all() -> bool:
 	# Inactive graphs have already been saved when switching files.
-	graph_view.save_current_graph()
+	var saved := graph_view.save_current_graph()
 	_refresh_files_list()
+	return saved
+
+
+func recover_draft() -> bool:
+	graph_view.finish_edits()
+	var draft := EdgarGraphResource.from_dictionary(graph_view.document.snapshot(graph_view.graph_resource))
+	if not draft:
+		push_warning("Edgar: cannot recover an invalid graph draft.")
+		return false
+	recovery_requested.emit(draft)
+	return true
 
 
 func close_file(path: String) -> void:
@@ -226,13 +237,8 @@ func _close_files(paths: Array[String]) -> void:
 	var closing_current := _active_path in paths
 	if closing_current:
 		var exists := FileAccess.file_exists(_active_path)
-		if not exists and graph_view.has_pending_edits():
-			graph_view.finish_edits()
-			var draft := EdgarGraphResource.from_dictionary(graph_view.document.snapshot(graph_view.graph_resource))
-			if not draft:
-				push_warning("Edgar: the graph was removed. Fix the invalid draft before closing.")
-				return
-			recovery_requested.emit(draft)
+		if not exists and graph_view.has_pending_edits() and not recover_draft():
+			return
 		if not graph_view.close_graph(exists):
 			return
 	# Prune the whole batch before selecting a replacement. Never open a

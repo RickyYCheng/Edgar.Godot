@@ -56,7 +56,9 @@ func _enter_tree() -> void:
 
 
 func _disable_plugin() -> void:
-	_save_external_data()
+	# Disabling a plugin cannot be vetoed by a failed save.
+	if is_instance_valid(_main_view) and not _main_view.save_all():
+		_main_view.recover_draft()
 
 
 func _exit_tree() -> void:
@@ -122,7 +124,7 @@ func _ensure_view() -> void:
 	if not scene:
 		return
 	_main_view = scene.instantiate()
-	_main_view.recovery_requested.connect(_recover_graph, CONNECT_DEFERRED)
+	_main_view.recovery_requested.connect(_recover_graph)
 	if is_instance_valid(_main_dock):
 		_main_dock.add_child(_main_view)
 	else:
@@ -188,8 +190,9 @@ func _on_resource_saved(resource: Resource) -> void:
 
 
 func _recover_graph(graph: Graph) -> void:
-	push_warning("Edgar: the file was removed. Save the recovered graph from the Inspector to keep your edits.")
-	EditorInterface.inspect_object(graph)
+	push_warning("Edgar: use Save Resource As in the Inspector to keep the recovered graph.")
+	# EditorInterface outlives the plugin when the user disables it.
+	EditorInterface.inspect_object.call_deferred(graph)
 
 
 func _edit(object: Object) -> void:

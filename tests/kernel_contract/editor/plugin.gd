@@ -6,6 +6,7 @@ extends EditorPlugin
 ## Copied only into a disposable editor host. Wait for the real class scan.
 
 const GRAPH_PATH := "res://contract.edgar-graph"
+const GRAPH_COPY := "res://recovered.edgar-graph"
 var _checks := 0
 var _failures := 0
 
@@ -100,19 +101,27 @@ func _check_graph(create: bool) -> void:
 	var document: Variant = JSON.parse_string(FileAccess.get_file_as_string(GRAPH_PATH))
 	_check(document is Dictionary and document.get("minimum_room_distance") == 9, "one JSON source")
 	_check(graph.get("nodes").size() == 1 and document.nodes.size() == 1, "canvas and Inspector edit saved together")
+	if create:
+		await _check_conflict_on_disable()
 	EditorInterface.inspect_object(null)
 	await _frames(2)
 
 
-func _check_draft(graph: Resource) -> void:
+func _add_room() -> bool:
 	var add: Button
 	for button: Button in EditorInterface.get_base_control().find_children("*", "Button", true, false):
 		if button.text == "Add room":
 			add = button
 			break
 	if not _check(add != null, "Edgar toolbar opened for the graph"):
-		return
+		return false
 	add.pressed.emit()
+	return true
+
+
+func _check_draft(graph: Resource) -> void:
+	if not _add_room():
+		return
 	var original := FileAccess.get_file_as_string(GRAPH_PATH)
 	var outside: Dictionary = JSON.parse_string(original)
 	outside.nodes = {"External": {}}
@@ -122,9 +131,8 @@ func _check_draft(graph: Resource) -> void:
 	file.close()
 	_check(ResourceSaver.save(graph) == ERR_BUSY, "Inspector cannot overwrite a conflicting edit")
 	_check(FileAccess.get_file_as_string(GRAPH_PATH) == revision, "preserved external revision")
-	const COPY := "res://recovered.edgar-graph"
-	_check(ResourceSaver.save(graph, COPY) == OK, "save draft to a separate file")
-	var copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(COPY))
+	_check(ResourceSaver.save(graph, GRAPH_COPY) == OK, "save draft to a separate file")
+	var copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GRAPH_COPY))
 	_check(copy.nodes.size() == 1 and not copy.nodes.has("External") and copy.minimum_room_distance == 9,
 			"copy includes canvas and Inspector changes")
 	_check(graph.resource_path == GRAPH_PATH and ResourceSaver.save(graph) == ERR_BUSY, "original still conflicted")
@@ -132,6 +140,35 @@ func _check_draft(graph: Resource) -> void:
 	file = FileAccess.open(GRAPH_PATH, FileAccess.WRITE)
 	file.store_string(original)
 	file.close()
+
+
+func _check_conflict_on_disable() -> void:
+	EditorInterface.get_resource_filesystem().update_file(GRAPH_COPY)
+	var graph := load(GRAPH_COPY)
+	EditorInterface.edit_resource(graph)
+	await _frames(8)
+	if not _add_room():
+		return
+	var outside := JSON.stringify({"nodes": {"External": {}}, "edges": [], "layers": []})
+	var file := FileAccess.open(GRAPH_COPY, FileAccess.WRITE)
+	file.store_string(outside)
+	file.close()
+	# Real plugin removal cannot be vetoed by a failed save.
+	EditorInterface.set_plugin_enabled("edgar.godot", false)
+	await _frames(6)
+	var draft := EditorInterface.get_inspector().get_edited_object() as Resource
+	EditorInterface.set_plugin_enabled("edgar.godot", true)
+	await _frames(8)
+	_check(FileAccess.get_file_as_string(GRAPH_COPY) == outside, "disable left the changed file alone")
+	if not _check(draft and draft != graph and draft.resource_path.is_empty() and draft.get_script() == graph.get_script(),
+			"Inspector owns the unsaved draft after disable"):
+		return
+	_check(EditorInterface.get_inspector().get_edited_object() == draft, "draft still selected after reactivation")
+	_check(draft.get("nodes").size() == 2 and graph.get("nodes").size() == 1, "recovered pending room")
+	_check(ResourceSaver.get_recognized_extensions(draft).count("edgar-graph") == 1, "one saver after reactivation")
+	const RECOVERY := "res://after-disable.edgar-graph"
+	_check(ResourceSaver.save(draft, RECOVERY) == OK and load(RECOVERY).get("nodes").size() == 2,
+			"saved a separate draft after reactivation")
 
 
 func _frames(count: int) -> void:
